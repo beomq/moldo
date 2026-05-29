@@ -380,16 +380,8 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
     if (!group.isApprovalRequired) {
       // 1) 공개방 -> 즉시 가입
       _socialService.joinGroupDirectly(group.groupId, _myUid);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${group.groupName}에 성공적으로 가입되었습니다! 🎉',
-            style: const TextStyle(
-                color: Colors.black, fontWeight: FontWeight.bold),
-          ),
-          backgroundColor: Colors.cyanAccent,
-        ),
-      );
+      AppToast.show(context, '${group.groupName}에 성공적으로 가입되었습니다! 🎉',
+          type: AppToastType.success);
       setState(() {});
     } else {
       // 2) 승인 필요방 -> 초대코드 다이얼로그 노출
@@ -444,10 +436,8 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
                   Navigator.pop(context);
                   await _socialService.requestJoinGroup(group.groupId, _myUid);
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('가입 신청을 보냈습니다. 방장의 승인을 기다려주세요.')),
-                    );
+                    AppToast.show(context, '가입 신청을 보냈습니다. 방장의 승인을 기다려주세요.',
+                        type: AppToastType.success);
                     setState(() {});
                   }
                 },
@@ -470,24 +460,12 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
                   if (mounted) {
                     Navigator.pop(context);
                     if (success) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            '${group.groupName}에 초대코드로 즉시 가입 완료! 🎉',
-                            style: const TextStyle(
-                                color: Colors.black,
-                                fontWeight: FontWeight.bold),
-                          ),
-                          backgroundColor: Colors.cyanAccent,
-                        ),
-                      );
+                      AppToast.show(context, '${group.groupName}에 초대코드로 즉시 가입 완료! 🎉',
+                          type: AppToastType.success);
                       setState(() {});
                     } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content: Text('올바르지 않은 초대코드입니다. 다시 확인해 주세요.'),
-                            backgroundColor: Colors.redAccent),
-                      );
+                      AppToast.show(context, '올바르지 않은 초대코드입니다. 다시 확인해 주세요.',
+                          type: AppToastType.error);
                     }
                   }
                 },
@@ -778,39 +756,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
         if (difference >= -10 && difference <= 5) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  behavior: SnackBarBehavior.floating,
-                  margin: const EdgeInsets.all(16),
-                  backgroundColor: const Color(0xFF8E75FF),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                  duration: const Duration(seconds: 5),
-                  content: Row(
-                    children: [
-                      const Icon(Icons.alarm_on_rounded, color: Colors.white),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text('⏰ 모임 약속 리마인더 알림',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color: Colors.white)),
-                            Text(
-                                '약속 시각 [${group.meetTime}] 임박! 지각 벌금 💎${group.penaltyGems}이 부과될 수 있으니 얼른 출석하세요!',
-                                style: const TextStyle(
-                                    fontSize: 10, color: Colors.white70)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
+              AppToast.show(
+                  context,
+                  '⏰ 모임 약속 리마인더 알림\n약속 시각 [${group.meetTime}] 임박! 지각 벌금 💎${group.penaltyGems}이 부과될 수 있으니 얼른 출석하세요!',
+                  type: AppToastType.error);
             }
           });
         }
@@ -1038,18 +987,13 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
 
                 widget.socialService.deleteGroup(group.groupId).then((_) {
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                          content: Text('${group.groupName} 모임이 해체되었습니다.')),
-                    );
+                    AppToast.show(context, '${group.groupName} 모임이 해체되었습니다.',
+                        type: AppToastType.success);
                   }
                 }).catchError((e) {
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                          content: Text('모임 해체 실패: $e'),
-                          backgroundColor: Colors.redAccent),
-                    );
+                    AppToast.show(context, '모임 해체 실패: $e',
+                        type: AppToastType.error);
                   }
                 });
               },
@@ -1185,19 +1129,13 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                   await widget.socialService
                                       .leaveGroup(group.groupId, widget.myUid);
                                   if (mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                          content: Text(
-                                              '방장 권한을 위임하고 ${group.groupName}에서 퇴장했습니다.')),
-                                    );
+                                    AppToast.show(context, '방장 권한을 위임하고 ${group.groupName}에서 퇴장했습니다.',
+                                        type: AppToastType.success);
                                   }
                                 } catch (e) {
                                   if (mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                          content: Text('퇴장 중 오류가 발생했습니다: $e'),
-                                          backgroundColor: Colors.redAccent),
-                                    );
+                                    AppToast.show(context, '퇴장 중 오류가 발생했습니다: $e',
+                                        type: AppToastType.error);
                                   }
                                 }
                               },
@@ -1263,20 +1201,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
 
                   actionFuture.then((_) {
                     if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                            content: Text(isCreator
-                                ? '${group.groupName} 모임이 해체 및 종료되었습니다.'
-                                : '${group.groupName}에서 정상 탈퇴 처리되었습니다.')),
-                      );
+                      AppToast.show(context, isCreator
+                          ? '${group.groupName} 모임이 해체 및 종료되었습니다.'
+                          : '${group.groupName}에서 정상 탈퇴 처리되었습니다.',
+                          type: AppToastType.success);
                     }
                   }).catchError((e) {
                     if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                            content: Text('처리 중 오류가 발생했습니다: $e'),
-                            backgroundColor: Colors.redAccent),
-                      );
+                      AppToast.show(context, '처리 중 오류가 발생했습니다: $e',
+                          type: AppToastType.error);
                     }
                   });
                 },
@@ -2424,9 +2357,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
               InkWell(
                 onTap: () {
                   Clipboard.setData(ClipboardData(text: group.inviteCode));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('초대 코드가 클립보드에 복사되었습니다!')),
-                  );
+                  AppToast.show(context, '초대 코드가 클립보드에 복사되었습니다!',
+                      type: AppToastType.success);
                 },
                 borderRadius: BorderRadius.circular(6),
                 child: Container(
@@ -2635,13 +2567,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                           .reportGuestbookMessage(
                                               group.groupId, gb['time']);
                                       if (mounted) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          const SnackBar(
-                                              content: Text('신고가 접수되었습니다.'),
-                                              backgroundColor:
-                                                  Colors.deepPurpleAccent),
-                                        );
+                                        AppToast.show(context, '신고가 접수되었습니다.',
+                                            type: AppToastType.success);
                                       }
                                     },
                                     child: const Text('신고',
@@ -2895,16 +2822,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
     await box.put('active_group_name', group.groupName);
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${group.groupName} 룰로 집중 타이머가 동기화되었습니다! 타이머를 시작해 보세요! 🚀',
-            style: const TextStyle(
-                color: Colors.black, fontWeight: FontWeight.bold),
-          ),
-          backgroundColor: Colors.cyanAccent,
-        ),
-      );
+      AppToast.show(context, '${group.groupName} 룰로 집중 타이머가 동기화되었습니다! 타이머를 시작해 보세요! 🚀',
+          type: AppToastType.success);
     }
   }
 
