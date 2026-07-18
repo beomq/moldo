@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "885231111892",
+    "project_id": "moldo-0",
+    "storage_bucket": "moldo-0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:885231111892:android:c80e966a0873ef872b7541",
+        "android_client_info": {
+          "package_name": "com.beomseok.moldo"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "885231111892-p8llp7lb6g15dl09do4tq1986beqg02i.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.beomseok.moldo",
+            "certificate_hash": "e1f207ab377ed2c7710a216bec112a667e7be083"
+          }
+        },
+        {
+          "client_id": "885231111892-lfucq2ki00rlda8jbfbfor8atn2qglmr.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB-skH5UJxF9tgzO6Dh5ety-E75YZ1BROg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "885231111892-lfucq2ki00rlda8jbfbfor8atn2qglmr.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "885231111892-i7911l1q8p165p243j3cbqhfse4poi79.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.beomseok.moldo"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
