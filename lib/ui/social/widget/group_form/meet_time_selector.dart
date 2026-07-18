@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:moldo/core/theme/app_colors.dart';
+import 'package:moldo/core/theme/app_spacing.dart';
+import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/ui/widget/app_chip.dart';
 import 'package:moldo/ui/widget/section_label.dart';
 
@@ -38,6 +40,7 @@ class MeetTimeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -46,7 +49,7 @@ class MeetTimeSelector extends StatelessWidget {
             const Expanded(child: SectionLabel('출석 약속 시각')),
             Switch(
               value: _enabled,
-              activeColor: AppColors.success,
+              activeColor: c.success,
               onChanged: (v) => onMeetTimeChanged(v ? '21:00' : 'none'),
             ),
           ],
@@ -55,24 +58,24 @@ class MeetTimeSelector extends StatelessWidget {
           const SizedBox(height: 6),
           InkWell(
             onTap: () => _pickTime(context),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.zero,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
-                color: AppColors.background,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.success, width: 1),
+                color: c.neutralPrimarySoft,
+                border: Border.all(
+                  color: c.borderDefault.withValues(alpha: 0.5),
+                  width: SegaSpacing.borderDefault,
+                ),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(meetTime,
-                      style: const TextStyle(
-                          color: AppColors.success,
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold)),
-                  const Icon(Icons.access_time_rounded,
-                      color: AppColors.success, size: 18),
+                      style: SegaTextStyles.body.copyWith(
+                          color: c.heading, fontWeight: FontWeight.bold)),
+                  Icon(Icons.access_time_rounded,
+                      color: c.heading, size: 18),
                 ],
               ),
             ),
@@ -87,7 +90,7 @@ class MeetTimeSelector extends StatelessWidget {
                 .map((g) => AppChip(
                       label: g == 0 ? '벌금 없음' : '💎 $g',
                       selected: penaltyGems == g,
-                      accentColor: AppColors.error,
+                      accentColor: c.danger,
                       onTap: () => onPenaltyChanged(g),
                     ))
                 .toList(),

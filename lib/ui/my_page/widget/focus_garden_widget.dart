@@ -4,6 +4,13 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
+import 'package:moldo/garden/garden_engine.dart';
+import 'package:moldo/core/theme/app_colors.dart';
+import 'package:moldo/core/theme/app_text_styles.dart';
+import 'package:moldo/core/theme/app_spacing.dart';
+import 'package:moldo/ui/widget/sega_button.dart';
+import 'package:moldo/ui/widget/sega_card.dart';
+import 'package:moldo/ui/widget/sega_dialog.dart';
 
 class FocusGardenWidget extends StatefulWidget {
   const FocusGardenWidget({super.key});
@@ -73,7 +80,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
       _exp = _settingsBox.get('garden_exp', defaultValue: 0) as int;
       _level = _settingsBox.get('garden_level', defaultValue: 1) as int;
       _currentTheme = _settingsBox.get('current_theme', defaultValue: 'default') as String;
-      
+
       final dynamic rawThemes = _settingsBox.get('unlocked_themes', defaultValue: ['default']);
       _unlockedThemes = List<String>.from(rawThemes as Iterable);
 
@@ -87,36 +94,8 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     });
   }
 
-  int _getNeededExp(int lv) {
-    switch (lv) {
-      case 1:
-        return 100;
-      case 2:
-        return 250;
-      case 3:
-        return 500;
-      case 4:
-        return 1000;
-      default:
-        return 9999;
-    }
-  }
-
-  String _getTreeEmoji(int lv) {
-    if (lv >= 5) return '💎'; // 완제품 결정 트리
-    if (lv == 4) return '🌸'; // 개화 단계
-    if (lv == 3) return '🌿'; // 줄기 단계
-    if (lv == 2) return '🌱'; // 새싹 단계
-    return '🪨'; // 씨앗/원석 단계
-  }
-
-  String _getLevelName(int lv) {
-    if (lv >= 5) return context.tr('roadmap.level_5_name');
-    if (lv == 4) return context.tr('roadmap.level_4_name');
-    if (lv == 3) return context.tr('roadmap.level_3_name');
-    if (lv == 2) return context.tr('roadmap.level_2_name');
-    return context.tr('roadmap.level_1_name');
-  }
+  SegaColorTokens get _c =>
+      SegaColorTokens.forBrightness(Theme.of(context).brightness);
 
   // 퀘스트 완료 처리 보상 지급
   void _claimQuestReward(int questNum) {
@@ -129,9 +108,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     // [NEW] Firestore 유저 데이터 실시간 서버 싱크 (SSOT)
     try {
       final uid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
-      final socialService = FirebaseAuth.instance.currentUser != null
-          ? FirebaseSocialService()
-          : globalMockService;
+      final socialService = SocialServiceFactory.create();
       socialService.updateUserProfile(uid, gems: currentGems + rewardGems);
     } catch (e) {
       debugPrint('[ServerSync] 퀘스트 보상 Firestore 동기화 실패: $e');
@@ -159,46 +136,28 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
               {
                 'key': 'default',
                 'name': context.tr('garden.theme_sunset'),
-                'price': 0,
                 'colors': [const Color(0xFFFF5A36), const Color(0xFFFF8566)],
               },
               {
                 'key': 'cyber',
                 'name': context.tr('garden.theme_neon'),
-                'price': 300,
                 'colors': [Colors.cyanAccent, Colors.deepPurpleAccent],
               },
               {
                 'key': 'forest',
                 'name': context.tr('garden.theme_forest'),
-                'price': 500,
                 'colors': [const Color(0xFF03C75A), Colors.tealAccent],
               },
               {
                 'key': 'cosmic',
                 'name': context.tr('garden.theme_cosmic'),
-                'price': 800,
                 'colors': [const Color(0xFF8E75FF), Colors.pinkAccent],
               },
             ];
 
-            return AlertDialog(
-              backgroundColor: const Color(0xFF16162A),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-                side: BorderSide(color: Colors.white.withOpacity(0.08)),
-              ),
-              title: Row(
-                children: [
-                  const Icon(Icons.shopping_bag_rounded, color: Colors.cyanAccent),
-                  const SizedBox(width: 8),
-                  Text(
-                    context.tr('garden.shop_title'),
-                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-              content: SizedBox(
+            return SegaDialog(
+              title: context.tr('garden.shop_title'),
+              body: SizedBox(
                 width: double.maxFinite,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -206,165 +165,144 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                   children: [
                     Text(
                       context.tr('garden.shop_desc'),
-                      style: const TextStyle(color: Colors.grey, fontSize: 11, height: 1.4),
-                    ),
-                    const SizedBox(height: 14),
-                    // 현재 잔고 보유 젬
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.03),
-                        borderRadius: BorderRadius.circular(10),
+                      style: SegaTextStyles.bodySmall.copyWith(
+                        color: _c.bodySubtle,
+                        fontSize: 14,
                       ),
+                    ),
+                    const SizedBox(height: SegaSpacing.sm),
+                    // 현재 잔고 보유 젬
+                    SegaCard(
+                      backgroundColor: _c.neutralPrimarySoft,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
                             context.tr('garden.gems_label'),
-                            style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                            style: SegaTextStyles.caption.copyWith(
+                              color: _c.body,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                           Text(
                             '💎 $_gems',
-                            style: const TextStyle(
-                              color: Colors.cyanAccent,
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              fontFamily: 'MavenPro',
+                            style: SegaTextStyles.pixelCaption.copyWith(
+                              color: _c.fgCyan,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: SegaSpacing.sm),
 
                     // 상점 아이템 리스트
                     ...shopItems.map((item) {
                       final itemKey = item['key'] as String;
                       final isOwned = _unlockedThemes.contains(itemKey);
                       final isEquipped = _currentTheme == itemKey;
-                      final price = item['price'] as int;
+                      final price = GardenEngine.themePrice(itemKey);
 
-                      return Container(
-                        margin: const EdgeInsets.symmetric(vertical: 6),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.02),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isEquipped ? Colors.cyanAccent.withOpacity(0.5) : Colors.white10,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            // 컬러 프리뷰 볼형태
-                            Container(
-                              width: 18,
-                              height: 18,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: LinearGradient(
-                                  colors: item['colors'] as List<Color>,
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: SegaCard(
+                          backgroundColor: isEquipped
+                              ? _c.neutralPrimaryMedium
+                              : _c.neutralPrimarySoft,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          child: Row(
+                            children: [
+                              // 컬러 프리뷰 볼형태
+                              Container(
+                                width: 18,
+                                height: 18,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: LinearGradient(
+                                    colors: item['colors'] as List<Color>,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                item['name'] as String,
-                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-
-                            // 행동 버튼 (장착 / 구매)
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: isEquipped
-                                    ? Colors.cyanAccent.withOpacity(0.1)
-                                    : isOwned
-                                        ? Colors.white.withOpacity(0.05)
-                                        : Colors.deepPurpleAccent.withOpacity(0.1),
-                                foregroundColor: isEquipped
-                                    ? Colors.cyanAccent
-                                    : isOwned
-                                        ? Colors.white
-                                        : Colors.deepPurpleAccent,
-                                side: BorderSide(
-                                  color: isEquipped
-                                      ? Colors.cyanAccent
-                                      : isOwned
-                                          ? Colors.white10
-                                          : Colors.deepPurpleAccent,
-                                  width: 1,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  item['name'] as String,
+                                  style: SegaTextStyles.caption.copyWith(
+                                    color: _c.heading,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                elevation: 0,
                               ),
-                              onPressed: () async {
-                                if (isEquipped) return;
+                              const SizedBox(width: 8),
 
-                                if (isOwned) {
-                                  // 장착하기
-                                  await _settingsBox.put('current_theme', itemKey);
-                                  setModalState(() {
-                                    _currentTheme = itemKey;
-                                  });
-                                  _loadState();
-                                  if (mounted) {
-                                    AppToast.show(context, context.tr('garden.apply_success'),
-                                        type: AppToastType.success);
-                                  }
-                                } else {
-                                  // 구매(해금)하기
-                                  if (_gems >= price) {
-                                    final updatedGems = _gems - price;
-                                    final updatedThemes = [..._unlockedThemes, itemKey];
-
-                                    await _settingsBox.put('moldo_gems', updatedGems);
-                                    await _settingsBox.put('unlocked_themes', updatedThemes);
-                                    await _settingsBox.put('current_theme', itemKey);
-
-                                    // [NEW] Firestore 유저 데이터 실시간 서버 싱크 (SSOT)
-                                    try {
-                                      final uid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
-                                      final socialService = FirebaseAuth.instance.currentUser != null
-                                          ? FirebaseSocialService()
-                                          : globalMockService;
-                                      socialService.updateUserProfile(uid, gems: updatedGems);
-                                    } catch (e) {
-                                      debugPrint('[ServerSync] 상점 구매 젬 차감 Firestore 동기화 실패: $e');
-                                    }
-
-                                    setModalState(() {
-                                      _gems = updatedGems;
-                                      _unlockedThemes = updatedThemes;
-                                      _currentTheme = itemKey;
-                                    });
-                                    _loadState();
-
-                                    if (mounted) {
-                                      AppToast.show(context, context.tr('garden.buy_success'),
-                                          type: AppToastType.success);
-                                    }
-                                  } else {
-                                    if (mounted) {
-                                      AppToast.show(context, context.tr('garden.not_enough_gems'),
-                                          type: AppToastType.error);
-                                    }
-                                  }
-                                }
-                              },
-                              child: Text(
-                                isEquipped
+                              // 행동 버튼 (장착 / 구매)
+                              SegaButton(
+                                label: isEquipped
                                     ? context.tr('garden.equipped_btn')
                                     : isOwned
                                         ? context.tr('garden.equip_btn')
                                         : context.tr('garden.buy_btn', args: [price.toString()]),
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 10),
+                                variant: isEquipped
+                                    ? SegaButtonVariant.tertiary
+                                    : isOwned
+                                        ? SegaButtonVariant.brand
+                                        : SegaButtonVariant.secondary,
+                                size: SegaButtonSize.xs,
+                                onPressed: isEquipped
+                                    ? null
+                                    : () async {
+                                        if (isOwned) {
+                                          // 장착하기
+                                          await _settingsBox.put('current_theme', itemKey);
+                                          setModalState(() {
+                                            _currentTheme = itemKey;
+                                          });
+                                          _loadState();
+                                          if (context.mounted) {
+                                            AppToast.show(context, context.tr('garden.apply_success'),
+                                                type: AppToastType.success);
+                                          }
+                                        } else {
+                                          // 구매(해금)하기
+                                          if (_gems >= price) {
+                                            final updatedGems = _gems - price;
+                                            final updatedThemes = [..._unlockedThemes, itemKey];
+
+                                            await _settingsBox.put('moldo_gems', updatedGems);
+                                            await _settingsBox.put('unlocked_themes', updatedThemes);
+                                            await _settingsBox.put('current_theme', itemKey);
+
+                                            // [NEW] Firestore 유저 데이터 실시간 서버 싱크 (SSOT)
+                                            try {
+                                              final uid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
+                                              final socialService = SocialServiceFactory.create();
+                                              socialService.updateUserProfile(uid, gems: updatedGems);
+                                            } catch (e) {
+                                              debugPrint('[ServerSync] 상점 구매 젬 차감 Firestore 동기화 실패: $e');
+                                            }
+
+                                            setModalState(() {
+                                              _gems = updatedGems;
+                                              _unlockedThemes = updatedThemes;
+                                              _currentTheme = itemKey;
+                                            });
+                                            _loadState();
+
+                                            if (context.mounted) {
+                                              AppToast.show(context, context.tr('garden.buy_success'),
+                                                  type: AppToastType.success);
+                                            }
+                                          } else {
+                                            if (context.mounted) {
+                                              AppToast.show(context, context.tr('garden.not_enough_gems'),
+                                                  type: AppToastType.error);
+                                            }
+                                          }
+                                        }
+                                      },
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       );
                     }),
@@ -372,9 +310,10 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                 ),
               ),
               actions: [
-                TextButton(
+                SegaButton(
+                  label: context.tr('common.confirm'),
+                  variant: SegaButtonVariant.brand,
                   onPressed: () => Navigator.pop(context),
-                  child: Text(context.tr('common.confirm'), style: const TextStyle(color: Colors.cyanAccent)),
                 ),
               ],
             );
@@ -386,192 +325,196 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
 
   @override
   Widget build(BuildContext context) {
+
+
     if (!_isInitialized) {
-      return const Center(
-        child: CircularProgressIndicator(color: Colors.cyanAccent),
+      return Center(
+        child: CircularProgressIndicator(color: _c.brand),
       );
     }
 
-    final maxExp = _getNeededExp(_level);
-    final progress = _level >= 5 ? 1.0 : (_exp / maxExp).clamp(0.0, 1.0);
+    final isDark = _c.brightness == Brightness.dark;
+    final maxExp = GardenEngine.neededExp(_level);
+    final progress = GardenEngine.expProgress(_level, _exp);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. 보유 젬 대시보드 카드
+        // 1. 보유 젬 대시보드 섹션 — dark
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: const Color(0xFF16162A),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withOpacity(0.05)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.diamond_rounded, color: Colors.cyanAccent, size: 24),
-                  const SizedBox(width: 8),
-                  Text(
-                    context.tr('garden.gems_label'),
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  Text(
-                    '💎 $_gems',
-                    style: const TextStyle(
-                      color: Colors.cyanAccent,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      fontFamily: 'MavenPro',
+          color: _c.dark,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          child: SegaCard(
+            backgroundColor: _c.neutralPrimaryMedium,
+            border: Border.all(color: _c.borderBrand, width: 1),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.diamond_rounded, color: _c.fgCyan, size: 24),
+                    const SizedBox(width: 8),
+                    Text(
+                      context.tr('garden.gems_label'),
+                      style: SegaTextStyles.caption.copyWith(
+                        color: _c.heading,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  // 상점 호출 버튼
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.cyanAccent.withOpacity(0.1),
-                      foregroundColor: Colors.cyanAccent,
-                      side: const BorderSide(color: Colors.cyanAccent, width: 1),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      elevation: 0,
+                  ],
+                ),
+                Row(
+                  children: [
+                    Text(
+                      '💎 $_gems',
+                      style: SegaTextStyles.body.copyWith(
+                        color: _c.fgCyan,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                    onPressed: _showShopDialog,
-                    icon: const Icon(Icons.storefront_rounded, size: 16),
-                    label: Text(
-                      context.tr('garden.shop_btn'),
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                    const SizedBox(width: 14),
+                    // 상점 호출 버튼
+                    SegaButton(
+                      label: context.tr('garden.shop_btn'),
+                      variant: SegaButtonVariant.tertiary,
+                      size: SegaButtonSize.xs,
+                      icon: const Icon(Icons.storefront_rounded, size: 16),
+                      onPressed: _showShopDialog,
                     ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
-        // 2. 정원 성장 아크릴 카드
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [const Color(0xFF16162A), const Color(0xFF1F1F3D).withOpacity(0.6)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+                  ],
+                ),
+              ],
             ),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withOpacity(0.06)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.2),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              Text(
-                context.tr('garden.title'),
-                style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 16),
-
-              // 성장 단계별 캐릭터 이모지
-              Container(
-                width: 90,
-                height: 90,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.02),
-                  border: Border.all(color: Colors.white10),
-                ),
-                child: Center(
-                  child: Text(
-                    _getTreeEmoji(_level),
-                    style: const TextStyle(fontSize: 48),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // 레벨 이름
-              Text(
-                context.tr('garden.level_prefix', args: [_level.toString()]) + '  |  ' + _getLevelName(_level),
-                style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-
-              // 레벨 경험치 바
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 8,
-                  backgroundColor: Colors.white.withOpacity(0.08),
-                  valueColor: const AlwaysStoppedAnimation<Color>(Colors.deepPurpleAccent),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    _level >= 5
-                        ? 'MAX LEVEL'
-                        : context.tr('garden.exp_prefix', args: [_exp.toString(), maxExp.toString()]),
-                    style: TextStyle(color: Colors.grey.shade500, fontSize: 10, fontFamily: 'MavenPro'),
-                  ),
-                  Text(
-                    '${(progress * 100).toStringAsFixed(0)}%',
-                    style: TextStyle(color: Colors.grey.shade500, fontSize: 10, fontFamily: 'MavenPro'),
-                  ),
-                ],
-              ),
-            ],
           ),
         ),
 
-        const SizedBox(height: 24),
+        // 2. 정원 성장 섹션 — dark
+        Container(
+          color: _c.dark,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          child: SegaCard(
+            backgroundColor: _c.neutralPrimaryMedium,
+            border: Border.all(color: _c.borderBrand, width: 1),
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              children: [
+                Text(
+                  context.tr('garden.title'),
+                  style: SegaTextStyles.pixelH4.copyWith(
+                    color: _c.heading,
+                  ),
+                ),
+                const SizedBox(height: 16),
 
-        // 3. 일일 미션 리스트
-        Text(
-          context.tr('garden.daily_quests'),
-          style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 12),
+                // 성장 단계별 캐릭터 이모지
+                Container(
+                  width: 90,
+                  height: 90,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _c.neutralPrimarySoft,
+                    border: Border.all(color: _c.borderDefault.withValues(alpha: 0.5)),
+                  ),
+                  child: Center(
+                    child: Text(
+                      GardenEngine.treeEmoji(_level),
+                      style: const TextStyle(fontSize: 48),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
 
-        _buildQuestCard(
-          questNum: 1,
-          title: context.tr('garden.quest_1'),
-          progress: _qProgress1,
-          target: 30,
-          unit: 'm',
-          isClaimed: _qClaimed1,
+                // 레벨 이름
+                Text(
+                  '${context.tr('garden.level_prefix', args: [_level.toString()])}  |  ${context.tr(GardenEngine.levelNameKey(_level))}',
+                  style: SegaTextStyles.pixelLabel.copyWith(
+                    color: _c.heading,
+                  ),
+                ),
+                const SizedBox(height: 8),
+
+                // 레벨 경험치 바
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 8,
+                    backgroundColor: _c.neutralPrimarySoft,
+                    valueColor: AlwaysStoppedAnimation<Color>(_c.secondaryBrandStrong),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _level >= 5
+                          ? 'MAX LEVEL'
+                          : context.tr('garden.exp_prefix', args: [_exp.toString(), maxExp.toString()]),
+                      style: SegaTextStyles.pixelCaption.copyWith(
+                        color: _c.bodySubtle,
+                      ),
+                    ),
+                    Text(
+                      '${(progress * 100).toStringAsFixed(0)}%',
+                      style: SegaTextStyles.pixelCaption.copyWith(
+                        color: _c.bodySubtle,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
-        const SizedBox(height: 8),
-        _buildQuestCard(
-          questNum: 2,
-          title: context.tr('garden.quest_2'),
-          progress: _qProgress2,
-          target: 1,
-          unit: '회',
-          isClaimed: _qClaimed2,
-        ),
-        const SizedBox(height: 8),
-        _buildQuestCard(
-          questNum: 3,
-          title: context.tr('garden.quest_3'),
-          progress: _qProgress3,
-          target: 1,
-          unit: '회',
-          isClaimed: _qClaimed3,
+
+        // 3. 일일 미션 섹션 — orange accents inside a card
+        Container(
+          color: _c.dark,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          child: SegaCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  context.tr('garden.daily_quests'),
+                  style: SegaTextStyles.caption.copyWith(
+                    color: _c.heading,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                _buildQuestCard(
+                  questNum: 1,
+                  title: context.tr('garden.quest_1'),
+                  progress: _qProgress1,
+                  target: 30,
+                  unit: 'm',
+                  isClaimed: _qClaimed1,
+                ),
+                const SizedBox(height: 8),
+                _buildQuestCard(
+                  questNum: 2,
+                  title: context.tr('garden.quest_2'),
+                  progress: _qProgress2,
+                  target: 1,
+                  unit: '회',
+                  isClaimed: _qClaimed2,
+                ),
+                const SizedBox(height: 8),
+                _buildQuestCard(
+                  questNum: 3,
+                  title: context.tr('garden.quest_3'),
+                  progress: _qProgress3,
+                  target: 1,
+                  unit: '회',
+                  isClaimed: _qClaimed3,
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -585,34 +528,30 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     required String unit,
     required bool isClaimed,
   }) {
-    final isDone = progress >= target;
 
-    return Container(
+    final isDone = GardenEngine.isQuestComplete(progress, target);
+    final isDark = _c.brightness == Brightness.dark;
+
+    return SegaCard(
+      backgroundColor: _c.neutralPrimaryStrong,
+      border: const Border(),
+      shadow: false,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF16162A),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isDone
-              ? (isClaimed ? Colors.white.withOpacity(0.04) : Colors.cyanAccent.withOpacity(0.4))
-              : Colors.white.withOpacity(0.04),
-        ),
-      ),
       child: Row(
         children: [
           // 완료 여부 체크 아이콘
           Container(
-            width: 22,
-            height: 22,
+            width: 24,
+            height: 24,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: isDone ? Colors.cyanAccent.withOpacity(0.15) : Colors.white.withOpacity(0.03),
+              color: _c.neutralPrimarySoft,
               border: Border.all(
-                color: isDone ? Colors.cyanAccent : Colors.white10,
+                color: isDone ? _c.borderBrand : _c.borderDefault,
               ),
             ),
             child: isDone
-                ? const Icon(Icons.check_rounded, color: Colors.cyanAccent, size: 14)
+                ? Icon(Icons.check_rounded, color: _c.borderBrand, size: 14)
                 : null,
           ),
           const SizedBox(width: 12),
@@ -624,9 +563,8 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
               children: [
                 Text(
                   title,
-                  style: TextStyle(
-                    color: isDone ? Colors.white : Colors.white70,
-                    fontSize: 12,
+                  style: SegaTextStyles.caption.copyWith(
+                    color: isDone ? _c.heading : _c.body,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -634,10 +572,8 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                 // 진척도
                 Text(
                   '$progress / $target$unit',
-                  style: TextStyle(
-                    color: Colors.grey.shade500,
-                    fontSize: 10,
-                    fontFamily: 'MavenPro',
+                  style: SegaTextStyles.pixelCaption.copyWith(
+                    color: _c.bodySubtle,
                   ),
                 ),
               ],
@@ -647,19 +583,11 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
 
           // 클레임 버튼
           if (isDone)
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isClaimed ? Colors.white.withOpacity(0.03) : Colors.cyanAccent,
-                foregroundColor: isClaimed ? Colors.grey : Colors.black,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
+            SegaButton(
+              label: isClaimed ? context.tr('garden.quest_claimed') : context.tr('garden.quest_claim'),
+              variant: isClaimed ? SegaButtonVariant.ghost : SegaButtonVariant.brand,
+              size: SegaButtonSize.xs,
               onPressed: isClaimed ? null : () => _claimQuestReward(questNum),
-              child: Text(
-                isClaimed ? context.tr('garden.quest_claimed') : context.tr('garden.quest_claim'),
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 10),
-              ),
             ),
         ],
       ),

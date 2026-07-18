@@ -1,14 +1,16 @@
+plugins {
+    id 'com.android.application'
+    id 'kotlin-android'
+    id 'dev.flutter.flutter-gradle-plugin'
+    id 'com.google.gms.google-services'
+}
+
 def localProperties = new Properties()
 def localPropertiesFile = rootProject.file('local.properties')
 if (localPropertiesFile.exists()) {
     localPropertiesFile.withReader('UTF-8') { reader ->
         localProperties.load(reader)
     }
-}
-
-def flutterRoot = localProperties.getProperty('flutter.sdk')
-if (flutterRoot == null) {
-    throw new GradleException("Flutter SDK not found. Define location with flutter.sdk in the local.properties file.")
 }
 
 def flutterVersionCode = localProperties.getProperty('flutter.versionCode')
@@ -21,16 +23,47 @@ if (flutterVersionName == null) {
     flutterVersionName = '1.0'
 }
 
-apply plugin: 'com.android.application'
-apply plugin: 'kotlin-android'
-apply from: "$flutterRoot/packages/flutter_tools/gradle/flutter.gradle"
-
 android {
-    namespace "com.beomseok.random_break_timer"
-    compileSdkVersion flutter.compileSdkVersion
-    ndkVersion flutter.ndkVersion
+    def productionApplicationId = "com.beomseok.moldo"
+    def releaseRequested = gradle.startParameter.taskNames.any { taskName ->
+        taskName.toLowerCase(java.util.Locale.ROOT).contains('release')
+    }
+    def releaseSigningEnvironmentNames = [
+        'MOLDO_ANDROID_KEYSTORE_B64',
+        'MOLDO_ANDROID_KEYSTORE_PASSWORD',
+        'MOLDO_ANDROID_KEY_ALIAS',
+        'MOLDO_ANDROID_KEY_PASSWORD',
+        'MOLDO_ANDROID_CERT_SHA256',
+        'MOLDO_ANDROID_APPLICATION_ID',
+        'MOLDO_ANDROID_KEYSTORE_PATH',
+    ]
+    def releaseSigning = [:]
+    if (releaseRequested) {
+        releaseSigningEnvironmentNames.each { name ->
+            def value = System.getenv(name)
+            if (value == null || value.isEmpty()) {
+                throw new GradleException("missing release signing configuration: ${name}")
+            }
+            releaseSigning[name] = value
+        }
+        if (releaseSigning['MOLDO_ANDROID_APPLICATION_ID'] != productionApplicationId) {
+            throw new GradleException('invalid release signing configuration: MOLDO_ANDROID_APPLICATION_ID')
+        }
+        if (!(releaseSigning['MOLDO_ANDROID_CERT_SHA256'] ==~ /(?i)([0-9a-f]{2}:?){32}/)) {
+            throw new GradleException('invalid release signing configuration: MOLDO_ANDROID_CERT_SHA256')
+        }
+        def releaseKeystore = file(releaseSigning['MOLDO_ANDROID_KEYSTORE_PATH'])
+        if (!releaseKeystore.isFile() || !releaseKeystore.canRead()) {
+            throw new GradleException('invalid release signing configuration: MOLDO_ANDROID_KEYSTORE_PATH')
+        }
+    }
+
+    namespace "com.beomseok.moldo"
+    compileSdkVersion 36
+    ndkVersion "27.0.12077973"
 
     compileOptions {
+        coreLibraryDesugaringEnabled true
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
@@ -43,22 +76,33 @@ android {
         main.java.srcDirs += 'src/main/kotlin'
     }
 
+    signingConfigs {
+        if (releaseRequested) {
+            release {
+                storeFile file(releaseSigning['MOLDO_ANDROID_KEYSTORE_PATH'])
+                storePassword releaseSigning['MOLDO_ANDROID_KEYSTORE_PASSWORD']
+                keyAlias releaseSigning['MOLDO_ANDROID_KEY_ALIAS']
+                keyPassword releaseSigning['MOLDO_ANDROID_KEY_PASSWORD']
+            }
+        }
+    }
+
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId "com.beomseok.random_break_timer"
+        applicationId "com.beomseok.moldo"
         // You can update the following values to match your application needs.
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-gradle-build-configuration.
-        minSdkVersion 21
+        minSdkVersion 23
         targetSdkVersion flutter.targetSdkVersion
-        versionCode 5
-        versionName '1.0.4'
+        versionCode flutterVersionCode.toInteger()
+        versionName flutterVersionName
     }
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig signingConfigs.debug
+            if (releaseRequested) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }
@@ -68,5 +112,6 @@ flutter {
 }
 
 dependencies {
-    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
 }
+

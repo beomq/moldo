@@ -10,7 +10,6 @@ class MoldoGroup {
   final String creatorUid;
   final List<String> members;
   final List<String> waitingMembers;
-  final int targetStudyMinutes;
   final List<Map<String, dynamic>> guestbook; // 방명록 리스트
   final DateTime createdAt;
 
@@ -28,6 +27,8 @@ class MoldoGroup {
   final List<String> excusedMembers; // 오늘 사전 불참을 신청한 멤버 목록 [NEW]
   final List<String> kickedMembers; // 강퇴당한 멤버 UID 목록 [NEW]
   final List<int> meetDays;
+  final int targetStudySeconds; // 하루 집중 목표 (초 단위, 시분초 자유 설정) [NEW]
+  final List<String> focusSchedules; // 고정 집중 시간대 ["HH:mm", ...] [NEW]
   final Map<String, dynamic> gameScores; // 집중 게임 스코어 보드 데이터 (예: {uid: {gameId: score}}) [NEW]
 
   MoldoGroup({
@@ -40,7 +41,6 @@ class MoldoGroup {
     required this.creatorUid,
     required this.members,
     required this.waitingMembers,
-    required this.targetStudyMinutes,
     required this.guestbook,
     required this.createdAt,
     this.minLevel = 1,
@@ -54,6 +54,8 @@ class MoldoGroup {
     this.excusedMembers = const [],
     this.kickedMembers = const [],
     this.meetDays = const [],
+    this.targetStudySeconds = 3600,
+    this.focusSchedules = const [],
     this.gameScores = const {},
   });
 
@@ -68,7 +70,6 @@ class MoldoGroup {
       'creatorUid': creatorUid,
       'members': members,
       'waitingMembers': waitingMembers,
-      'targetStudyMinutes': targetStudyMinutes,
       'guestbook': guestbook,
       'createdAt': createdAt.toIso8601String(),
       'minLevel': minLevel,
@@ -83,6 +84,8 @@ class MoldoGroup {
       'kickedMembers': kickedMembers,
       'gameScores': gameScores,
       'meetDays': meetDays,
+      'targetStudySeconds': targetStudySeconds,
+      'focusSchedules': focusSchedules,
     };
   }
 
@@ -97,7 +100,6 @@ class MoldoGroup {
       creatorUid: map['creatorUid'] ?? '',
       members: List<String>.from(map['members'] ?? []),
       waitingMembers: List<String>.from(map['waitingMembers'] ?? []),
-      targetStudyMinutes: map['targetStudyMinutes'] ?? 50,
       guestbook: List<Map<String, dynamic>>.from(
           (map['guestbook'] ?? []).map((x) => Map<String, dynamic>.from(x))),
       createdAt: map['createdAt'] != null
@@ -115,6 +117,8 @@ class MoldoGroup {
       kickedMembers: List<String>.from(map['kickedMembers'] ?? []),
       gameScores: Map<String, dynamic>.from(map['gameScores'] ?? {}),
       meetDays: List<int>.from(map['meetDays'] ?? const []),
+      targetStudySeconds: map['targetStudySeconds'] ?? ((map['targetStudyMinutes'] ?? 50) * 60),
+      focusSchedules: List<String>.from(map['focusSchedules'] ?? const []),
     );
   }
 
@@ -128,7 +132,6 @@ class MoldoGroup {
     String? creatorUid,
     List<String>? members,
     List<String>? waitingMembers,
-    int? targetStudyMinutes,
     List<Map<String, dynamic>>? guestbook,
     DateTime? createdAt,
     int? minLevel,
@@ -143,6 +146,8 @@ class MoldoGroup {
     List<String>? kickedMembers,
     Map<String, dynamic>? gameScores,
     List<int>? meetDays,
+    int? targetStudySeconds,
+    List<String>? focusSchedules,
   }) {
     return MoldoGroup(
       groupId: groupId ?? this.groupId,
@@ -154,7 +159,6 @@ class MoldoGroup {
       creatorUid: creatorUid ?? this.creatorUid,
       members: members ?? this.members,
       waitingMembers: waitingMembers ?? this.waitingMembers,
-      targetStudyMinutes: targetStudyMinutes ?? this.targetStudyMinutes,
       guestbook: guestbook ?? this.guestbook,
       createdAt: createdAt ?? this.createdAt,
       minLevel: minLevel ?? this.minLevel,
@@ -169,6 +173,8 @@ class MoldoGroup {
       kickedMembers: kickedMembers ?? this.kickedMembers,
       gameScores: gameScores ?? this.gameScores,
       meetDays: meetDays ?? this.meetDays,
+      targetStudySeconds: targetStudySeconds ?? this.targetStudySeconds,
+      focusSchedules: focusSchedules ?? this.focusSchedules,
     );
   }
 

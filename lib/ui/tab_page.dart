@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:random_break_timer/ui/input/study_time_input_screen.dart';
-import 'package:random_break_timer/ui/timer/timer_screen.dart';
-import 'package:random_break_timer/ui/my_page/my_page_screen.dart';
+import 'package:moldo/ui/timer/timer_screen.dart';
+import 'package:moldo/ui/my_page/my_page_screen.dart';
+import 'package:moldo/ui/garden/garden_screen.dart';
+import 'package:moldo/ui/social/social_feed_screen.dart';
+import 'package:moldo/ui/widget/sega_bottom_nav.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 class TabPage extends StatefulWidget {
   const TabPage({Key? key}) : super(key: key);
@@ -15,67 +18,76 @@ class _TabPageState extends State<TabPage> {
   Duration? totalStudyTime;
   Duration? minBreakTime;
   Duration? maxBreakTime;
+  String? presetType;
+  bool _isTimerRunning = false;
 
-  List<Widget> get _pages {
-    return [
-      StudyTimeInputScreen(onStudyStart: _onStudyStart),
-      (totalStudyTime != null && minBreakTime != null && maxBreakTime != null)
-          ? TimerScreen(
-              totalStudyTime: totalStudyTime!,
-              minBreakTime: minBreakTime!,
-              maxBreakTime: maxBreakTime!,
-              onMyPage: _onMyPage,
-            )
-          : TimerScreen(
-              totalStudyTime: const Duration(),
-              minBreakTime: const Duration(),
-              maxBreakTime: const Duration(),
-              onMyPage: _onMyPage,
-            ),
-      const MyPageScreen()
-    ];
-  }
-
-  void _onStudyStart(Duration total, Duration min, Duration max) {
+  void _onStudyStart(
+      Duration total, Duration min, Duration max, String preset) {
     setState(() {
       totalStudyTime = total;
       minBreakTime = min;
       maxBreakTime = max;
-      _currentIndex = 1;
+      presetType = preset;
+      _currentIndex = 0;
     });
   }
 
   void _onMyPage() {
     setState(() {
-      _currentIndex = 2;
+      _currentIndex = 3; // My Page is index 3
+    });
+  }
+
+  void _onGarden() {
+    setState(() {
+      _currentIndex = 2; // Garden is index 2
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    // 다국어 실시간 갱신을 위해 BuildContext locale 구독
+    context.locale;
+
     return Scaffold(
-      body: _pages[_currentIndex],
-      bottomNavigationBar: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed,
+      body: IndexedStack(
+        index: _currentIndex,
+        children: [
+          TimerScreen(
+            totalStudyTime: totalStudyTime ?? const Duration(),
+            minBreakTime: minBreakTime ?? const Duration(),
+            maxBreakTime: maxBreakTime ?? const Duration(),
+            presetType: presetType ?? 'study',
+            onMyPage: _onMyPage,
+            onGarden: _onGarden,
+            onStudyStart: _onStudyStart,
+            onStatusChanged: (isRunning) {
+              if (_isTimerRunning != isRunning) {
+                setState(() {
+                  _isTimerRunning = isRunning;
+                });
+              }
+            },
+          ),
+          SocialFeedScreen(
+            onFocusTimerTabRequested: () {
+              setState(() {
+                _currentIndex = 0;
+              });
+            },
+          ),
+          const GardenScreen(),
+          const MyPageScreen(),
+        ],
+      ),
+      bottomNavigationBar: SegaBottomNav(
         currentIndex: _currentIndex,
-        onTap: (index) {
-          setState(() {
-            _currentIndex = index;
-          });
-        },
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.restart_alt_rounded),
-            label: 'Reset',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.timer),
-            label: 'Timer',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person),
-            label: 'My Page',
-          ),
+        onTap: (index) => setState(() => _currentIndex = index),
+        items: [
+          SegaBottomNavItem(label: context.tr('tab.timer')),
+          SegaBottomNavItem(label: context.tr('tab.square')),
+          SegaBottomNavItem(label: context.tr('tab.garden')),
+          SegaBottomNavItem(label: context.tr('tab.mypage')),
         ],
       ),
     );

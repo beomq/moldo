@@ -24,6 +24,7 @@ class WeekdaySelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     final isEveryday = selectedDays.length == 7;
     return Wrap(
       spacing: 6,
@@ -32,14 +33,14 @@ class WeekdaySelector extends StatelessWidget {
         AppChip(
           label: '매일',
           selected: isEveryday,
-          accentColor: AppColors.secondary,
+          accentColor: c.tertiaryBrand,
           onTap: () => onChanged(isEveryday ? [] : [1, 2, 3, 4, 5, 6, 7]),
         ),
         for (int i = 0; i < 7; i++)
           AppChip(
             label: _labels[i],
             selected: selectedDays.contains(i + 1),
-            accentColor: AppColors.secondary,
+            accentColor: c.tertiaryBrand,
             onTap: () => _toggle(i + 1),
           ),
       ],

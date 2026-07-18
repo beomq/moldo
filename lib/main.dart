@@ -1,40 +1,60 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_performance/firebase_performance.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:random_break_timer/data/model/duration_adapter.dart';
-import 'package:random_break_timer/data/model/study_data.dart';
-import 'package:random_break_timer/firebase_options.dart';
-import 'package:random_break_timer/ui/auth/auth_gate.dart';
+import 'package:moldo/core/theme/app_theme.dart';
+import 'package:moldo/core/theme/theme_mode_service.dart';
+import 'package:moldo/data/model/duration_adapter.dart';
+import 'package:moldo/data/model/study_data.dart';
+import 'package:moldo/firebase_options.dart';
+import 'package:moldo/ui/auth/auth_gate.dart';
+import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart' as kakao;
+import 'package:easy_localization/easy_localization.dart';
+import 'package:moldo/core/constants.dart';
+import 'package:moldo/core/sentry_service.dart';
 
 late final Box<StudyData> datas;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  try {
-    if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
-    }
-  } catch (e) {
-    print("Firebase initialization error: $e");
+  const String sentryDsn = String.fromEnvironment('SENTRY_DSN');
+  if (sentryDsn.isNotEmpty) {
+    await SentryService.init(
+      dsn: sentryDsn,
+      environment: env,
+      release: 'moldo@1.0.4+5',
+    );
   }
 
-  final FirebaseAuth auth = FirebaseAuth.instance;
-  User? user = auth.currentUser;
+  await EasyLocalization.ensureInitialized();
+
+  // Kakao SDK 초기화
+  kakao.KakaoSdk.init(nativeAppKey: 'c91eb2f10c46cbcc8db6a43086e81850');
+
   await Hive.initFlutter();
   Hive.registerAdapter(StudyDataAdapter());
   Hive.registerAdapter(DurationAdapter());
-  if (user != null) {
-    try {
-      datas = await Hive.openBox<StudyData>(user.uid);
-    } catch (e) {
-      print(e);
-    }
+
+  await ThemeModeService.init();
+
+  try {
+    await MyApp.initializeFirebase();
+  } catch (_) {
+    isFirebaseInitialized = false;
+    debugPrint('Firebase initialization failed.');
   }
-  runApp(const MyApp());
+
+  runApp(
+    EasyLocalization(
+      supportedLocales: const [Locale('ko'), Locale('en')],
+      path: 'assets/translations',
+      fallbackLocale: const Locale('ko'),
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatefulWidget {
@@ -46,21 +66,96 @@ class MyApp extends StatefulWidget {
 
   const MyApp({super.key});
 
+  static Future<void> initializeFirebase() async {
+    const isRelease = bool.fromEnvironment('dart.vm.product');
+    appEnvironment.requireSupportedBuild(isRelease: isRelease);
+
+    if (!appEnvironment.usesFirebase) {
+      isFirebaseInitialized = false;
+      await _openUserBoxes(null);
+      return;
+    }
+
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+      }
+      isFirebaseInitialized = true;
+      await FirebasePerformance.instance.setPerformanceCollectionEnabled(true);
+      await _openUserBoxes(FirebaseAuth.instance.currentUser);
+    } catch (_) {
+      isFirebaseInitialized = false;
+      rethrow;
+    }
+  }
+
+  static Future<void> _openUserBoxes(User? user) async {
+    final userUid = user?.uid ?? 'local_test_user';
+    datas = await Hive.openBox<StudyData>(userUid);
+    await Hive.openBox('moldo_bio_settings');
+  }
+
   @override
   State<MyApp> createState() => _MyAppState();
 }
 
 class _MyAppState extends State<MyApp> {
+  bool _isRetryingFirebase = false;
+
+  Future<void> _retryFirebaseInitialization() async {
+    if (_isRetryingFirebase) {
+      return;
+    }
+
+    setState(() => _isRetryingFirebase = true);
+    try {
+      await MyApp.initializeFirebase();
+    } catch (_) {
+      // AuthGate remains on the blocking retry surface.
+    } finally {
+      if (mounted) {
+        setState(() => _isRetryingFirebase = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Loading Screen Example',
-      theme: ThemeData(
-        primaryColor: const Color(0xffa8c7fa),
-        fontFamily: 'MavenPro',
-      ),
-      debugShowCheckedModeBanner: false,
-      home: const AuthGate(),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeModeService.themeModeNotifier,
+      builder: (context, themeMode, child) {
+        return MaterialApp(
+          title: 'Moldo - 나만의 몰두 리듬',
+          themeMode: themeMode,
+          // ☀️ 라이트 모드 테마 정의
+          theme: SegaAppTheme.light(),
+          // 🌙 다크 모드 테마 정의
+          darkTheme: SegaAppTheme.dark(),
+          localizationsDelegates: context.localizationDelegates,
+          supportedLocales: context.supportedLocales,
+          locale: context.locale,
+          debugShowCheckedModeBanner: false,
+          builder: (context, child) {
+            final brightness = Theme.of(context).brightness;
+            final style = SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness: brightness == Brightness.dark
+                  ? Brightness.light
+                  : Brightness.dark,
+              statusBarBrightness: brightness,
+            );
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: style,
+              child: child!,
+            );
+          },
+          home: AuthGate(
+            onRetry: _isRetryingFirebase ? null : _retryFirebaseInitialization,
+          ),
+        );
+      },
     );
   }
 }

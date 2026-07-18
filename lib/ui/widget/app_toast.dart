@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:moldo/core/theme/app_colors.dart';
+import 'package:moldo/core/theme/app_spacing.dart';
+import 'package:moldo/core/theme/app_text_styles.dart';
 
 enum AppToastType { success, error, info }
 
@@ -29,14 +31,15 @@ class AppToast {
     });
   }
 
-  static Color colorFor(AppToastType type) {
+  static Color colorFor(AppToastType type, [Brightness brightness = Brightness.dark]) {
+    final c = SegaColorTokens.forBrightness(brightness);
     switch (type) {
       case AppToastType.success:
-        return AppColors.secondary;
+        return c.success;
       case AppToastType.error:
-        return AppColors.error;
+        return c.danger;
       case AppToastType.info:
-        return AppColors.primary;
+        return c.brand;
     }
   }
 }
@@ -63,7 +66,9 @@ class _ToastWidgetState extends State<_ToastWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final color = AppToast.colorFor(widget.type);
+    final brightness = Theme.of(context).brightness;
+    final color = AppToast.colorFor(widget.type, brightness);
+    final c = SegaColorTokens.forBrightness(brightness);
     return Positioned(
       bottom: MediaQuery.of(context).viewInsets.bottom + 60,
       left: 24,
@@ -77,19 +82,26 @@ class _ToastWidgetState extends State<_ToastWidget> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: color, width: 1.5),
+                color: c.neutralPrimaryStrong,
+                borderRadius: BorderRadius.zero,
+                border: Border.all(
+                  color: color.withValues(alpha: 0.5),
+                  width: SegaSpacing.borderDefault,
+                ),
                 boxShadow: [
                   BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.4), blurRadius: 12),
+                    color: c.black.withValues(alpha: 0.4),
+                    blurRadius: 12,
+                  ),
                 ],
               ),
               child: Text(
                 widget.message,
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: color, fontSize: 13, fontWeight: FontWeight.bold),
+                style: SegaTextStyles.caption.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),

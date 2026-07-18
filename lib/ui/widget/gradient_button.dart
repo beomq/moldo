@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:moldo/core/theme/app_colors.dart';
+import 'package:moldo/core/theme/app_text_styles.dart';
 
 /// 그라디언트 + 로딩 스피너 제출 버튼.
 class GradientButton extends StatelessWidget {
@@ -16,41 +17,42 @@ class GradientButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     return ElevatedButton(
       style: ElevatedButton.styleFrom(
         backgroundColor: Colors.transparent,
         shadowColor: Colors.transparent,
         padding: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       ),
       onPressed: loading ? null : onPressed,
       child: Ink(
         decoration: BoxDecoration(
           gradient: loading
-              ? const LinearGradient(colors: [Color(0xFF4A4A5A), Color(0xFF5A5A6A)])
-              : const LinearGradient(
-                  colors: AppColors.primaryGradient,
+              ? LinearGradient(colors: [c.neutralQuaternary, c.gray])
+              : LinearGradient(
+                  colors: [c.brand, c.secondaryBrand],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.zero,
         ),
         child: Container(
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
           constraints: const BoxConstraints(minWidth: 100, minHeight: 38),
           child: loading
-              ? const SizedBox(
+              ? SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white70)),
+                    strokeWidth: 2,
+                    valueColor: AlwaysStoppedAnimation<Color>(c.heading.withValues(alpha: 0.7)),
+                  ),
                 )
-              : Text(label,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13)),
+              : Text(
+                  label,
+                  style: SegaTextStyles.button.copyWith(color: c.heading),
+                ),
         ),
       ),
     );

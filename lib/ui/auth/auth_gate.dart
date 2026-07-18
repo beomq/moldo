@@ -1,7 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:moldo/main.dart';
+import 'package:flutter/services.dart';
+import 'package:moldo/core/constants.dart';
+import 'package:moldo/core/theme/app_colors.dart';
+import 'package:moldo/core/theme/app_spacing.dart';
+import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/ui/tab_page.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
@@ -11,18 +15,55 @@ import 'package:flutter_naver_login/interface/types/naver_login_result.dart';
 import 'package:flutter_naver_login/interface/types/naver_login_status.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:hive/hive.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/utils/responsive.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
+import 'package:moldo/ui/widget/sega_button.dart';
+import 'package:moldo/ui/widget/sega_card.dart';
+import 'package:moldo/ui/widget/sega_dialog.dart';
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+  const AuthGate({super.key, this.onRetry});
+
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
     if (!isFirebaseInitialized) {
-      return const TabPage();
+      if (isMockMode) {
+        return const TabPage();
+      }
+
+      return Scaffold(
+        key: const Key('firebase-bootstrap-blocked'),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(SegaSpacing.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off_outlined, size: 48),
+                const SizedBox(height: SegaSpacing.md),
+                const Text(
+                  '서비스 연결을 완료하지 못했습니다.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: SegaSpacing.sm),
+                const Text(
+                  '네트워크 연결을 확인한 뒤 다시 시도해 주세요.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: SegaSpacing.lg),
+                ElevatedButton(
+                  key: const Key('firebase-bootstrap-retry'),
+                  onPressed: onRetry,
+                  child: const Text('다시 시도'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
     }
 
     final cachedUser = FirebaseAuth.instance.currentUser;
@@ -49,8 +90,9 @@ class _AuthGateLoadingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: Color(0xFF0F0F1A),
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    return Scaffold(
+      backgroundColor: c.neutralPrimary,
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -59,18 +101,14 @@ class _AuthGateLoadingScreen extends StatelessWidget {
               width: 28,
               height: 28,
               child: CircularProgressIndicator(
-                color: Colors.cyanAccent,
+                color: c.tertiaryBrand,
                 strokeWidth: 2.5,
               ),
             ),
-            SizedBox(height: 16),
+            const SizedBox(height: SegaSpacing.sm),
             Text(
               '몰두 리듬을 불러오는 중...',
-              style: TextStyle(
-                color: Colors.white70,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
+              style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
             ),
           ],
         ),
@@ -89,6 +127,11 @@ class GlassmorphicLoginScreen extends StatefulWidget {
 
 class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
   final _auth = FirebaseAuth.instance;
+  static const String _googleWebClientId = String.fromEnvironment(
+    'GOOGLE_WEB_CLIENT_ID',
+    defaultValue:
+        '885231111892-lfucq2ki00rlda8jbo24r25jp2ig2a2.apps.googleusercontent.com',
+  );
   bool _isLoading = false;
   bool _isBioEnabled = false;
   String _lastProvider = '';
@@ -117,92 +160,6 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
 
   void _showErrorSnackBar(String message) {
     AppToast.show(context, message, type: AppToastType.error);
-  }
-
-  // 개발자 콘솔 미등록으로 인한 에러 발생 시 테스트 우회 로그인 제공 다이얼로그
-  void _showMockBypassDialog(String providerName, String originalError) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF16162A),
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: Colors.white10)),
-        title: Row(
-          children: [
-            const Icon(Icons.warning_amber_rounded, color: Colors.amberAccent),
-            const SizedBox(width: 8),
-            Text('$providerName 연동 우회 안내',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '실제 소셜 SDK 자격증명(개발자 콘솔 Key)이 등록되지 않아 로그인이 실패했습니다.',
-              style:
-                  TextStyle(color: Colors.white70, fontSize: 13, height: 1.4),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                  color: Colors.black26,
-                  borderRadius: BorderRadius.circular(8)),
-              child: Text(
-                '상세 오류: $originalError',
-                style: const TextStyle(
-                    color: Colors.redAccent,
-                    fontSize: 11,
-                    fontFamily: 'monospace'),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '원활한 앱 화면 및 타이머 테스트를 위해 가상 개발자용 테스트 계정으로 우회하여 진입하시겠습니까?',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  height: 1.4),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('취소', style: TextStyle(color: Colors.grey.shade400)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFF5A36), // Sunset Coral
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () async {
-              Navigator.pop(context);
-              setState(() => _isLoading = true);
-              // 강제 가상 계정 매핑 로그인 실행
-              await _signInWithSocial(
-                providerName: providerName,
-                socialUid: "${providerName.toLowerCase()}_bypass_user",
-                email: "${providerName.toLowerCase()}_bypass@moldo.com",
-              );
-              if (mounted) setState(() => _isLoading = false);
-            },
-            child: const Text('우회 로그인 진입',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
   }
 
   // 소셜 로그인 처리 성공 후 Firebase 통합 연동 (가상 계정 매핑 및 Credential 연동)
@@ -260,19 +217,11 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
   Future<void> _loginWithGoogle() async {
     setState(() => _isLoading = true);
     try {
-      /*
-      if (kDebugMode) {
-        // [디버그 모드 모킹] 구글 개발키 설정 우회용 Mock 로그인
-        await _signInWithSocial(
-          providerName: "Google",
-          socialUid: "google_debug_12345",
-          email: "google_debug@moldo.com",
-        );
-        return;
-      }
-      */
-
-      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
+      final googleSignIn = GoogleSignIn(
+        scopes: const ['email', 'profile'],
+        serverClientId: _googleWebClientId,
+      );
+      final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
       if (googleUser == null) {
         setState(() => _isLoading = false);
         return; // 사용자 취소
@@ -291,12 +240,29 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         email: googleUser.email,
         credential: credential,
       );
+    } on PlatformException catch (e) {
+      _showErrorSnackBar(_describeGoogleSignInError(e));
+    } on FirebaseAuthException catch (e) {
+      _showErrorSnackBar('Google 로그인 실패: ${e.message ?? e.code}');
     } catch (e) {
-      // 오류 발생 시 가상 로그인 우회 다이얼로그 호출
-      _showMockBypassDialog("Google", e.toString());
+      _showErrorSnackBar('Google 로그인 실패: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  String _describeGoogleSignInError(PlatformException e) {
+    final message = e.message ?? e.details?.toString() ?? '';
+    final code = e.code;
+    if (code == 'sign_in_failed' &&
+        (message.contains('ApiException: 10') ||
+            message.toUpperCase().contains('DEVELOPER_ERROR'))) {
+      return 'Google 로그인 설정 오류입니다. Firebase Android 앱에 현재 디버그 SHA-1을 등록한 뒤 google-services.json을 갱신해야 합니다.';
+    }
+    if (code == 'network_error') {
+      return 'Google 로그인 네트워크 연결을 확인해 주세요.';
+    }
+    return 'Google 로그인 실패: ${e.message ?? e.code}';
   }
 
   // 2. Kakao 로그인
@@ -318,7 +284,7 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         email: user.kakaoAccount?.email ?? "",
       );
     } catch (e) {
-      _showMockBypassDialog("Kakao", e.toString());
+      _showErrorSnackBar('Kakao 로그인 실패: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -328,16 +294,6 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
   Future<void> _loginWithApple() async {
     setState(() => _isLoading = true);
     try {
-      if (kDebugMode) {
-        // [디버그 모드 모킹] 애플 로그인 우회용 Mock 로그인
-        await _signInWithSocial(
-          providerName: "Apple",
-          socialUid: "apple_debug_12345",
-          email: "apple_debug@moldo.com",
-        );
-        return;
-      }
-
       final credential = await SignInWithApple.getAppleIDCredential(
         scopes: [
           AppleIDAuthorizationScopes.email,
@@ -358,7 +314,7 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         credential: firebaseCredential,
       );
     } catch (e) {
-      _showMockBypassDialog("Apple", e.toString());
+      _showErrorSnackBar('Apple 로그인 실패: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -368,18 +324,6 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
   Future<void> _loginWithNaver() async {
     setState(() => _isLoading = true);
     try {
-      /*
-      if (kDebugMode) {
-        // [디버그 모드 모킹] 네이버 로그인 우회용 Mock 로그인
-        await _signInWithSocial(
-          providerName: "Naver",
-          socialUid: "naver_debug_12345",
-          email: "naver_debug@moldo.com",
-        );
-        return;
-      }
-      */
-
       final NaverLoginResult result = await FlutterNaverLogin.logIn();
       if (result.status != NaverLoginStatus.loggedIn) {
         setState(() => _isLoading = false);
@@ -392,7 +336,7 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         email: result.account?.email ?? "",
       );
     } catch (e) {
-      _showMockBypassDialog("Naver", e.toString());
+      _showErrorSnackBar('Naver 로그인 실패: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -427,7 +371,7 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
 
       if (didAuthenticate) {
         setState(() => _isLoading = true);
-        // 이전에 등록 저장해둔 원본 소셜 식별자로 즉시 다이렉트 로그인 통과!
+        // 이전에 등록 저장핑두 원본 소셜 식별자로 즉시 다이렉트 로그인 통과!
         await _signInWithSocial(
           providerName: _lastProvider,
           socialUid: _lastUid,
@@ -462,85 +406,45 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
 
     if (!mounted) return;
 
-    await showDialog(
+    await SegaConfirmDialog.show(
       context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF16162A),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: Colors.white10),
-        ),
-        title: Row(
-          children: [
-            const Icon(Icons.face_unlock_rounded, color: Color(0xFFFF5A36)),
-            const SizedBox(width: 8),
-            Text('auth.biometric_prompt_title'.tr(),
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: context.rSp(16),
-                    fontWeight: FontWeight.bold)),
-          ],
-        ),
-        content: Text(
-          'auth.biometric_prompt_desc'.tr(),
-          style: TextStyle(
-              color: Colors.white70, fontSize: context.rSp(13), height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('auth.no'.tr(),
-                style: TextStyle(
-                    color: Colors.grey.shade400, fontSize: context.rSp(13))),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFF5A36),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () async {
-              Navigator.pop(context);
-              try {
-                final box = await Hive.openBox('moldo_bio_settings');
-                await box.put('is_bio_enabled', true);
-                await box.put('last_provider', providerName);
-                await box.put('last_uid', socialUid);
-                await box.put('last_email', email);
+      title: 'auth.biometric_prompt_title'.tr(),
+      content: 'auth.biometric_prompt_desc'.tr(),
+      confirmText: 'auth.yes'.tr(),
+      cancelText: 'auth.no'.tr(),
+      onConfirm: () async {
+        try {
+          final box = await Hive.openBox('moldo_bio_settings');
+          await box.put('is_bio_enabled', true);
+          await box.put('last_provider', providerName);
+          await box.put('last_uid', socialUid);
+          await box.put('last_email', email);
 
-                if (mounted) {
-                  AppToast.show(context, 'auth.biometric_success'.tr(),
-                      type: AppToastType.success);
-                  _loadBioSettings(); // 즉시 로컬 상태 갱신
-                }
-              } catch (e) {
-                _showErrorSnackBar("Face ID 연동 설정 저장 중 오류가 발생했습니다: $e");
-              }
-            },
-            child: Text('auth.yes'.tr(),
-                style: TextStyle(
-                    fontWeight: FontWeight.bold, fontSize: context.rSp(13))),
-          ),
-        ],
-      ),
+          if (mounted) {
+            AppToast.show(context, 'auth.biometric_success'.tr(),
+                type: AppToastType.success);
+            _loadBioSettings(); // 즉시 로컬 상태 갱신
+          }
+        } catch (e) {
+          _showErrorSnackBar("Face ID 연동 설정 저장 중 오류가 발생했습니다: $e");
+        }
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    // Apple 로그인은 iOS 및 macOS 플랫폼(또는 디버그 모드)에서만 노출되도록 분기 처리
+    // Apple 로그인은 Android에서 동작하지 않으므로 Apple 플랫폼에서만 노출한다.
     final isAppleAvailable = defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.macOS ||
-        kDebugMode;
+        defaultTargetPlatform == TargetPlatform.macOS;
 
-    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
 
     return Scaffold(
+      backgroundColor: c.neutralPrimary,
       body: Stack(
         children: [
-          // 배경 데코용 그라데이션 원형 조형물 (글래스모피즘 극대화)
+          // 배경 데코용 브랜드 원형 조형물
           Positioned(
             top: -50,
             left: -50,
@@ -549,10 +453,7 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
               height: 180,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: isDarkMode
-                    ? const Color(0xFF8E75FF)
-                    : const Color(0xFF8E75FF)
-                        .withValues(alpha: 0.15), // Electric Lavender
+                color: c.brand.withValues(alpha: 0.4),
               ),
             ),
           ),
@@ -564,10 +465,7 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
               height: 200,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: isDarkMode
-                    ? const Color(0xFFFF5A36).withValues(alpha: 0.5)
-                    : const Color(0xFFFF5A36)
-                        .withValues(alpha: 0.15), // Neon Sunset Coral
+                color: c.danger.withValues(alpha: 0.35),
               ),
             ),
           ),
@@ -575,7 +473,7 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
           // 메인 카드 콘텐트
           Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0),
+              padding: const EdgeInsets.symmetric(horizontal: SegaSpacing.sm),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -587,8 +485,7 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFFFF5A36)
-                              .withValues(alpha: isDarkMode ? 0.3 : 0.1),
+                          color: c.danger.withValues(alpha: 0.25),
                           blurRadius: 15,
                           spreadRadius: 5,
                         ),
@@ -596,78 +493,44 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                     ),
                     child: ClipOval(
                       child: Image.asset(
-                        isDarkMode
+                        Theme.of(context).brightness == Brightness.dark
                             ? 'assets/splash_dark.png'
                             : 'assets/splash.png',
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stackTrace) {
                           return Container(
-                            color: isDarkMode
-                                ? const Color(0xFF16162A)
-                                : Colors.grey.shade100,
+                            color: c.neutralPrimaryMedium,
                             child: Icon(Icons.diamond_rounded,
-                                size: context.rWidth(60),
-                                color: const Color(0xFFFF5A36)),
+                                size: context.rWidth(60), color: c.danger),
                           );
                         },
                       ),
                     ),
                   ),
                   SizedBox(height: context.rHeight(20)),
-                  RichText(
-                    text: TextSpan(
-                      style: GoogleFonts.comfortaa(
-                        fontSize: context.rSp(28),
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
+                  Text.rich(
+                    TextSpan(
+                      style: SegaTextStyles.pixelH2.copyWith(
+                        fontSize: context.rSp(36),
                       ),
                       children: [
-                        TextSpan(
-                          text: 'mold',
-                          style: TextStyle(
-                              color:
-                                  isDarkMode ? Colors.white : Colors.black87),
-                        ),
-                        const TextSpan(
-                          text: 'o',
-                          style: TextStyle(color: Color(0xFFFF5A36)),
-                        ),
+                        TextSpan(text: 'mold', style: TextStyle(color: c.heading)),
+                        TextSpan(text: 'o', style: TextStyle(color: c.danger)),
                       ],
                     ),
                   ),
                   SizedBox(height: context.rHeight(8)),
                   Text(
                     'auth.subtitle'.tr(),
-                    style: TextStyle(
-                        fontSize: context.rSp(13),
-                        color: isDarkMode
-                            ? Colors.grey.shade400
-                            : Colors.grey.shade600,
-                        letterSpacing: 0.5),
+                    style: SegaTextStyles.bodySmall.copyWith(
+                      fontSize: context.rSp(14),
+                      color: c.bodySubtle,
+                    ),
                   ),
                   SizedBox(height: context.rHeight(36)),
 
-                  // 반투명 글래스모피즘 컨테이너
-                  Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(context.rWidth(28)),
-                      color: isDarkMode
-                          ? Colors.white.withValues(alpha: 0.04)
-                          : Colors.white.withValues(alpha: 0.75),
-                      border: Border.all(
-                          color: isDarkMode
-                              ? Colors.white.withValues(alpha: 0.1)
-                              : Colors.black.withValues(alpha: 0.08),
-                          width: 1.5),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black
-                              .withValues(alpha: isDarkMode ? 0.3 : 0.08),
-                          blurRadius: 20,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                    ),
+                  SegaCard(
+                    backgroundColor: c.neutralPrimaryMedium,
                     padding: EdgeInsets.all(context.rWidth(24.0)),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -675,11 +538,10 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                         Text(
                           'auth.easy_start'.tr(),
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                              fontSize: context.rSp(15),
-                              fontWeight: FontWeight.bold,
-                              color:
-                                  isDarkMode ? Colors.white70 : Colors.black54),
+                          style: SegaTextStyles.bodySmall.copyWith(
+                            color: c.heading,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         SizedBox(height: context.rHeight(24)),
                         if (_isLoading)
@@ -687,29 +549,26 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                             child: Padding(
                               padding: EdgeInsets.symmetric(
                                   vertical: context.rHeight(40.0)),
-                              child: const CircularProgressIndicator(
-                                  color: Color(0xFFFF5A36)),
+                              child: CircularProgressIndicator(
+                                  color: c.danger),
                             ),
                           )
                         else ...[
-                          // 0. Face ID 간편 로그인 (로컬 기기 연동 정보가 존재할 때만 최우선 단추로 동적 노출)
+                          // 0. Face ID 간편 로그인
                           if (_isBioEnabled) ...[
-                            _buildSocialButton(
-                              text: 'auth.biometric_btn'.tr(),
-                              backupIcon: Icon(
-                                  Icons.face_retouching_natural_rounded,
-                                  color: Colors.white,
-                                  size: context.rWidth(20)),
-                              bgColor: const Color(0xFF16162A),
-                              textColor: Colors.white,
+                            SegaButton(
+                              label: 'auth.biometric_btn'.tr(),
+                              variant: SegaButtonVariant.brand,
+                              size: SegaButtonSize.lg,
+                              fullWidth: true,
+                              icon: const Icon(
+                                  Icons.face_retouching_natural_rounded),
                               onPressed: _loginWithBiometrics,
-                              borderSide: const BorderSide(
-                                  color: Color(0xFFFF5A36), width: 1.5),
                             ),
                             SizedBox(height: context.rHeight(16)),
                           ],
 
-                          // 1. Google 로그인 (브랜드 규격)
+                          // 1. Google 로그인
                           _buildSocialButton(
                             text: 'auth.social_google'.tr(),
                             iconPath: 'assets/google_logo.png',
@@ -721,10 +580,11 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                             bgColor: Colors.white,
                             textColor: Colors.black87,
                             onPressed: _loginWithGoogle,
+                            c: c,
                           ),
                           SizedBox(height: context.rHeight(12)),
 
-                          // 2. Kakao 로그인 (브랜드 규격)
+                          // 2. Kakao 로그인
                           _buildSocialButton(
                             text: 'auth.social_kakao'.tr(),
                             iconPath: 'assets/kakao_logo.png',
@@ -736,10 +596,11 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                             bgColor: const Color(0xFFFEE500),
                             textColor: Colors.black87,
                             onPressed: _loginWithKakao,
+                            c: c,
                           ),
                           SizedBox(height: context.rHeight(12)),
 
-                          // 3. Naver 로그인 (브랜드 규격)
+                          // 3. Naver 로그인
                           _buildSocialButton(
                             text: 'auth.social_naver'.tr(),
                             iconPath: 'assets/naver_logo.png',
@@ -751,11 +612,12 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                             bgColor: const Color(0xFF03C75A),
                             textColor: Colors.white,
                             onPressed: _loginWithNaver,
+                            c: c,
                           ),
 
                           if (isAppleAvailable) ...[
                             SizedBox(height: context.rHeight(12)),
-                            // 4. Apple 로그인 (브랜드 규격)
+                            // 4. Apple 로그인
                             _buildSocialButton(
                               text: 'auth.social_apple'.tr(),
                               backupIcon: Icon(Icons.apple,
@@ -764,8 +626,8 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                               bgColor: Colors.black,
                               textColor: Colors.white,
                               onPressed: _loginWithApple,
-                              borderSide:
-                                  const BorderSide(color: Colors.white24),
+                              borderColor: c.borderDefault,
+                              c: c,
                             ),
                           ],
                         ],
@@ -776,8 +638,8 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
 
                   Text(
                     'auth.debug_bypass_hint'.tr(),
-                    style: TextStyle(
-                        fontSize: context.rSp(11), color: Colors.grey.shade500),
+                    style: SegaTextStyles.caption
+                        .copyWith(color: c.bodySubtle, fontSize: context.rSp(12)),
                   ),
                 ],
               ),
@@ -795,42 +657,123 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
     required Color bgColor,
     required Color textColor,
     required VoidCallback onPressed,
-    BorderSide? borderSide,
+    required SegaColorTokens c,
+    Color? borderColor,
   }) {
-    return ElevatedButton(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: bgColor,
-        foregroundColor: textColor,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(context.rWidth(16))),
-        padding: EdgeInsets.symmetric(vertical: context.rHeight(14)),
-        elevation: 1,
-        side: borderSide,
-      ),
+    final shadowColor = c.darkStrong;
+    return _SegaSocialButton(
+      text: text,
+      iconPath: iconPath,
+      backupIcon: backupIcon,
+      bgColor: bgColor,
+      textColor: textColor,
+      borderColor: borderColor ?? c.borderDefault,
+      shadowColor: shadowColor,
       onPressed: onPressed,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (iconPath != null) ...[
-            Image.asset(
-              iconPath,
-              width: context.rWidth(18),
-              height: context.rWidth(18),
-              fit: BoxFit.contain,
-              errorBuilder: (context, error, stackTrace) => backupIcon,
-            ),
-          ] else ...[
-            backupIcon,
-          ],
-          SizedBox(width: context.rWidth(12)),
-          Text(
-            text,
-            style: TextStyle(
-                fontSize: context.rSp(14),
-                fontWeight: FontWeight.bold,
-                letterSpacing: 0.2),
+    );
+  }
+}
+
+/// 소셜 브랜드 컬러를 유지하면서 Sega pill/shadow 스타일을 적용한 로그인 버튼.
+class _SegaSocialButton extends StatefulWidget {
+  final String text;
+  final String? iconPath;
+  final Widget backupIcon;
+  final Color bgColor;
+  final Color textColor;
+  final Color borderColor;
+  final Color shadowColor;
+  final VoidCallback onPressed;
+
+  const _SegaSocialButton({
+    required this.text,
+    this.iconPath,
+    required this.backupIcon,
+    required this.bgColor,
+    required this.textColor,
+    required this.borderColor,
+    required this.shadowColor,
+    required this.onPressed,
+  });
+
+  @override
+  State<_SegaSocialButton> createState() => _SegaSocialButtonState();
+}
+
+class _SegaSocialButtonState extends State<_SegaSocialButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final fontSize = context.rSp(14);
+    final content = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (widget.iconPath != null) ...[
+          Image.asset(
+            widget.iconPath!,
+            width: context.rWidth(18),
+            height: context.rWidth(18),
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stackTrace) => widget.backupIcon,
           ),
+        ] else ...[
+          widget.backupIcon,
         ],
+        SizedBox(width: context.rWidth(12)),
+        Text(
+          widget.text,
+          style: TextStyle(
+            fontFamily: 'NeoDunggeunmoPro',
+            fontSize: fontSize,
+            color: widget.textColor,
+            letterSpacing: 0.8,
+            height: 1.0,
+          ),
+        ),
+      ],
+    );
+
+    final body = AnimatedContainer(
+      duration: const Duration(milliseconds: 100),
+      curve: Curves.easeOut,
+      transform: Matrix4.translationValues(
+        0,
+        _pressed ? SegaSpacing.buttonPressOffset : 0,
+        0,
+      ),
+      padding: EdgeInsets.symmetric(vertical: context.rHeight(14)),
+      decoration: BoxDecoration(
+        color: widget.bgColor,
+        borderRadius: BorderRadius.circular(SegaSpacing.radiusFull),
+        border: Border.all(
+          color: widget.borderColor,
+          width: SegaSpacing.borderButton,
+        ),
+      ),
+      child: content,
+    );
+
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) {
+        setState(() => _pressed = false);
+        widget.onPressed();
+      },
+      onTapCancel: () => setState(() => _pressed = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(SegaSpacing.radiusFull),
+          boxShadow: _pressed
+              ? null
+              : SegaShadows.solid(
+                  color: widget.shadowColor,
+                  offset: SegaSpacing.buttonPressOffset,
+                ),
+        ),
+        child: body,
       ),
     );
   }

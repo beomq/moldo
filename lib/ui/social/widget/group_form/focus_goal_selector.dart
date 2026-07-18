@@ -24,6 +24,7 @@ class FocusGoalSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     return Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -31,7 +32,7 @@ class FocusGoalSelector extends StatelessWidget {
           .map((o) => AppChip(
                 label: o.key,
                 selected: minutes == o.value,
-                accentColor: AppColors.primary,
+                accentColor: c.brand,
                 onTap: () => onChanged(o.value),
               ))
           .toList(),

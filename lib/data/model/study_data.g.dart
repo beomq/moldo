@@ -22,13 +22,14 @@ class StudyDataAdapter extends TypeAdapter<StudyData> {
       targetedStudyTime: fields[2] as String,
       totalBreakTime: fields[3] as String,
       studyAndBreakTime: (fields[4] as List).cast<Duration>(),
+      focusScore: fields[5] as int?,
     );
   }
 
   @override
   void write(BinaryWriter writer, StudyData obj) {
     writer
-      ..writeByte(5)
+      ..writeByte(6)
       ..writeByte(0)
       ..write(obj.date)
       ..writeByte(1)
@@ -38,7 +39,9 @@ class StudyDataAdapter extends TypeAdapter<StudyData> {
       ..writeByte(3)
       ..write(obj.totalBreakTime)
       ..writeByte(4)
-      ..write(obj.studyAndBreakTime);
+      ..write(obj.studyAndBreakTime)
+      ..writeByte(5)
+      ..write(obj.focusScore);
   }
 
   @override

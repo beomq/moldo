@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:moldo/core/theme/app_colors.dart';
+import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/service/social_service.dart';
-import 'package:moldo/main.dart';
+
 import 'package:moldo/ui/widget/section_label.dart';
-import 'package:moldo/ui/widget/gradient_button.dart';
 import 'package:moldo/ui/widget/app_chip.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
+import 'package:moldo/ui/widget/sega_button.dart';
+import 'package:moldo/ui/widget/sega_card.dart';
+import 'package:moldo/ui/widget/sega_dialog.dart';
+import 'package:moldo/ui/widget/sega_text_field.dart';
 import 'package:moldo/ui/social/widget/group_form/weekday_selector.dart';
-import 'package:moldo/ui/social/widget/group_form/focus_goal_selector.dart';
 import 'package:moldo/ui/social/widget/group_form/meet_time_selector.dart';
+import 'package:moldo/ui/social/widget/group_form/focus_goal_time_selector.dart';
+import 'package:moldo/ui/social/widget/group_form/focus_schedule_list.dart';
 
 class GroupCreateDialog extends StatefulWidget {
   final VoidCallback onCreated;
@@ -24,18 +30,18 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _descController = TextEditingController();
-  
+
   String _selectedCategory = '공부';
-  int _targetStudyMinutes = 50;
+  int _targetStudySeconds = 3600;
   bool _isApprovalRequired = false;
   int _minLevel = 1;
 
-  // 신규 속성 추가
   String _meetTime = 'none';
   int _penaltyGems = 10;
   bool _isSubmitting = false;
 
   List<int> _meetDays = [];
+  List<String> _focusSchedules = [];
   final List<String> _categories = ['공부', '개발', '독서', '디자인', '기타'];
 
   @override
@@ -65,9 +71,8 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
       isApprovalRequired: _isApprovalRequired,
       inviteCode: inviteCode,
       creatorUid: myUid,
-      members: [myUid], // 생성자 본인은 멤버에 바로 추가
+      members: [myUid],
       waitingMembers: [],
-      targetStudyMinutes: _targetStudyMinutes,
       guestbook: [],
       createdAt: DateTime.now(),
       minLevel: _minLevel,
@@ -79,11 +84,11 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
       meetTime: _meetTime,
       penaltyGems: _penaltyGems,
       meetDays: _meetDays,
+      targetStudySeconds: _targetStudySeconds,
+      focusSchedules: _focusSchedules,
     );
 
-    final service = isFirebaseInitialized && FirebaseAuth.instance.currentUser != null
-        ? FirebaseSocialService()
-        : globalMockService;
+    final service = SocialServiceFactory.create();
 
     try {
       await service.createGroup(newGroup).timeout(const Duration(seconds: 5));
@@ -118,24 +123,24 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: const Color(0xFF16162A),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 1.5),
-      ),
-      title: const Row(
-        children: [
-          Icon(Icons.group_add_rounded, color: Colors.cyanAccent),
-          SizedBox(width: 8),
-          Text(
-            '새로운 몰두 모임 만들기',
-            style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: MediaQuery.of(context).size.width * 0.85,
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    return SegaDialog(
+      title: '새로운 몰두 모임 만들기',
+      kicker: 'CREATE GROUP',
+      actions: [
+        SegaButton(
+          label: '취소',
+          variant: SegaButtonVariant.ghost,
+          onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+        ),
+        SegaButton(
+          label: '방 만들기',
+          variant: SegaButtonVariant.brand,
+          onPressed: _isSubmitting ? null : _submit,
+        ),
+      ],
+      body: SizedBox(
+        width: MediaQuery.of(context).size.width * 0.75,
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           child: Form(
@@ -144,59 +149,34 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 1. 방 이름
-                const Text(
-                  '모임 이름',
-                  style: TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 6),
-                TextFormField(
+                SegaTextField(
                   controller: _nameController,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  label: '모임 이름',
+                  hint: '예: 모여서 코딩해요, 아침 6시 미라클',
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) return '모임 이름을 입력해 주세요.';
                     if (value.length > 20) return '이름은 20자 이내로 설정해 주세요.';
                     return null;
                   },
-                  decoration: InputDecoration(
-                    hintText: '예: 모여서 코딩해요, 아침 6시 미라클',
-                    hintStyle: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-                    filled: true,
-                    fillColor: const Color(0xFF0F0F1A),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                  ),
                 ),
                 const SizedBox(height: 16),
-
-                // 2. 방 소개
-                const Text(
-                  '모임 한 줄 소개',
-                  style: TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 6),
-                TextFormField(
+                SegaTextField(
                   controller: _descController,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  label: '모임 한 줄 소개',
+                  hint: '예: 매주 화/목 저녁에 모여 집중하는 방입니다.',
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) return '소개글을 입력해 주세요.';
                     return null;
                   },
-                  decoration: InputDecoration(
-                    hintText: '예: 매주 화/목 저녁에 모여 집중하는 방입니다.',
-                    hintStyle: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-                    filled: true,
-                    fillColor: const Color(0xFF0F0F1A),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                  ),
                 ),
                 const SizedBox(height: 16),
 
-                // 3. 관심 카테고리 선택 (칩 형태)
-                const Text(
+                Text(
                   '카테고리',
-                  style: TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold),
+                  style: SegaTextStyles.caption.copyWith(
+                    color: c.bodySubtle,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -206,13 +186,13 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                       .map((cat) => AppChip(
                             label: cat,
                             selected: _selectedCategory == cat,
+                            accentColor: c.brand,
                             onTap: () => setState(() => _selectedCategory = cat),
                           ))
                       .toList(),
                 ),
                 const SizedBox(height: 16),
 
-                // 공동 집중 시간 고정 설정 -> 신규 요일/목표 셀렉터 세트로 교체
                 const SectionLabel('모임 요일'),
                 const SizedBox(height: 8),
                 WeekdaySelector(
@@ -222,16 +202,25 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                 const SizedBox(height: 16),
                 const SectionLabel('일일 집중 목표'),
                 const SizedBox(height: 8),
-                FocusGoalSelector(
-                  minutes: _targetStudyMinutes,
-                  onChanged: (m) => setState(() => _targetStudyMinutes = m),
+                FocusGoalTimeSelector(
+                  totalSeconds: _targetStudySeconds,
+                  onChanged: (s) => setState(() => _targetStudySeconds = s),
+                ),
+                const SizedBox(height: 16),
+                const SectionLabel('고정 집중 시간대'),
+                const SizedBox(height: 8),
+                FocusScheduleList(
+                  schedules: _focusSchedules,
+                  onChanged: (list) => setState(() => _focusSchedules = list),
                 ),
                 const SizedBox(height: 16),
 
-                // 최소 가입 레벨 제한
-                const Text(
+                Text(
                   '최소 가입 레벨 제한',
-                  style: TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold),
+                  style: SegaTextStyles.caption.copyWith(
+                    color: c.bodySubtle,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -241,58 +230,53 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                       .map((lv) => AppChip(
                             label: 'Lv.$lv',
                             selected: _minLevel == lv,
-                            accentColor: Colors.amber,
+                            accentColor: c.warning,
                             onTap: () => setState(() => _minLevel = lv),
                           ))
                       .toList(),
                 ),
                 const SizedBox(height: 16),
 
-                // 5. 공개방 / 비공개방 선택
-                const Text(
+                Text(
                   '모임 공개 여부 설정',
-                  style: TextStyle(color: Colors.grey, fontSize: 11, fontWeight: FontWeight.bold),
+                  style: SegaTextStyles.caption.copyWith(
+                    color: c.bodySubtle,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    // 공개 모임방 버튼
                     Expanded(
-                      child: InkWell(
-                        onTap: () {
-                          setState(() {
-                            _isApprovalRequired = false;
-                          });
-                        },
-                        borderRadius: BorderRadius.circular(12),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
+                      child: GestureDetector(
+                        onTap: () => setState(() => _isApprovalRequired = false),
+                        child: SegaCard(
+                          backgroundColor: !_isApprovalRequired ? c.neutralPrimaryMedium : c.neutralPrimaryMedium,
                           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                          decoration: BoxDecoration(
-                            color: !_isApprovalRequired ? Colors.cyanAccent.withValues(alpha: 0.12) : const Color(0xFF0F0F1A),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: !_isApprovalRequired ? Colors.cyanAccent : Colors.white.withValues(alpha: 0.05),
-                              width: 1.5,
-                            ),
-                          ),
                           child: Column(
                             children: [
-                              Icon(Icons.public_rounded, color: !_isApprovalRequired ? Colors.cyanAccent : Colors.grey, size: 20),
+                              Icon(Icons.public_rounded,
+                                  color: !_isApprovalRequired ? c.tertiaryBrandStrong : c.bodySubtle,
+                                  size: 20),
                               const SizedBox(height: 6),
                               Text(
                                 '공개 모임방',
-                                style: TextStyle(
-                                  color: !_isApprovalRequired ? Colors.white : Colors.grey,
-                                  fontSize: 12,
+                                style: SegaTextStyles.caption.copyWith(
+                                  color: !_isApprovalRequired ? c.heading : c.body,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              const Text(
-                                '누구나 즉시 자유 가입',
-                                style: TextStyle(color: Colors.grey, fontSize: 9),
-                                textAlign: TextAlign.center,
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '누구나 즉시 자유 가입',
+                                  style: SegaTextStyles.caption.copyWith(
+                                    color: c.bodySubtle,
+                                    fontSize: 12,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
                               ),
                             ],
                           ),
@@ -300,43 +284,36 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    // 비공개 모임방 버튼
                     Expanded(
-                      child: InkWell(
-                        onTap: () {
-                          setState(() {
-                            _isApprovalRequired = true;
-                          });
-                        },
-                        borderRadius: BorderRadius.circular(12),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
+                      child: GestureDetector(
+                        onTap: () => setState(() => _isApprovalRequired = true),
+                        child: SegaCard(
+                          backgroundColor: _isApprovalRequired ? c.secondaryBrandSofter : c.neutralPrimaryMedium,
                           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                          decoration: BoxDecoration(
-                            color: _isApprovalRequired ? Colors.purpleAccent.withValues(alpha: 0.12) : const Color(0xFF0F0F1A),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: _isApprovalRequired ? Colors.purpleAccent : Colors.white.withValues(alpha: 0.05),
-                              width: 1.5,
-                            ),
-                          ),
                           child: Column(
                             children: [
-                              Icon(Icons.lock_rounded, color: _isApprovalRequired ? Colors.purpleAccent : Colors.grey, size: 20),
+                              Icon(Icons.lock_rounded,
+                                  color: _isApprovalRequired ? c.secondaryBrand : c.bodySubtle,
+                                  size: 20),
                               const SizedBox(height: 6),
                               Text(
                                 '비공개 모임방',
-                                style: TextStyle(
-                                  color: _isApprovalRequired ? Colors.white : Colors.grey,
-                                  fontSize: 12,
+                                style: SegaTextStyles.caption.copyWith(
+                                  color: _isApprovalRequired ? c.heading : c.body,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              const Text(
-                                '방장 승인 또는 초대코드 필요',
-                                style: TextStyle(color: Colors.grey, fontSize: 9),
-                                textAlign: TextAlign.center,
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '방장 승인 또는 초대코드 필요',
+                                  style: SegaTextStyles.caption.copyWith(
+                                    color: c.bodySubtle,
+                                    fontSize: 12,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
                               ),
                             ],
                           ),
@@ -358,17 +335,6 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _isSubmitting ? null : () => Navigator.pop(context),
-          child: const Text('취소', style: TextStyle(color: Colors.grey)),
-        ),
-        GradientButton(
-          label: '방 만들기',
-          loading: _isSubmitting,
-          onPressed: _isSubmitting ? null : _submit,
-        ),
-      ],
     );
   }
 }

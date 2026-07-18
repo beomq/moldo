@@ -4,10 +4,20 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:moldo/core/utils/meet_day_helper.dart';
+import 'package:moldo/core/constants.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 
-final MockSocialService globalMockService = MockSocialService();
+/// 재사용 가능한 SocialService 팩토리.
+/// 환경, Firebase 초기화 상태, 로그인 여부에 따라 적절한 구현체를 반환합니다.
+class SocialServiceFactory {
+  static SocialService create() {
+    if (isMockMode || !isFirebaseInitialized || FirebaseAuth.instance.currentUser == null) {
+      return MockSocialService();
+    }
+    return FirebaseSocialService();
+  }
+}
 
 abstract class SocialService {
   // 개인 상태
@@ -42,7 +52,7 @@ abstract class SocialService {
   Future<void> deleteGroup(String groupId);
 
   // 모임 설정 변경 및 사전 불참 계약 [NEW]
-  Future<void> updateGroupSettings(String groupId, {String? name, String? description, String? meetTime, int? penaltyGems, List<int>? meetDays});
+  Future<void> updateGroupSettings(String groupId, {String? name, String? description, String? meetTime, int? penaltyGems, List<int>? meetDays, int? targetStudySeconds, List<String>? focusSchedules});
   Future<void> excuseMemberFromGroup(String groupId, String uid);
 
   // 신고 및 강퇴 계약 [NEW]
@@ -466,13 +476,15 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> updateGroupSettings(String groupId, {String? name, String? description, String? meetTime, int? penaltyGems, List<int>? meetDays}) async {
+  Future<void> updateGroupSettings(String groupId, {String? name, String? description, String? meetTime, int? penaltyGems, List<int>? meetDays, int? targetStudySeconds, List<String>? focusSchedules}) async {
     final Map<String, dynamic> updates = {};
     if (name != null) updates['groupName'] = name;
     if (description != null) updates['description'] = description;
     if (meetTime != null) updates['meetTime'] = meetTime;
     if (penaltyGems != null) updates['penaltyGems'] = penaltyGems;
     if (meetDays != null) updates['meetDays'] = meetDays;
+    if (targetStudySeconds != null) updates['targetStudySeconds'] = targetStudySeconds;
+    if (focusSchedules != null) updates['focusSchedules'] = focusSchedules;
     
     if (updates.isNotEmpty) {
       await _firestore.collection(_groupsCol).doc(groupId).update(updates);
@@ -722,7 +734,7 @@ class MockSocialService implements SocialService {
         creatorUid: 'mock_user_0',
         members: ['mock_user_0', 'mock_user_5', 'mock_user_9'],
         waitingMembers: [],
-        targetStudyMinutes: 50,
+        targetStudySeconds: 50 * 60,
         guestbook: [
           {'uid': 'mock_user_5', 'nickname': '혜원', 'message': '오늘 빌드 에러 다 잡고 갑니다.', 'time': DateTime.now().subtract(const Duration(minutes: 30)).toIso8601String()},
           {'uid': 'mock_user_0', 'nickname': '지은', 'message': '반갑습니다! 코딩 50분 집중 화이팅해요.', 'time': DateTime.now().subtract(const Duration(minutes: 60)).toIso8601String()},
@@ -744,7 +756,7 @@ class MockSocialService implements SocialService {
         creatorUid: 'mock_user_1',
         members: ['mock_user_1', 'mock_user_4', 'mock_user_8'],
         waitingMembers: [],
-        targetStudyMinutes: 30,
+        targetStudySeconds: 30 * 60,
         guestbook: [
           {'uid': 'mock_user_1', 'nickname': '민수', 'message': '지각하면 오늘 하루 반성하기!', 'time': DateTime.now().subtract(const Duration(hours: 4)).toIso8601String()},
         ],
@@ -765,7 +777,7 @@ class MockSocialService implements SocialService {
         creatorUid: 'mock_user_2',
         members: ['mock_user_2', 'mock_user_7'],
         waitingMembers: [],
-        targetStudyMinutes: 45,
+        targetStudySeconds: 45 * 60,
         guestbook: [],
         createdAt: DateTime.now().subtract(const Duration(days: 1)),
         minLevel: 1,
@@ -1300,7 +1312,7 @@ class MockSocialService implements SocialService {
   }
 
   @override
-  Future<void> updateGroupSettings(String groupId, {String? name, String? description, String? meetTime, int? penaltyGems, List<int>? meetDays}) async {
+  Future<void> updateGroupSettings(String groupId, {String? name, String? description, String? meetTime, int? penaltyGems, List<int>? meetDays, int? targetStudySeconds, List<String>? focusSchedules}) async {
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
       final group = _mockGroups[index];
@@ -1310,6 +1322,8 @@ class MockSocialService implements SocialService {
         meetTime: meetTime ?? group.meetTime,
         penaltyGems: penaltyGems ?? group.penaltyGems,
         meetDays: meetDays ?? group.meetDays,
+        targetStudySeconds: targetStudySeconds ?? group.targetStudySeconds,
+        focusSchedules: focusSchedules ?? group.focusSchedules,
       );
       _broadcastGroups();
       _triggerGroupDetailUpdate(groupId);
