@@ -14,6 +14,124 @@ void main() {
     '${projectRoot.path}/.dart_tool/package_config.json',
   ).absolute.path;
 
+  test('canonical ownership accepts the current approved digest', () async {
+    final result = await _cli(projectRoot, tool, packages, <String>[
+      'validate-ownership',
+      '--root',
+      projectRoot.path,
+      '--ownership',
+      '.omo/plans/moldo-release-readiness-audit-owned-ranges.yaml',
+      '--expected-sha256',
+      '38d0cd331a65f76047f216456b75eb7a6b9887e0f7838ab3b738f6bf13939fd2',
+    ]);
+
+    _expectSuccess(result);
+    final payload = jsonDecode(result.stdout as String) as Map<String, dynamic>;
+    expect(payload['tasks'], 34);
+    expect(payload['sha256'],
+        '38d0cd331a65f76047f216456b75eb7a6b9887e0f7838ab3b738f6bf13939fd2');
+  });
+
+  test('rejects unlisted path and stale preimage', () async {
+    final sandbox =
+        Directory.systemTemp.createTempSync('source-snapshot-mutation-');
+    addTearDown(() {
+      if (sandbox.existsSync()) sandbox.deleteSync(recursive: true);
+    });
+    final root = Directory('${sandbox.path}/fixture')..createSync();
+    _writeFixture(root);
+    await _git(root, <String>['init', '-q']);
+    await _git(
+        root, <String>['config', 'user.email', 'fixture@example.invalid']);
+    await _git(root, <String>['config', 'user.name', 'Fixture']);
+    await _git(root, <String>['add', '.']);
+    await _git(root, <String>['commit', '-qm', 'baseline']);
+
+    final ownership = File('${root.path}/ownership.yaml')
+      ..writeAsStringSync(_ownershipYaml);
+    final baseline = Directory('${sandbox.path}/baseline');
+    _expectSuccess(await _cli(root, tool, packages, <String>[
+      'capture',
+      '--root',
+      root.path,
+      '--output',
+      baseline.path,
+      '--ownership',
+      ownership.path,
+    ]));
+    final exported = Directory('${sandbox.path}/exported');
+    _expectSuccess(await _cli(root, tool, packages, <String>[
+      'export',
+      '--baseline',
+      baseline.path,
+      '--output',
+      exported.path,
+    ]));
+
+    final allowedCandidate = Directory('${sandbox.path}/allowed-candidate');
+    _copyTree(exported, allowedCandidate);
+    final allowedSample = File('${allowedCandidate.path}/lib/sample.dart');
+    allowedSample.writeAsStringSync(allowedSample
+        .readAsStringSync()
+        .replaceFirst("print('base')", "print('owned change')"));
+    final allowedPatch = File('${sandbox.path}/allowed.patch.json');
+    _expectSuccess(await _verify(
+      root,
+      tool,
+      packages,
+      baseline,
+      allowedCandidate,
+      ownership,
+      '1',
+      allowedPatch,
+    ));
+
+    final unlistedCandidate = Directory('${sandbox.path}/unlisted-candidate');
+    _copyTree(exported, unlistedCandidate);
+    File('${unlistedCandidate.path}/lib/한글 space.bin')
+        .writeAsBytesSync(<int>[1, 2, 3]);
+    final unlisted = await _verify(
+      root,
+      tool,
+      packages,
+      baseline,
+      unlistedCandidate,
+      ownership,
+      '1',
+      File('${sandbox.path}/unlisted.patch.json'),
+    );
+
+    final staleDestination = Directory('${sandbox.path}/stale-destination');
+    _copyTree(exported, staleDestination);
+    await _git(staleDestination, <String>['init', '-q']);
+    File('${staleDestination.path}/lib/sample.dart')
+        .writeAsStringSync('stale destination bytes\n');
+    final stale = await _cli(root, tool, packages, <String>[
+      'apply-patch',
+      '--root',
+      staleDestination.path,
+      '--baseline',
+      baseline.path,
+      '--patch',
+      allowedPatch.path,
+    ]);
+
+    final violations = <String>[];
+    if (unlisted.exitCode == 0 ||
+        !unlisted.stderr.contains('"error":"path_not_owned"')) {
+      violations.add('unlisted_path');
+    }
+    if (stale.exitCode == 0 ||
+        !stale.stderr.contains('"error":"stale_preimage"')) {
+      violations.add('stale_preimage');
+    }
+    expect(
+      violations,
+      isEmpty,
+      reason: 'unlisted_path and stale_preimage must both reject before write',
+    );
+  }, timeout: const Timeout(Duration(minutes: 1)));
+
   test('CLI captures, chains, verifies, and atomically applies source',
       () async {
     final sandbox =
@@ -42,6 +160,21 @@ void main() {
     final newlineBinary = File('${root.path}/lib/line\nbreak.bin')
       ..writeAsBytesSync(<int>[3, 0, 4, 10]);
     Link('${root.path}/lib/dangling link').createSync('../missing-target');
+    File('${root.path}/.omc/generated.json')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('{"generated":true}\n');
+    File('${root.path}/cmux-remote/session.txt')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('unrelated workspace bytes\n');
+    File('${root.path}/android/app/.cxx/cache.txt')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync('native cache\n');
+    File('${root.path}/android/app/src/main/res/values/strings.xml')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(
+          '<resources><string name="fixture">local</string></resources>\n');
+    File('${root.path}/analyze_out.txt').writeAsStringSync('generated log\n');
+    File('${root.path}/test_out.txt').writeAsStringSync('generated log\n');
     File('${root.path}/build/generated.tmp')
       ..parent.createSync(recursive: true)
       ..writeAsStringSync('ignored generated bytes');
@@ -69,6 +202,12 @@ void main() {
     final manifest = jsonDecode(
       File('${baseline.path}/manifest.json').readAsStringSync(),
     ) as Map<String, dynamic>;
+    expect(manifest['schema_version'], 2);
+    expect(manifest['baseline_version'], 5);
+    expect(manifest['checkpoint'], isNotEmpty);
+    expect(manifest['plan_path'], 'fixture-plan.md');
+    expect(manifest['plan_sha256'], hasLength(64));
+    expect(manifest['path_classifications_sha256'], hasLength(64));
     expect(manifest['head'], isNotEmpty);
     expect(manifest['inventory_nul_sha256'], hasLength(64));
     expect(manifest['accepted_chain_sha256'], hasLength(64));
@@ -85,7 +224,27 @@ void main() {
     expect(paths, contains('nested-repo/nested.txt'));
     expect(paths, contains('config/ignored-owned.txt'));
     expect(paths, isNot(contains('build/generated.tmp')));
+    expect(paths, isNot(contains('.omc/generated.json')));
+    expect(paths, isNot(contains('cmux-remote/session.txt')));
+    expect(
+        paths, isNot(contains('android/app/src/main/res/values/strings.xml')));
+    expect(paths, isNot(contains('analyze_out.txt')));
+    expect(paths, isNot(contains('test_out.txt')));
     expect(paths, isNot(contains('nested-repo')));
+    final classifications = (manifest['path_classifications'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    final classes = <String, String>{
+      for (final entry in classifications)
+        entry['path'] as String: entry['class'] as String,
+    };
+    expect(classes['.omc/generated.json'], 'generated');
+    expect(classes['cmux-remote/session.txt'], 'unrelated-project');
+    expect(classes['android/app/.cxx/cache.txt'], 'generated');
+    expect(
+        classes['android/app/src/main/res/values/strings.xml'], 'secret-local');
+    expect(classes['analyze_out.txt'], 'generated');
+    expect(classes['test_out.txt'], 'generated');
+    expect(classes['lib/한글 space.bin'], 'protected-user');
     expect(
         manifest['ignored_plan_owned'], contains('config/ignored-owned.txt'));
     expect(manifest['nested_git_policy'], contains('recursive'));
@@ -217,6 +376,77 @@ void main() {
         'renamed\n');
     expect(Link('${destination.path}/lib/new.link').targetSync(), 'new.bin');
 
+    final receiptFailure = Directory('${sandbox.path}/receipt-failure');
+    _copyTree(cleanExport, receiptFailure);
+    await _git(receiptFailure, <String>['init', '-q']);
+    final receiptFailureBefore =
+        File('${receiptFailure.path}/lib/sample.dart').readAsBytesSync();
+    File('${receiptFailure.path}/.git/source-snapshot-receipts')
+        .writeAsStringSync('block receipt directory\n');
+    final failedReceiptApply = await _cli(root, tool, packages, <String>[
+      'apply-patch',
+      '--root',
+      receiptFailure.path,
+      '--baseline',
+      baseline.path,
+      '--patch',
+      patch1.path,
+    ]);
+    expect(failedReceiptApply.exitCode, isNonZero);
+    expect(
+      File('${receiptFailure.path}/lib/sample.dart').readAsBytesSync(),
+      receiptFailureBefore,
+    );
+    expect(
+      File('${receiptFailure.path}/.git/source-snapshot-journal.json')
+          .existsSync(),
+      isFalse,
+    );
+    expect(
+      receiptFailure.listSync(recursive: true).where((entity) =>
+          entity.path.contains('source-snapshot-stage') ||
+          entity.path.contains('source-snapshot-backup')),
+      isEmpty,
+    );
+
+    final malformedJournal = Directory('${sandbox.path}/malformed-journal');
+    _copyTree(cleanExport, malformedJournal);
+    await _git(malformedJournal, <String>['init', '-q']);
+    final sentinel = File('${malformedJournal.path}/sentinel.txt')
+      ..writeAsStringSync('do not move\n');
+    File('${malformedJournal.path}/.git/source-snapshot-journal.json')
+        .writeAsStringSync(jsonEncode(<String, Object?>{
+      'schema_version': 1,
+      'transaction_id': 'fixture-transaction',
+      'patch_sha256': sha256.convert(patch1.readAsBytesSync()).toString(),
+      'committed': 1,
+      'in_flight': null,
+      'complete': false,
+      'receipt_written': false,
+      'records': <Object?>[
+        <String, Object?>{
+          'path': 'lib/sample.dart',
+          'destination': '${malformedJournal.path}/lib/sample.dart',
+          'staged': sentinel.path,
+          'backup': sentinel.path,
+          'had_preimage': true,
+        },
+      ],
+    }));
+    _expectFailure(
+      await _cli(root, tool, packages, <String>[
+        'apply-patch',
+        '--root',
+        malformedJournal.path,
+        '--baseline',
+        baseline.path,
+        '--patch',
+        patch1.path,
+      ]),
+      'unsafe_journal',
+    );
+    expect(sentinel.readAsStringSync(), 'do not move\n');
+
     final export1 = Directory('${sandbox.path}/export-1');
     _expectSuccess(await _cli(
       root,
@@ -238,6 +468,10 @@ void main() {
     expect(export1Manifest['protected_hunks'], isNotEmpty);
     expect(export1Manifest['protected_hunks_sha256'], hasLength(64));
     expect(export1Manifest['accepted_chain_sha256'], hasLength(64));
+    final exportedSample = (export1Manifest['files'] as List<dynamic>)
+        .cast<Map<String, dynamic>>()
+        .singleWhere((entry) => entry['path'] == 'lib/sample.dart');
+    expect(exportedSample['tracked'], isTrue);
     final candidate2 = Directory('${sandbox.path}/candidate-2');
     _copyTree(export1, candidate2);
     final secondSample = File('${candidate2.path}/lib/sample.dart');
@@ -706,6 +940,53 @@ plan: !untrusted p
 policy: {forbid_globs: true, forbid_ellipsis: true}
 tasks: {"1": {new_files: [new.txt]}}
 ''',
+      'non-string-root-key.yaml': '''
+schema_version: 1
+plan: p
+true: ignored
+policy:
+  forbid_globs: true
+  forbid_ellipsis: true
+  existing_selector_types: [ast_symbols, yaml_keys, json_pointers, plist_keys, anchors]
+  new_path_types: [new_files, new_files_under, prior_task_files]
+  anchors: {BOF: byte_offset_0, EOF: byte_length_at_capture}
+tasks: {"1": {new_files: [new.txt]}}
+''',
+      'non-string-task-key.yaml': '''
+schema_version: 1
+plan: p
+policy:
+  forbid_globs: true
+  forbid_ellipsis: true
+  existing_selector_types: [ast_symbols, yaml_keys, json_pointers, plist_keys, anchors]
+  new_path_types: [new_files, new_files_under, prior_task_files]
+  anchors: {BOF: byte_offset_0, EOF: byte_length_at_capture}
+tasks: {1: {new_files: [new.txt]}}
+''',
+      'empty-tasks.yaml': '''
+schema_version: 1
+plan: p
+policy:
+  forbid_globs: true
+  forbid_ellipsis: true
+  existing_selector_types: [ast_symbols, yaml_keys, json_pointers, plist_keys, anchors]
+  new_path_types: [new_files, new_files_under, prior_task_files]
+  anchors: {BOF: byte_offset_0, EOF: byte_length_at_capture}
+tasks: {}
+''',
+      'task-count-gap.yaml': '''
+schema_version: 1
+plan: p
+policy:
+  forbid_globs: true
+  forbid_ellipsis: true
+  existing_selector_types: [ast_symbols, yaml_keys, json_pointers, plist_keys, anchors]
+  new_path_types: [new_files, new_files_under, prior_task_files]
+  anchors: {BOF: byte_offset_0, EOF: byte_length_at_capture}
+tasks:
+  "1": {new_files: [one.txt]}
+  "3": {new_files: [three.txt]}
+''',
     };
     for (final entry in cases.entries) {
       final ownership = File('${root.path}/${entry.key}')
@@ -726,6 +1007,10 @@ tasks: {"1": {new_files: [new.txt]}}
       'duplicate-path.yaml': 'duplicate_path',
       'duplicate-selector.yaml': 'duplicate_selector',
       'tag.yaml': 'unsupported_yaml_tag',
+      'non-string-root-key.yaml': 'malformed_input',
+      'non-string-task-key.yaml': 'malformed_input',
+      'empty-tasks.yaml': 'empty_tasks',
+      'task-count-gap.yaml': 'task_count_mismatch',
     }.entries) {
       _expectFailure(
         await _cli(root, tool, packages, <String>[
@@ -1201,6 +1486,7 @@ void _expectFailure(ProcessResult result, String code) {
 void _writeFixture(Directory root) {
   File('${root.path}/.gitignore')
       .writeAsStringSync('build/\nconfig/ignored-owned.txt\n');
+  File('${root.path}/fixture-plan.md').writeAsStringSync('# Fixture plan\n');
   File('${root.path}/lib/sample.dart')
     ..parent.createSync(recursive: true)
     ..writeAsStringSync('''
@@ -1232,6 +1518,9 @@ class Sample {
 }
 
 void _writeMutableRuntimeFixture(Directory root) {
+  File('${root.path}/fixture-plan.md')
+    ..parent.createSync(recursive: true)
+    ..writeAsStringSync('# Fixture plan\n');
   File('${root.path}/lib/sample.dart')
     ..parent.createSync(recursive: true)
     ..writeAsStringSync('''

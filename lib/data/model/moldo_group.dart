@@ -29,7 +29,8 @@ class MoldoGroup {
   final List<int> meetDays;
   final int targetStudySeconds; // 하루 집중 목표 (초 단위, 시분초 자유 설정) [NEW]
   final List<String> focusSchedules; // 고정 집중 시간대 ["HH:mm", ...] [NEW]
-  final Map<String, dynamic> gameScores; // 집중 게임 스코어 보드 데이터 (예: {uid: {gameId: score}}) [NEW]
+  final Map<String, dynamic>
+      gameScores; // 집중 게임 스코어 보드 데이터 (예: {uid: {gameId: score}}) [NEW]
 
   MoldoGroup({
     required this.groupId,
@@ -117,7 +118,8 @@ class MoldoGroup {
       kickedMembers: List<String>.from(map['kickedMembers'] ?? []),
       gameScores: Map<String, dynamic>.from(map['gameScores'] ?? {}),
       meetDays: List<int>.from(map['meetDays'] ?? const []),
-      targetStudySeconds: map['targetStudySeconds'] ?? ((map['targetStudyMinutes'] ?? 50) * 60),
+      targetStudySeconds:
+          map['targetStudySeconds'] ?? ((map['targetStudyMinutes'] ?? 50) * 60),
       focusSchedules: List<String>.from(map['focusSchedules'] ?? const []),
     );
   }
@@ -181,6 +183,7 @@ class MoldoGroup {
   static String generateInviteCode() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     final rand = Random();
-    return List.generate(6, (index) => chars[rand.nextInt(chars.length)]).join();
+    return List.generate(6, (index) => chars[rand.nextInt(chars.length)])
+        .join();
   }
 }

@@ -17,7 +17,8 @@ class MateProfileDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     // 주간 총 집중 시간 계산
-    final totalWeeklyMinutes = mate.weeklyGardenData.fold<int>(0, (sum, val) => sum + (val * 40));
+    final totalWeeklyMinutes =
+        mate.weeklyGardenData.fold<int>(0, (sum, val) => sum + (val * 40));
 
     return SegaDialog(
       title: mate.nickname,
@@ -35,7 +36,9 @@ class MateProfileDialog extends StatelessWidget {
                 child: CircleAvatar(
                   radius: 28,
                   backgroundColor: c.neutralPrimaryStrong,
-                  backgroundImage: mate.profileUrl != null ? NetworkImage(mate.profileUrl!) : null,
+                  backgroundImage: mate.profileUrl != null
+                      ? NetworkImage(mate.profileUrl!)
+                      : null,
                   child: mate.profileUrl == null
                       ? Text(
                           mate.nickname.substring(0, 1),
@@ -50,7 +53,9 @@ class MateProfileDialog extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      mate.focusSubject.isNotEmpty ? mate.focusSubject : '열심히 준비 중..',
+                      mate.focusSubject.isNotEmpty
+                          ? mate.focusSubject
+                          : '열심히 준비 중..',
                       style: SegaTextStyles.bodySmall.copyWith(color: c.body),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -58,7 +63,8 @@ class MateProfileDialog extends StatelessWidget {
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        Icon(Icons.bolt_rounded, color: c.tertiaryBrandStrong, size: 14),
+                        Icon(Icons.bolt_rounded,
+                            color: c.tertiaryBrandStrong, size: 14),
                         const SizedBox(width: 4),
                         Text(
                           '오늘 몰두 점수: ${mate.todayFocusMinutes * (mate.reactionCount % 3 + 3)} P',
@@ -130,7 +136,8 @@ class MateProfileDialog extends StatelessWidget {
                           color: intensity > 0
                               ? c.success.withValues(alpha: 0.5)
                               : c.borderDefault.withValues(alpha: 0.5),
-                          width: intensity > 0 ? 1.5 : SegaSpacing.borderDefault,
+                          width:
+                              intensity > 0 ? 1.5 : SegaSpacing.borderDefault,
                         ),
                       ),
                       child: Center(
@@ -142,7 +149,8 @@ class MateProfileDialog extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       dateLabel,
-                      style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+                      style:
+                          SegaTextStyles.caption.copyWith(color: c.bodySubtle),
                     ),
                   ],
                 );
@@ -205,28 +213,34 @@ class MateProfileDialog extends StatelessWidget {
                       sideTitles: SideTitles(
                         showTitles: true,
                         getTitlesWidget: (double value, TitleMeta meta) {
-                          final date = DateTime.now().subtract(Duration(days: 6 - value.toInt()));
+                          final date = DateTime.now()
+                              .subtract(Duration(days: 6 - value.toInt()));
                           final weekdays = ['월', '화', '수', '목', '금', '토', '일'];
                           final dayName = weekdays[date.weekday - 1];
                           return Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(
                               dayName,
-                              style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+                              style: SegaTextStyles.caption
+                                  .copyWith(color: c.bodySubtle),
                             ),
                           );
                         },
                         reservedSize: 22,
                       ),
                     ),
-                    leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    leftTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: false)),
+                    rightTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: false)),
+                    topTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: false)),
                   ),
                   borderData: FlBorderData(show: false),
                   gridData: const FlGridData(show: false),
                   barGroups: List.generate(7, (index) {
-                    final double studyMinutes = (mate.weeklyGardenData[index] * 40).toDouble();
+                    final double studyMinutes =
+                        (mate.weeklyGardenData[index] * 40).toDouble();
                     return BarChartGroupData(
                       x: index,
                       barRods: [

@@ -61,13 +61,20 @@ class ContentFilter {
     final cleaned = text.replaceAll(RegExp(r'\s+'), ''); // 공백 제거 후 밀착 검사
 
     // 1. 이메일 검출
-    if (_emailRegExp.hasMatch(text)) return true;
+    if (_emailRegExp.hasMatch(text)) {
+      return true;
+    }
 
     // 2. 전화번호 검출
-    if (_phoneRegExp.hasMatch(text) || _consecutiveDigitsRegExp.hasMatch(cleaned)) return true;
+    if (_phoneRegExp.hasMatch(text) ||
+        _consecutiveDigitsRegExp.hasMatch(cleaned)) {
+      return true;
+    }
 
     // 3. 카카오톡 링크 검출
-    if (_kakaoLinkRegExp.hasMatch(text)) return true;
+    if (_kakaoLinkRegExp.hasMatch(text)) {
+      return true;
+    }
 
     // 4. 스팸 광고성 키워드 검출
     for (final word in _restrictedKeywords) {
@@ -77,9 +84,12 @@ class ContentFilter {
     }
 
     // 5. 카카오톡 ID 유추 차단 (예: "카톡: abc1234", "카카오톡 아이디" 등)
-    if (text.contains('카톡') || text.contains('카카오톡') || text.contains('kakao')) {
+    if (text.contains('카톡') ||
+        text.contains('카카오톡') ||
+        text.contains('kakao')) {
       // 카톡 언급 후 영어/숫자 혼합 형태가 오면 차단
-      final kakaoIdPattern = RegExp(r'(카톡|카카오톡|kakao|id|아이디).*?[a-zA-Z0-9]{4,}', caseSensitive: false);
+      final kakaoIdPattern = RegExp(r'(카톡|카카오톡|kakao|id|아이디).*?[a-zA-Z0-9]{4,}',
+          caseSensitive: false);
       if (kakaoIdPattern.hasMatch(text)) {
         return true;
       }

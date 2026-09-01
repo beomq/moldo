@@ -8,7 +8,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/ui/settings/settings_screen.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/core/constants.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/garden/garden_engine.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
@@ -56,14 +56,16 @@ class _MyPageScreenState extends State<MyPageScreen> {
 
     // [NEW] 1회성 로컬 데이터 -> 서버 동기화 마이그레이션 구동 (SSOT)
     try {
-      final user = FirebaseAuth.instance.currentUser;
+      final user = currentFirebaseUser;
       if (isFirebaseInitialized && user != null) {
         final socialService = FirebaseSocialService();
         final localGems = settingsBox.get('moldo_gems', defaultValue: 0) as int;
         final localExp = settingsBox.get('garden_exp', defaultValue: 0) as int;
-        final localLevel = settingsBox.get('garden_level', defaultValue: 1) as int;
+        final localLevel =
+            settingsBox.get('garden_level', defaultValue: 1) as int;
         final localStreak = currentStreak;
-        final localLastSuccess = settingsBox.get('last_success_date', defaultValue: '') as String;
+        final localLastSuccess =
+            settingsBox.get('last_success_date', defaultValue: '') as String;
 
         await socialService.migrateLocalDataToServer(
           user.uid,
@@ -219,7 +221,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           ),
                           child: CircleAvatar(
                             radius: 28,
-                            backgroundImage: NetworkImage(model.getProfileImageUrl()),
+                            backgroundImage:
+                                NetworkImage(model.getProfileImageUrl()),
                           ),
                         ),
                         const SizedBox(width: 14),
@@ -246,10 +249,12 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           ),
                         ),
                         IconButton(
-                          icon: Icon(Icons.settings_outlined, color: c.body, size: 24),
+                          icon: Icon(Icons.settings_outlined,
+                              color: c.body, size: 24),
                           onPressed: () => Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (context) => const SettingsScreen()),
+                            MaterialPageRoute(
+                                builder: (context) => const SettingsScreen()),
                           ),
                         ),
                       ],
@@ -269,8 +274,12 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           _buildStatColumn(
                             Icons.timer_outlined,
                             totalStudy.inHours > 0
-                                ? 'main.hours_minutes_unit'.tr(args: [totalStudy.inHours.toString(), (totalStudy.inMinutes % 60).toString()])
-                                : 'main.minutes_unit'.tr(args: [totalStudy.inMinutes.toString()]),
+                                ? 'main.hours_minutes_unit'.tr(args: [
+                                    totalStudy.inHours.toString(),
+                                    (totalStudy.inMinutes % 60).toString()
+                                  ])
+                                : 'main.minutes_unit'.tr(
+                                    args: [totalStudy.inMinutes.toString()]),
                             'main.total_focus'.tr(),
                             c,
                           ),
@@ -325,16 +334,27 @@ class _MyPageScreenState extends State<MyPageScreen> {
                               child: BarChart(
                                 BarChartData(
                                   alignment: BarChartAlignment.spaceAround,
-                                  maxY: recentData.map((e) => model.stringToDuration(e.totalStudyTime).inMinutes.toDouble()).reduce((a, b) => a > b ? a : b) + 15,
+                                  maxY: recentData
+                                          .map((e) => model
+                                              .stringToDuration(
+                                                  e.totalStudyTime)
+                                              .inMinutes
+                                              .toDouble())
+                                          .reduce((a, b) => a > b ? a : b) +
+                                      15,
                                   barTouchData: BarTouchData(
                                     touchTooltipData: BarTouchTooltipData(
                                       tooltipBgColor: c.brand,
-                                      getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                                        final item = recentData[group.x.toInt()];
+                                      getTooltipItem:
+                                          (group, groupIndex, rod, rodIndex) {
+                                        final item =
+                                            recentData[group.x.toInt()];
                                         final min = rod.toY.toInt();
-                                        final emoji = _getEmojiForScore(item.focusScore);
+                                        final emoji =
+                                            _getEmojiForScore(item.focusScore);
                                         return BarTooltipItem(
-                                          'main.trend_tooltip'.tr(args: [emoji, min.toString()]),
+                                          'main.trend_tooltip'.tr(
+                                              args: [emoji, min.toString()]),
                                           SegaTextStyles.caption.copyWith(
                                             color: c.heading,
                                             fontWeight: FontWeight.bold,
@@ -348,11 +368,16 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                     bottomTitles: AxisTitles(
                                       sideTitles: SideTitles(
                                         showTitles: true,
-                                        getTitlesWidget: (double value, TitleMeta meta) {
+                                        getTitlesWidget:
+                                            (double value, TitleMeta meta) {
                                           int index = value.toInt();
-                                          if (index < 0 || index >= recentData.length) return const SizedBox();
+                                          if (index < 0 ||
+                                              index >= recentData.length) {
+                                            return const SizedBox();
+                                          }
                                           final item = recentData[index];
-                                          final dateParts = item.date.split('-');
+                                          final dateParts =
+                                              item.date.split('-');
                                           final dateLabel = dateParts.length > 2
                                               ? '${dateParts[1]}/${dateParts[2]}'
                                               : item.date;
@@ -360,7 +385,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                             axisSide: meta.axisSide,
                                             child: Text(
                                               dateLabel,
-                                              style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+                                              style: SegaTextStyles.caption
+                                                  .copyWith(
+                                                      color: c.bodySubtle),
                                             ),
                                           );
                                         },
@@ -370,29 +397,40 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                       sideTitles: SideTitles(
                                         showTitles: true,
                                         reservedSize: 30,
-                                        getTitlesWidget: (double value, TitleMeta meta) {
+                                        getTitlesWidget:
+                                            (double value, TitleMeta meta) {
                                           return Text(
                                             '${value.toInt()}m',
-                                            style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+                                            style: SegaTextStyles.caption
+                                                .copyWith(color: c.bodySubtle),
                                           );
                                         },
                                       ),
                                     ),
-                                    topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                                    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                                    topTitles: const AxisTitles(
+                                        sideTitles:
+                                            SideTitles(showTitles: false)),
+                                    rightTitles: const AxisTitles(
+                                        sideTitles:
+                                            SideTitles(showTitles: false)),
                                   ),
                                   gridData: FlGridData(
                                     show: true,
                                     drawVerticalLine: false,
                                     getDrawingHorizontalLine: (value) => FlLine(
-                                      color: c.borderDefault.withValues(alpha: 0.1),
+                                      color: c.borderDefault
+                                          .withValues(alpha: 0.1),
                                       strokeWidth: 1,
                                     ),
                                   ),
                                   borderData: FlBorderData(show: false),
-                                  barGroups: List.generate(recentData.length, (index) {
+                                  barGroups:
+                                      List.generate(recentData.length, (index) {
                                     final item = recentData[index];
-                                    final studyMin = model.stringToDuration(item.totalStudyTime).inMinutes.toDouble();
+                                    final studyMin = model
+                                        .stringToDuration(item.totalStudyTime)
+                                        .inMinutes
+                                        .toDouble();
                                     return BarChartGroupData(
                                       x: index,
                                       barRods: [
@@ -404,7 +442,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                             end: Alignment.topCenter,
                                           ),
                                           width: 14,
-                                          borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                                          borderRadius:
+                                              const BorderRadius.vertical(
+                                                  top: Radius.circular(6)),
                                         )
                                       ],
                                     );
@@ -440,10 +480,13 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           if (analysis['hasEnoughData'])
                             Row(
                               children: [
-                                Icon(Icons.auto_awesome, color: c.fgCyan, size: 20),
+                                Icon(Icons.auto_awesome,
+                                    color: c.fgCyan, size: 20),
                                 const SizedBox(width: 8),
                                 Text(
-                                  'main.goldilocks_has_data_title'.tr(args: [analysis['ratioPercent'].toString()]),
+                                  'main.goldilocks_has_data_title'.tr(args: [
+                                    analysis['ratioPercent'].toString()
+                                  ]),
                                   style: SegaTextStyles.caption.copyWith(
                                     color: c.fgCyan,
                                     fontWeight: FontWeight.bold,
@@ -454,11 +497,13 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           else
                             Row(
                               children: [
-                                Icon(Icons.info_outline, color: c.bodySubtle, size: 20),
+                                Icon(Icons.info_outline,
+                                    color: c.bodySubtle, size: 20),
                                 const SizedBox(width: 8),
                                 Text(
                                   'main.goldilocks_no_data_title'.tr(),
-                                  style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+                                  style: SegaTextStyles.caption
+                                      .copyWith(color: c.bodySubtle),
                                 ),
                               ],
                             ),
@@ -468,7 +513,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                 ? 'main.goldilocks_success_msg'.tr(args: [
                                     analysis['avgStudyMinutes'].toString(),
                                     analysis['avgBreakMinutes'].toString(),
-                                    (analysis['avgBreakMinutes'] / analysis['avgStudyMinutes']).toStringAsFixed(2)
+                                    (analysis['avgBreakMinutes'] /
+                                            analysis['avgStudyMinutes'])
+                                        .toStringAsFixed(2)
                                   ])
                                 : (analysis['message'] as String).tr(),
                             style: SegaTextStyles.bodySmall.copyWith(
@@ -500,10 +547,12 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           if (allData.isEmpty)
                             Center(
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 40.0),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 40.0),
                                 child: Text(
                                   'main.no_data'.tr(),
-                                  style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+                                  style: SegaTextStyles.caption
+                                      .copyWith(color: c.bodySubtle),
                                 ),
                               ),
                             )
@@ -513,14 +562,20 @@ class _MyPageScreenState extends State<MyPageScreen> {
                               physics: const NeverScrollableScrollPhysics(),
                               itemCount: allData.length,
                               itemBuilder: (context, index) {
-                                final reversedIndex = allData.length - 1 - index;
+                                final reversedIndex =
+                                    allData.length - 1 - index;
                                 final studyData = allData[reversedIndex];
 
-                                final targetedDuration = model.stringToDuration(studyData.targetedStudyTime);
-                                final totalDuration = model.stringToDuration(studyData.totalStudyTime);
-                                final double achievementRate = targetedDuration.inSeconds > 0
-                                    ? totalDuration.inSeconds / targetedDuration.inSeconds * 100
-                                    : 0.0;
+                                final targetedDuration = model.stringToDuration(
+                                    studyData.targetedStudyTime);
+                                final totalDuration = model
+                                    .stringToDuration(studyData.totalStudyTime);
+                                final double achievementRate =
+                                    targetedDuration.inSeconds > 0
+                                        ? totalDuration.inSeconds /
+                                            targetedDuration.inSeconds *
+                                            100
+                                        : 0.0;
 
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 12),
@@ -532,18 +587,25 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                     child: ClipRRect(
                                       borderRadius: BorderRadius.zero,
                                       child: Dismissible(
-                                        key: Key(studyData.date + reversedIndex.toString()),
+                                        key: Key(studyData.date +
+                                            reversedIndex.toString()),
                                         onDismissed: (direction) {
-                                          model.deleteItemAtIndex(reversedIndex);
-                                          studyDataNotifier.value = studyDataNotifier.value;
-                                          AppToast.show(context, 'main.delete_success'.tr(),
+                                          model
+                                              .deleteItemAtIndex(reversedIndex);
+                                          studyDataNotifier.value =
+                                              studyDataNotifier.value;
+                                          AppToast.show(context,
+                                              'main.delete_success'.tr(),
                                               type: AppToastType.success);
                                         },
                                         background: Container(
                                           alignment: Alignment.centerRight,
-                                          padding: const EdgeInsets.only(right: 20.0),
-                                          color: c.danger.withValues(alpha: 0.8),
-                                          child: Icon(Icons.delete_sweep, color: c.heading, size: 28),
+                                          padding: const EdgeInsets.only(
+                                              right: 20.0),
+                                          color:
+                                              c.danger.withValues(alpha: 0.8),
+                                          child: Icon(Icons.delete_sweep,
+                                              color: c.heading, size: 28),
                                         ),
                                         child: Theme(
                                           data: Theme.of(context).copyWith(
@@ -554,27 +616,39 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                             iconColor: c.brand,
                                             collapsedIconColor: c.bodySubtle,
                                             title: Row(
-                                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
                                               children: [
                                                 Text(
-                                                  model.formatDate(studyData.date),
-                                                  style: SegaTextStyles.caption.copyWith(
+                                                  model.formatDate(
+                                                      studyData.date),
+                                                  style: SegaTextStyles.caption
+                                                      .copyWith(
                                                     fontWeight: FontWeight.bold,
                                                     color: c.heading,
                                                   ),
                                                 ),
                                                 Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 4),
                                                   decoration: BoxDecoration(
                                                     color: c.neutralPrimarySoft,
-                                                    borderRadius: BorderRadius.zero,
-                                                    border: Border.all(color: c.borderBrand),
+                                                    borderRadius:
+                                                        BorderRadius.zero,
+                                                    border: Border.all(
+                                                        color: c.borderBrand),
                                                   ),
                                                   child: Text(
                                                     '${'main.focus_score'.tr()}: ${_getEmojiForScore(studyData.focusScore)}',
-                                                    style: SegaTextStyles.caption.copyWith(
+                                                    style: SegaTextStyles
+                                                        .caption
+                                                        .copyWith(
                                                       color: c.fgCyan,
-                                                      fontWeight: FontWeight.bold,
+                                                      fontWeight:
+                                                          FontWeight.bold,
                                                     ),
                                                   ),
                                                 ),
@@ -582,45 +656,107 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                             ),
                                             subtitle: Text(
                                               '${'main.achievement_rate'.tr()}: ${achievementRate.toStringAsFixed(1)}% | ${'main.focus_title'.tr()}: ${model.formatTime(studyData.totalStudyTime)}',
-                                              style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+                                              style: SegaTextStyles.caption
+                                                  .copyWith(
+                                                      color: c.bodySubtle),
                                             ),
                                             children: [
-                                              Divider(color: c.borderDefault.withValues(alpha: 0.2), height: 1),
+                                              Divider(
+                                                  color: c.borderDefault
+                                                      .withValues(alpha: 0.2),
+                                                  height: 1),
                                               Padding(
-                                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 16,
+                                                        vertical: 12),
                                                 child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment
+                                                          .stretch,
                                                   children: [
-                                                    _buildDetailRow('main.detail_target'.tr(), model.formatTime(studyData.targetedStudyTime), c),
-                                                    _buildDetailRow('main.detail_actual'.tr(), model.formatTime(studyData.totalStudyTime), c),
-                                                    _buildDetailRow('main.detail_break'.tr(), model.formatTime(studyData.totalBreakTime), c),
+                                                    _buildDetailRow(
+                                                        'main.detail_target'
+                                                            .tr(),
+                                                        model.formatTime(studyData
+                                                            .targetedStudyTime),
+                                                        c),
+                                                    _buildDetailRow(
+                                                        'main.detail_actual'
+                                                            .tr(),
+                                                        model.formatTime(
+                                                            studyData
+                                                                .totalStudyTime),
+                                                        c),
+                                                    _buildDetailRow(
+                                                        'main.detail_break'
+                                                            .tr(),
+                                                        model.formatTime(
+                                                            studyData
+                                                                .totalBreakTime),
+                                                        c),
                                                     const SizedBox(height: 8),
                                                     Text(
                                                       'main.detail_lap'.tr(),
-                                                      style: SegaTextStyles.caption.copyWith(
-                                                        fontWeight: FontWeight.bold,
+                                                      style: SegaTextStyles
+                                                          .caption
+                                                          .copyWith(
+                                                        fontWeight:
+                                                            FontWeight.bold,
                                                         color: c.bodySubtle,
                                                       ),
                                                     ),
                                                     const SizedBox(height: 6),
                                                     ...List<Widget>.generate(
-                                                      studyData.studyAndBreakTime.length ~/ 2,
+                                                      studyData
+                                                              .studyAndBreakTime
+                                                              .length ~/
+                                                          2,
                                                       (int subIndex) {
-                                                        Duration studyDuration = studyData.studyAndBreakTime[subIndex * 2];
-                                                        Duration breakDuration = studyData.studyAndBreakTime[subIndex * 2 + 1];
+                                                        Duration studyDuration =
+                                                            studyData
+                                                                    .studyAndBreakTime[
+                                                                subIndex * 2];
+                                                        Duration breakDuration =
+                                                            studyData
+                                                                    .studyAndBreakTime[
+                                                                subIndex * 2 +
+                                                                    1];
                                                         return Container(
-                                                          margin: const EdgeInsets.symmetric(vertical: 4),
-                                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                                          decoration: BoxDecoration(
-                                                            color: c.neutralPrimarySoft,
-                                                            borderRadius: BorderRadius.zero,
-                                                            border: Border.all(color: c.borderDefault.withValues(alpha: 0.1)),
+                                                          margin:
+                                                              const EdgeInsets
+                                                                  .symmetric(
+                                                                  vertical: 4),
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .symmetric(
+                                                                  horizontal:
+                                                                      10,
+                                                                  vertical: 8),
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            color: c
+                                                                .neutralPrimarySoft,
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .zero,
+                                                            border: Border.all(
+                                                                color: c
+                                                                    .borderDefault
+                                                                    .withValues(
+                                                                        alpha:
+                                                                            0.1)),
                                                           ),
                                                           child: Text(
-                                                            context.locale.languageCode == 'ko'
+                                                            context.locale
+                                                                        .languageCode ==
+                                                                    'ko'
                                                                 ? '${subIndex + 1}${'main.lap_format'.tr()}${model.formatDuration(studyDuration)}${'main.lap_break'.tr()}${model.formatDuration(breakDuration)}'
                                                                 : '${'main.lap_format'.tr()}${subIndex + 1}${'\tFocus: '}${model.formatDuration(studyDuration)}${'\tBreak: '}${model.formatDuration(breakDuration)}',
-                                                            style: SegaTextStyles.caption.copyWith(
+                                                            style:
+                                                                SegaTextStyles
+                                                                    .caption
+                                                                    .copyWith(
                                                               color: c.body,
                                                             ),
                                                           ),
@@ -653,7 +789,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
     );
   }
 
-  Widget _buildStatColumn(IconData icon, String value, String label, SegaColorTokens c) {
+  Widget _buildStatColumn(
+      IconData icon, String value, String label, SegaColorTokens c) {
     return Column(
       children: [
         Icon(icon, color: c.fgCyan, size: 24),
@@ -688,7 +825,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(title, style: SegaTextStyles.caption.copyWith(color: c.body)),
-          Text(value, style: SegaTextStyles.caption.copyWith(color: c.heading, fontWeight: FontWeight.bold)),
+          Text(value,
+              style: SegaTextStyles.caption
+                  .copyWith(color: c.heading, fontWeight: FontWeight.bold)),
         ],
       ),
     );
@@ -718,7 +857,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     children: [
                       Text(
                         'main.setting_goal_label'.tr(),
-                        style: SegaTextStyles.caption.copyWith(color: c.body, fontWeight: FontWeight.bold),
+                        style: SegaTextStyles.caption.copyWith(
+                            color: c.body, fontWeight: FontWeight.bold),
                       ),
                       Text(
                         formatDurationShort(tempGoal),
@@ -776,13 +916,15 @@ class _MyPageScreenState extends State<MyPageScreen> {
     );
   }
 
-  Widget _buildRoadmapSection(List<StudyData> allData, Map<String, dynamic> roadmap, SegaColorTokens c) {
+  Widget _buildRoadmapSection(List<StudyData> allData,
+      Map<String, dynamic> roadmap, SegaColorTokens c) {
     final int level = roadmap['level'] as int;
     final String levelName = roadmap['levelName'] as String;
     final int currentExp = roadmap['currentExp'] as int;
     final int neededExp = roadmap['neededExp'] as int;
 
-    final progressData = GardenEngine.roadmapProgress(level, currentExp, neededExp);
+    final progressData =
+        GardenEngine.roadmapProgress(level, currentExp, neededExp);
     final double progressPercent = progressData['progressPercent'] as double;
     final int remainingExp = progressData['remainingExp'] as int;
     final String nextLevelKey = progressData['nextLevelKey'] as String;
@@ -791,7 +933,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
     if (neededExp == 9999) {
       footerText = 'main.roadmap_max_level_desc'.tr();
     } else {
-      footerText = 'main.roadmap_next_level_desc'.tr(args: [nextLevelKey.tr(), remainingExp.toString()]);
+      footerText = 'main.roadmap_next_level_desc'
+          .tr(args: [nextLevelKey.tr(), remainingExp.toString()]);
     }
 
     return Container(
@@ -829,7 +972,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: c.orange.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.zero,
@@ -873,7 +1017,6 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 ),
               ],
             ),
-
             const SizedBox(height: 12),
             LayoutBuilder(
               builder: (context, constraints) {
@@ -919,7 +1062,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
             if (currentStreak > 0) ...[
               const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
                   color: c.orange.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.zero,
@@ -955,8 +1099,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
     );
   }
 
-  Widget _buildStampBoard(List<StudyData> allData, Map<String, dynamic> currentRoadmap, SegaColorTokens c) {
-    final Duration recommended = currentRoadmap['recommendedDuration'] as Duration;
+  Widget _buildStampBoard(List<StudyData> allData,
+      Map<String, dynamic> currentRoadmap, SegaColorTokens c) {
+    final Duration recommended =
+        currentRoadmap['recommendedDuration'] as Duration;
     final int recommendedMinutes = recommended.inMinutes;
 
     List<Map<String, dynamic>> stamps = [];
@@ -966,7 +1112,15 @@ class _MyPageScreenState extends State<MyPageScreen> {
       DateTime date = now.subtract(Duration(days: i));
       String dateStr = model.formatDate(date.toIso8601String().split('T')[0]);
 
-      final dayKeys = ['days.mon', 'days.tue', 'days.wed', 'days.thu', 'days.fri', 'days.sat', 'days.sun'];
+      final dayKeys = [
+        'days.mon',
+        'days.tue',
+        'days.wed',
+        'days.thu',
+        'days.fri',
+        'days.sat',
+        'days.sun'
+      ];
       String dayName = dayKeys[date.weekday - 1].tr();
 
       final dailyData = allData.where((d) => d.date == dateStr).toList();
@@ -1002,7 +1156,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
           children: [
             Row(
               children: [
-                Icon(Icons.workspace_premium_rounded, color: c.orange, size: 18),
+                Icon(Icons.workspace_premium_rounded,
+                    color: c.orange, size: 18),
                 const SizedBox(width: 8),
                 Expanded(
                   child: FittedBox(
@@ -1029,14 +1184,14 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 ),
               ],
             ),
-
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: stamps.map((stamp) {
                 Color borderColor = c.borderDefault.withValues(alpha: 0.1);
                 Color bgColor = c.neutralPrimarySoft;
-                Widget icon = Icon(Icons.circle_outlined, color: c.bodySubtle, size: 16);
+                Widget icon =
+                    Icon(Icons.circle_outlined, color: c.bodySubtle, size: 16);
 
                 if (stamp['isSuccess']) {
                   borderColor = c.fgCyan;
@@ -1055,7 +1210,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     decoration: BoxDecoration(
                       color: bgColor,
                       borderRadius: BorderRadius.zero,
-                      border: Border.all(color: borderColor, width: stamp['isSuccess'] || stamp['hasRecord'] ? 2 : 1),
+                      border: Border.all(
+                          color: borderColor,
+                          width:
+                              stamp['isSuccess'] || stamp['hasRecord'] ? 2 : 1),
                     ),
                     child: Column(
                       children: [
@@ -1116,7 +1274,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
           children: [
             Row(
               children: [
-                Icon(Icons.calendar_month_rounded, color: c.tertiaryBrandStrong, size: 18),
+                Icon(Icons.calendar_month_rounded,
+                    color: c.tertiaryBrandStrong, size: 18),
                 const SizedBox(width: 8),
                 Text(
                   '퇴근 후 주간 플래너 📅',
@@ -1197,7 +1356,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                               ),
                               if (isToday)
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 4, vertical: 1),
                                   decoration: BoxDecoration(
                                     color: c.fgCyan.withValues(alpha: 0.15),
                                     borderRadius: BorderRadius.zero,
@@ -1323,14 +1483,17 @@ class _MyPageScreenState extends State<MyPageScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('집중 카테고리', style: SegaTextStyles.caption.copyWith(color: c.body, fontWeight: FontWeight.bold)),
+                    Text('집중 카테고리',
+                        style: SegaTextStyles.caption.copyWith(
+                            color: c.body, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
                         color: c.neutralPrimarySoft,
                         borderRadius: BorderRadius.zero,
-                        border: Border.all(color: c.borderDefault.withValues(alpha: 0.5)),
+                        border: Border.all(
+                            color: c.borderDefault.withValues(alpha: 0.5)),
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
@@ -1341,7 +1504,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                               value: cat,
                               child: Text(
                                 '${categoryEmojis[cat]} $cat',
-                                style: SegaTextStyles.caption.copyWith(color: c.heading),
+                                style: SegaTextStyles.caption
+                                    .copyWith(color: c.heading),
                               ),
                             );
                           }).toList(),
@@ -1356,7 +1520,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Text('목표 루틴명', style: SegaTextStyles.caption.copyWith(color: c.body, fontWeight: FontWeight.bold)),
+                    Text('목표 루틴명',
+                        style: SegaTextStyles.caption.copyWith(
+                            color: c.body, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
                     SegaTextField(
                       controller: titleController,
@@ -1366,7 +1532,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('목표 집중 시간', style: SegaTextStyles.caption.copyWith(color: c.body, fontWeight: FontWeight.bold)),
+                        Text('목표 집중 시간',
+                            style: SegaTextStyles.caption.copyWith(
+                                color: c.body, fontWeight: FontWeight.bold)),
                         Text(
                           '$targetMinutes분',
                           style: SegaTextStyles.body.copyWith(
@@ -1406,7 +1574,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     size: SegaButtonSize.xs,
                     onPressed: () async {
                       final uid = model.getUserUid();
-                      final routineBox = await Hive.openBox('weekly_routines_$uid');
+                      final routineBox =
+                          await Hive.openBox('weekly_routines_$uid');
                       await routineBox.delete(routine.dayOfWeek);
                       if (context.mounted) {
                         Navigator.pop(context);
@@ -1436,7 +1605,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       return;
                     }
                     final uid = model.getUserUid();
-                    final routineBox = await Hive.openBox('weekly_routines_$uid');
+                    final routineBox =
+                        await Hive.openBox('weekly_routines_$uid');
                     final newRoutine = WeeklyRoutine(
                       dayOfWeek: routine.dayOfWeek,
                       category: selectedCategory,

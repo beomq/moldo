@@ -5,11 +5,16 @@ class GardenEngine {
 
   static int neededExp(int level) {
     switch (level) {
-      case 1: return 100;
-      case 2: return 250;
-      case 3: return 500;
-      case 4: return 1000;
-      default: return 9999;
+      case 1:
+        return 100;
+      case 2:
+        return 250;
+      case 3:
+        return 500;
+      case 4:
+        return 1000;
+      default:
+        return 9999;
     }
   }
 
@@ -20,7 +25,8 @@ class GardenEngine {
     return (exp / max).clamp(0.0, 1.0);
   }
 
-  static Map<String, int> applyExp(int currentLevel, int currentExp, int earnedExp) {
+  static Map<String, int> applyExp(
+      int currentLevel, int currentExp, int earnedExp) {
     var level = currentLevel;
     var exp = currentExp + earnedExp;
     if (level < 5) {
@@ -68,15 +74,25 @@ class GardenEngine {
     if (tg < 25) {
       recommended = tg;
     } else {
-      if (level == 5) recommended = tg;
-      else if (level == 4) recommended = (25 + (tg - 25) * 0.75).round();
-      else if (level == 3) recommended = (25 + (tg - 25) * 0.50).round();
-      else if (level == 2) recommended = (25 + (tg - 25) * 0.25).round();
-      else recommended = 25;
+      if (level == 5) {
+        recommended = tg;
+      } else if (level == 4) {
+        recommended = (25 + (tg - 25) * 0.75).round();
+      } else if (level == 3) {
+        recommended = (25 + (tg - 25) * 0.50).round();
+      } else if (level == 2) {
+        recommended = (25 + (tg - 25) * 0.25).round();
+      } else {
+        recommended = 25;
+      }
     }
     recommended = (recommended / 5).round() * 5;
-    if (recommended > tg) recommended = tg;
-    if (recommended < 10) recommended = 10;
+    if (recommended > tg) {
+      recommended = tg;
+    }
+    if (recommended < 10) {
+      recommended = 10;
+    }
     return recommended;
   }
 
@@ -88,7 +104,8 @@ class GardenEngine {
   }) {
     final bonusDays = streakBonusDays(currentStreak);
     final levelName = levelNameKey(currentLevel);
-    final recommendedMinutes = recommendedFocusMinutes(currentLevel, targetGoalMinutes);
+    final recommendedMinutes =
+        recommendedFocusMinutes(currentLevel, targetGoalMinutes);
     return {
       'level': currentLevel,
       'levelName': levelName,
@@ -115,13 +132,17 @@ class GardenEngine {
 
   static int themePrice(String themeKey) => themePrices[themeKey] ?? 0;
 
-  static bool canAffordTheme(int gems, String themeKey) => gems >= themePrice(themeKey);
+  static bool canAffordTheme(int gems, String themeKey) =>
+      gems >= themePrice(themeKey);
 
-  static bool isThemeEquipped(String currentTheme, String themeKey) => currentTheme == themeKey;
+  static bool isThemeEquipped(String currentTheme, String themeKey) =>
+      currentTheme == themeKey;
 
-  static bool isThemeOwned(List<String> unlockedThemes, String themeKey) => unlockedThemes.contains(themeKey);
+  static bool isThemeOwned(List<String> unlockedThemes, String themeKey) =>
+      unlockedThemes.contains(themeKey);
 
-  static Map<String, dynamic> roadmapProgress(int level, int currentExp, int neededExp) {
+  static Map<String, dynamic> roadmapProgress(
+      int level, int currentExp, int neededExp) {
     if (neededExp == 9999) {
       return {
         'progressPercent': 1.0,

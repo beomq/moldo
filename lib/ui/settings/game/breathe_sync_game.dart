@@ -82,13 +82,15 @@ class _BreatheSyncScreenState extends State<BreatheSyncScreen> {
                               children: [
                                 Text(
                                   '호흡 점수: $score',
-                                  style: SegaTextStyles.pixelNumberSmall.copyWith(
+                                  style:
+                                      SegaTextStyles.pixelNumberSmall.copyWith(
                                     color: c.teal,
                                   ),
                                 ),
                                 Text(
                                   '남은 횟수: ${10 - count}/10',
-                                  style: SegaTextStyles.pixelNumberSmall.copyWith(
+                                  style:
+                                      SegaTextStyles.pixelNumberSmall.copyWith(
                                     color: c.heading,
                                   ),
                                 ),
@@ -237,9 +239,8 @@ class BreatheSyncGame extends FlameGame {
     sphere.currentRadius =
         sphere.minRadius + (sphere.maxRadius - sphere.minRadius) * ratio;
 
-    sphere.labelText = _engine.isInhaling(timer)
-        ? '들숨 (Inhale) 🌬️'
-        : '날숨 (Exhale) 💨';
+    sphere.labelText =
+        _engine.isInhaling(timer) ? '들숨 (Inhale) 🌬️' : '날숨 (Exhale) 💨';
   }
 
   void onTapScreen() {
@@ -323,8 +324,7 @@ class BreatheSphereComponent extends PositionComponent {
           fontWeight: FontWeight.bold,
           fontFamily: 'NeoDunggeunmoPro',
           shadows: const [
-            Shadow(
-                color: Colors.black54, blurRadius: 4, offset: Offset(1, 1)),
+            Shadow(color: Colors.black54, blurRadius: 4, offset: Offset(1, 1)),
           ],
         ),
       ),

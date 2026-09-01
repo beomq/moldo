@@ -13,7 +13,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.29.2'
+          flutter-version: '3.38.0'
           channel: 'stable'
 
       - name: Install Shorebird
@@ -25,8 +25,41 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Materialize Android signing
+        env:
+          MOLDO_ANDROID_KEYSTORE_B64: ${{ secrets.MOLDO_ANDROID_KEYSTORE_B64 }}
+          MOLDO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MOLDO_ANDROID_KEYSTORE_PASSWORD }}
+          MOLDO_ANDROID_KEY_ALIAS: ${{ secrets.MOLDO_ANDROID_KEY_ALIAS }}
+          MOLDO_ANDROID_KEY_PASSWORD: ${{ secrets.MOLDO_ANDROID_KEY_PASSWORD }}
+          MOLDO_ANDROID_CERT_SHA256: ${{ secrets.MOLDO_ANDROID_CERT_SHA256 }}
+          MOLDO_ANDROID_APPLICATION_ID: ${{ secrets.MOLDO_ANDROID_APPLICATION_ID }}
+        run: |
+          set -euo pipefail
+          SIGNING_ROOT="$(mktemp -d "$RUNNER_TEMP/moldo-android-signing.XXXXXX")"
+          echo "MOLDO_ANDROID_SIGNING_ROOT=$SIGNING_ROOT" >> "$GITHUB_ENV"
+          dart run scripts/ci/materialize_signing.dart android \
+            --schema config/release-signing.schema.json \
+            --output "$SIGNING_ROOT/materialized"
+          echo "MOLDO_ANDROID_KEYSTORE_PATH=$SIGNING_ROOT/materialized/upload.jks" >> "$GITHUB_ENV"
+
       - name: Build Android AAB
-        run: flutter build appbundle --release
+        env:
+          MOLDO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MOLDO_ANDROID_KEYSTORE_PASSWORD }}
+          MOLDO_ANDROID_KEY_ALIAS: ${{ secrets.MOLDO_ANDROID_KEY_ALIAS }}
+          MOLDO_ANDROID_KEY_PASSWORD: ${{ secrets.MOLDO_ANDROID_KEY_PASSWORD }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          flutter build appbundle --release \
+            --dart-define=ENV=prod \
+            "--dart-define=SENTRY_DSN=$SENTRY_DSN"
+
+      - name: Verify Android AAB signing identity
+        env:
+          MOLDO_ANDROID_CERT_SHA256: ${{ secrets.MOLDO_ANDROID_CERT_SHA256 }}
+        run: |
+          dart run scripts/ci/verify_android_artifact.dart \
+            --aab build/app/outputs/bundle/release/app-release.aab \
+            --expected-sha256 "$MOLDO_ANDROID_CERT_SHA256"
 
       - name: Upload AAB to Play Store (Internal)
         uses: r0adkll/upload-google-play@v1
@@ -39,7 +72,21 @@ jobs:
       - name: Shorebird Release (Android)
         env:
           SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
-        run: shorebird release android --flutter-version=3.29.2
+          MOLDO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MOLDO_ANDROID_KEYSTORE_PASSWORD }}
+          MOLDO_ANDROID_KEY_ALIAS: ${{ secrets.MOLDO_ANDROID_KEY_ALIAS }}
+          MOLDO_ANDROID_KEY_PASSWORD: ${{ secrets.MOLDO_ANDROID_KEY_PASSWORD }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: |
+          shorebird release android --flutter-version=3.38.0 \
+            --dart-define=ENV=prod \
+            "--dart-define=SENTRY_DSN=$SENTRY_DSN"
+
+      - name: Clean up Android signing
+        if: always()
+        run: |
+          if [ -n "${MOLDO_ANDROID_SIGNING_ROOT:-}" ]; then
+            rm -rf -- "$MOLDO_ANDROID_SIGNING_ROOT"
+          fi
 
   deploy-ios:
     runs-on: macos-latest
@@ -48,7 +95,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.29.2'
+          flutter-version: '3.38.0'
           channel: 'stable'
 
       - name: Install Shorebird
@@ -63,4 +110,4 @@ jobs:
       - name: Shorebird Release (iOS)
         env:
           SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
-        run: shorebird release ios --flutter-version=3.29.2
+        run: shorebird release ios --flutter-version=3.38.0

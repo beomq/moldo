@@ -10,8 +10,9 @@ void main() {
   }
 
   final content = pubspecFile.readAsStringSync();
-  final versionMatch = RegExp(r'^version:\s*(\d+\.\d+\.\d+)\+(\d+)', multiLine: true)
-      .firstMatch(content);
+  final versionMatch =
+      RegExp(r'^version:\s*(\d+\.\d+\.\d+)\+(\d+)', multiLine: true)
+          .firstMatch(content);
 
   if (versionMatch == null) {
     stderr.writeln('❌ Could not parse version from pubspec.yaml');
@@ -29,9 +30,11 @@ void main() {
     var gradle = androidBuildGradle.readAsStringSync();
     // Ensure it uses flutterVersionCode / flutterVersionName
     if (!gradle.contains('flutterVersionCode.toInteger()')) {
-      stderr.writeln('⚠️ android/app/build.gradle does not appear to use flutterVersionCode. Please update manually.');
+      stderr.writeln(
+          '⚠️ android/app/build.gradle does not appear to use flutterVersionCode. Please update manually.');
     } else {
-      stdout.writeln('✅ Android build.gradle already reads from flutterVersionCode/flutterVersionName');
+      stdout.writeln(
+          '✅ Android build.gradle already reads from flutterVersionCode/flutterVersionName');
     }
   }
 
@@ -39,12 +42,15 @@ void main() {
   final iosInfoPlist = File('ios/Runner/Info.plist');
   if (iosInfoPlist.existsSync()) {
     final plist = iosInfoPlist.readAsStringSync();
-    if (plist.contains(r'$(FLUTTER_BUILD_NAME)') && plist.contains(r'$(FLUTTER_BUILD_NUMBER)')) {
-      stdout.writeln('✅ iOS Info.plist already uses FLUTTER_BUILD_NAME / FLUTTER_BUILD_NUMBER');
+    if (plist.contains(r'$(FLUTTER_BUILD_NAME)') &&
+        plist.contains(r'$(FLUTTER_BUILD_NUMBER)')) {
+      stdout.writeln(
+          '✅ iOS Info.plist already uses FLUTTER_BUILD_NAME / FLUTTER_BUILD_NUMBER');
     } else {
       stderr.writeln('⚠️ iOS Info.plist may not be synced with pubspec.yaml');
     }
   }
 
-  stdout.writeln('\n🎉 All platforms are synced to pubspec.yaml: $versionName+$versionCode');
+  stdout.writeln(
+      '\n🎉 All platforms are synced to pubspec.yaml: $versionName+$versionCode');
 }

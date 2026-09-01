@@ -99,8 +99,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             Expanded(
               child: SingleChildScrollView(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: SegaSpacing.sm),
+                padding: const EdgeInsets.symmetric(horizontal: SegaSpacing.sm),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -133,8 +132,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           Text(
-                                            context.tr(
-                                                'main.app_language_label'),
+                                            context
+                                                .tr('main.app_language_label'),
                                             style: SegaTextStyles.bodySmall
                                                 .copyWith(
                                               color: c.heading,
@@ -145,8 +144,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                           const SizedBox(
                                               height: SegaSpacing.xxs),
                                           Text(
-                                            context.tr(
-                                                'main.app_language_desc'),
+                                            context
+                                                .tr('main.app_language_desc'),
                                             style: SegaTextStyles.caption
                                                 .copyWith(color: c.bodySubtle),
                                             overflow: TextOverflow.ellipsis,
@@ -267,8 +266,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           Text(
-                                            context.tr(
-                                                'settings.biometric_label'),
+                                            context
+                                                .tr('settings.biometric_label'),
                                             style: SegaTextStyles.bodySmall
                                                 .copyWith(
                                               color: c.heading,
@@ -279,8 +278,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                           const SizedBox(
                                               height: SegaSpacing.xxs),
                                           Text(
-                                            context.tr(
-                                                'settings.biometric_desc'),
+                                            context
+                                                .tr('settings.biometric_desc'),
                                             style: SegaTextStyles.caption
                                                 .copyWith(color: c.bodySubtle),
                                             overflow: TextOverflow.ellipsis,
@@ -294,7 +293,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               const SizedBox(width: SegaSpacing.xs),
                               Switch(
                                 value: _isBioEnabled,
-                                activeColor: c.tertiaryBrand,
+                                activeThumbColor: c.tertiaryBrand,
                                 activeTrackColor: c.brandSoft,
                                 inactiveThumbColor: c.gray,
                                 inactiveTrackColor: c.neutralPrimaryMedium,
@@ -383,7 +382,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               const SizedBox(width: SegaSpacing.xs),
                               Switch(
                                 value: _isRealtimeNotiEnabled,
-                                activeColor: c.tertiaryBrand,
+                                activeThumbColor: c.tertiaryBrand,
                                 activeTrackColor: c.brandSoft,
                                 inactiveThumbColor: c.gray,
                                 inactiveTrackColor: c.neutralPrimaryMedium,
@@ -459,8 +458,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   );
                                 },
                               ),
-                              Divider(
-                                  color: c.borderDefaultSubtle, height: 24),
+                              Divider(color: c.borderDefaultSubtle, height: 24),
                               _buildAccountOption(
                                 icon: Icons.no_accounts_rounded,
                                 title: context.tr('main.unregister'),

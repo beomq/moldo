@@ -335,7 +335,8 @@ class _StudyTimeInputScreenState extends State<StudyTimeInputScreen> {
                     SliderTheme(
                       data: SliderTheme.of(context).copyWith(
                         activeTrackColor: _c.brand,
-                        inactiveTrackColor: _c.borderDefault.withValues(alpha: 0.15),
+                        inactiveTrackColor:
+                            _c.borderDefault.withValues(alpha: 0.15),
                         trackHeight: 4.0,
                         thumbColor: _c.brand,
                         thumbShape: const RoundSliderThumbShape(
@@ -361,7 +362,9 @@ class _StudyTimeInputScreenState extends State<StudyTimeInputScreen> {
 
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Divider(color: _c.borderDefault.withValues(alpha: 0.1), height: 1),
+                      child: Divider(
+                          color: _c.borderDefault.withValues(alpha: 0.1),
+                          height: 1),
                     ),
 
                     // 2. 휴식 시간 범위 섹션
@@ -423,7 +426,8 @@ class _StudyTimeInputScreenState extends State<StudyTimeInputScreen> {
                     SliderTheme(
                       data: SliderTheme.of(context).copyWith(
                         activeTrackColor: _c.secondaryBrand,
-                        inactiveTrackColor: _c.borderDefault.withValues(alpha: 0.15),
+                        inactiveTrackColor:
+                            _c.borderDefault.withValues(alpha: 0.15),
                         trackHeight: 4.0,
                         rangeThumbShape: const RoundRangeSliderThumbShape(
                             enabledThumbRadius: 8.0),

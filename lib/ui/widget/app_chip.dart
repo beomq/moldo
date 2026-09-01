@@ -30,7 +30,10 @@ class AppChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: backgroundColor ?? (selected ? color.withValues(alpha: 0.15) : c.neutralPrimaryMedium),
+          color: backgroundColor ??
+              (selected
+                  ? color.withValues(alpha: 0.15)
+                  : c.neutralPrimaryMedium),
           borderRadius: BorderRadius.zero,
           border: Border.all(
             color: selected ? color : c.borderDefault.withValues(alpha: 0.5),

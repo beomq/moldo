@@ -1,16 +1,13 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
 
 class SettingsViewModel {
   String _uid() {
-    try {
-      return FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
-    } catch (_) {
-      return 'local_test_user';
-    }
+    return currentUserUid;
   }
 
   // 실시간(진행 중) 알림 허용 여부 조회 (기본 ON)
@@ -79,7 +76,7 @@ class SettingsViewModel {
 
   // 현재 사용자의 소셜 로그인 연동 정보 분석
   Map<String, String>? _getCurrentProviderInfo() {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = currentFirebaseUser;
     if (user == null) return null;
 
     String provider = '';

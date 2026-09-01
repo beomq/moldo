@@ -51,7 +51,7 @@ class SegaTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final _c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     final theme = Theme.of(context);
 
     final inputDecoration = InputDecoration(
@@ -71,23 +71,22 @@ class SegaTextField extends StatelessWidget {
               child: suffix,
             )
           : null,
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     );
 
     return Theme(
       data: theme.copyWith(
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
-          fillColor: enabled ? _c.neutralPrimarySoft : _c.disabled,
+          fillColor: enabled ? c.neutralPrimarySoft : c.disabled,
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.zero,
             borderSide: BorderSide(
               color: errorText != null
-                  ? _c.borderDanger
-                  : _c.borderDefault.withValues(alpha: 0.5),
+                  ? c.borderDanger
+                  : c.borderDefault.withValues(alpha: 0.5),
               width: SegaSpacing.borderEmphasis,
             ),
           ),
@@ -95,43 +94,43 @@ class SegaTextField extends StatelessWidget {
             borderRadius: BorderRadius.zero,
             borderSide: BorderSide(
               color: errorText != null
-                  ? _c.borderDanger
-                  : _c.borderDefault.withValues(alpha: 0.5),
+                  ? c.borderDanger
+                  : c.borderDefault.withValues(alpha: 0.5),
               width: SegaSpacing.borderEmphasis,
             ),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.zero,
             borderSide: BorderSide(
-              color: _c.borderBrand,
+              color: c.borderBrand,
               width: SegaSpacing.borderEmphasis,
             ),
           ),
           errorBorder: OutlineInputBorder(
             borderRadius: BorderRadius.zero,
             borderSide: BorderSide(
-              color: _c.borderDanger,
+              color: c.borderDanger,
               width: SegaSpacing.borderEmphasis,
             ),
           ),
           focusedErrorBorder: OutlineInputBorder(
             borderRadius: BorderRadius.zero,
             borderSide: BorderSide(
-              color: _c.borderDanger,
+              color: c.borderDanger,
               width: SegaSpacing.borderEmphasis,
             ),
           ),
           disabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.zero,
             borderSide: BorderSide(
-              color: _c.borderLight,
+              color: c.borderLight,
               width: SegaSpacing.borderEmphasis,
             ),
           ),
-          hintStyle: SegaTextStyles.body.copyWith(color: _c.bodySubtle),
-          labelStyle: SegaTextStyles.inputLabel.copyWith(color: _c.heading),
-          helperStyle: SegaTextStyles.bodySmall.copyWith(color: _c.bodySubtle),
-          errorStyle: SegaTextStyles.bodySmall.copyWith(color: _c.fgDanger),
+          hintStyle: SegaTextStyles.body.copyWith(color: c.bodySubtle),
+          labelStyle: SegaTextStyles.inputLabel.copyWith(color: c.heading),
+          helperStyle: SegaTextStyles.bodySmall.copyWith(color: c.bodySubtle),
+          errorStyle: SegaTextStyles.bodySmall.copyWith(color: c.fgDanger),
         ),
       ),
       child: TextFormField(
@@ -147,7 +146,8 @@ class SegaTextField extends StatelessWidget {
         maxLines: maxLines,
         minLines: minLines,
         validator: validator,
-        style: SegaTextStyles.body.copyWith(color: enabled ? _c.heading : _c.fgDisabled),
+        style: SegaTextStyles.body
+            .copyWith(color: enabled ? c.heading : c.fgDisabled),
         decoration: inputDecoration,
       ),
     );

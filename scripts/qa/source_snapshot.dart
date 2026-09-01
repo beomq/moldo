@@ -9,9 +9,13 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 const _approvedOwnershipSha256 =
-    '52e95c581a1e24e3f02368d23a9186b4104ae92c46ff31e95c9219a871e54b16';
+    '38d0cd331a65f76047f216456b75eb7a6b9887e0f7838ab3b738f6bf13939fd2';
 const _canonicalOwnership =
     '.omo/plans/moldo-release-readiness-audit-owned-ranges.yaml';
+const _canonicalPlan = '.omo/plans/moldo-release-readiness-audit.md';
+const _productCheckpoint = 'b1b9398';
+const _requiredCaptureHead = 'bb49da3412872c115c1f9457aef017f2b4a97ea1';
+const _baselineVersion = 5;
 
 Future<void> main(List<String> arguments) async {
   try {
@@ -216,11 +220,6 @@ Future<Map<String, Object?>> _captureCommand(_Invocation invocation) async {
       'The canonical ownership digest cannot be overridden.',
     );
   }
-  final ownership = _Ownership.load(
-    ownershipFile,
-    expectedSha256: expected,
-  );
-  ownership.validateAgainst(root);
   final ownershipPath = _ownedPath(
     p.posix.joinAll(p.split(p.relative(ownershipFile.path, from: root.path))),
     'ownership path',
@@ -237,10 +236,40 @@ Future<Map<String, Object?>> _captureCommand(_Invocation invocation) async {
   try {
     final git = _Git(root);
     final head = (await git.text(<String>['rev-parse', 'HEAD'])).trim();
+    final ownership = _Ownership.load(
+      ownershipFile,
+      expectedSha256: expected,
+    );
+    ownership.validateAgainst(root);
+    final ownershipBytes = ownershipFile.readAsBytesSync();
+    if (_sha256(ownershipBytes) != ownership.sha256) {
+      throw const _SnapshotFailure(
+        'live_mutation',
+        'Ownership manifest changed during capture validation.',
+      );
+    }
+    final planFile = _safeFile(root, ownership.planPath);
+    if (!planFile.existsSync()) {
+      throw _SnapshotFailure(
+        'missing_plan',
+        'Ownership plan is missing: ${ownership.planPath}',
+      );
+    }
+    final planBytes = planFile.readAsBytesSync();
+    final checkpoint =
+        ownershipPath == _canonicalOwnership ? _productCheckpoint : head;
+    if (ownershipPath == _canonicalOwnership &&
+        (ownership.planPath != _canonicalPlan ||
+            head != _requiredCaptureHead)) {
+      throw const _SnapshotFailure(
+        'stale_checkpoint',
+        'Canonical source capture must bind the approved plan and checkpoint.',
+      );
+    }
     final inventory = await _CaptureInventory.collect(root, ownership, git);
     final entries = inventory.entries;
     final temporary = Directory(
-      '${output.path}.tmp-${pid}-${DateTime.now().microsecondsSinceEpoch}',
+      '${output.path}.tmp-$pid-${DateTime.now().microsecondsSinceEpoch}',
     );
     temporary.createSync(recursive: true);
     try {
@@ -302,7 +331,8 @@ Future<Map<String, Object?>> _captureCommand(_Invocation invocation) async {
           'paths': _protectedHunksToJson(protectedRanges),
         },
       );
-      ownershipFile.copySync(p.join(temporary.path, 'ownership.yaml'));
+      File(p.join(temporary.path, 'ownership.yaml'))
+          .writeAsBytesSync(ownershipBytes, flush: true);
       final inventoryBytes = _inventoryNul(entries);
       File(p.join(temporary.path, 'inventory.nul'))
           .writeAsBytesSync(inventoryBytes, flush: true);
@@ -311,14 +341,20 @@ Future<Map<String, Object?>> _captureCommand(_Invocation invocation) async {
       final inventoryDigest = _sha256(inventoryBytes);
       final acceptedChain = _emptyAcceptedChain;
       final protectedDigest = _sha256(protectedFile.readAsBytesSync());
+      final classificationsDigest =
+          _pathClassificationsDigest(inventory.classifications);
       final headGitPatchDigest = _sha256(trackedPatch);
       final headPatchDigest = _sha256(headPatch.readAsBytesSync());
       final captureDigest = _captureDigest(
         head: head,
+        checkpoint: checkpoint,
+        planPath: ownership.planPath,
+        planSha256: _sha256(planBytes),
         ownershipSha256: ownership.sha256,
         ownershipPath: ownershipPath,
         inventoryNulSha256: inventoryDigest,
         sourceChecksum: sourceChecksum,
+        pathClassificationsSha256: classificationsDigest,
         protectedHunksSha256: protectedDigest,
         headGitPatchSha256: headGitPatchDigest,
         headPatchSha256: headPatchDigest,
@@ -327,7 +363,9 @@ Future<Map<String, Object?>> _captureCommand(_Invocation invocation) async {
       final stableInventory =
           await _CaptureInventory.collect(root, ownership, git);
       if (!inventory.sameAs(stableInventory) ||
-          (await git.text(<String>['rev-parse', 'HEAD'])).trim() != head) {
+          (await git.text(<String>['rev-parse', 'HEAD'])).trim() != head ||
+          !_bytesEqual(ownershipBytes, ownershipFile.readAsBytesSync()) ||
+          !_bytesEqual(planBytes, planFile.readAsBytesSync())) {
         throw const _SnapshotFailure(
           'live_mutation',
           'Source inventory changed during capture.',
@@ -337,12 +375,19 @@ Future<Map<String, Object?>> _captureCommand(_Invocation invocation) async {
       _writeJson(
         manifest,
         <String, Object?>{
-          'schema_version': 1,
+          'schema_version': 2,
+          'baseline_version': _baselineVersion,
           'head': head,
+          'checkpoint': checkpoint,
+          'plan_path': ownership.planPath,
+          'plan_sha256': _sha256(planBytes),
           'ownership_path': ownershipPath,
           'ownership_sha256': ownership.sha256,
           'source_checksum': sourceChecksum,
           'inventory_nul_sha256': inventoryDigest,
+          'path_classifications_sha256': classificationsDigest,
+          'path_classifications':
+              inventory.classifications.map((entry) => entry.toJson()).toList(),
           'accepted_chain_sha256': acceptedChain,
           'protected_hunks_sha256': protectedDigest,
           'head_to_baseline_git_patch_sha256': headGitPatchDigest,
@@ -357,7 +402,9 @@ Future<Map<String, Object?>> _captureCommand(_Invocation invocation) async {
       );
       final finalInventory =
           await _CaptureInventory.collect(root, ownership, git);
-      if (!inventory.sameAs(finalInventory)) {
+      if (!inventory.sameAs(finalInventory) ||
+          !_bytesEqual(ownershipBytes, ownershipFile.readAsBytesSync()) ||
+          !_bytesEqual(planBytes, planFile.readAsBytesSync())) {
         manifest.deleteSync();
         throw const _SnapshotFailure(
           'live_mutation',
@@ -373,6 +420,7 @@ Future<Map<String, Object?>> _captureCommand(_Invocation invocation) async {
         'capture_digest': captureDigest,
         'accepted_chain_sha256': acceptedChain,
         'ownership_sha256': ownership.sha256,
+        'path_classifications_sha256': classificationsDigest,
       };
     } catch (_) {
       if (temporary.existsSync()) {
@@ -395,7 +443,7 @@ Future<Map<String, Object?>> _exportCommand(_Invocation invocation) async {
     );
   }
   final temporary = Directory(
-      '${output.path}.tmp-${pid}-${DateTime.now().microsecondsSinceEpoch}');
+      '${output.path}.tmp-$pid-${DateTime.now().microsecondsSinceEpoch}');
   temporary.createSync(recursive: true);
   try {
     for (final entry in baseline.entries) {
@@ -406,6 +454,9 @@ Future<Map<String, Object?>> _exportCommand(_Invocation invocation) async {
     var acceptedChain = baseline.acceptedChainSha256;
     var protectedHunks = baseline.protectedHunks;
     var protectedHunksSha256 = baseline.protectedHunksSha256;
+    final trackedByPath = <String, bool>{
+      for (final entry in baseline.entries) entry.path: entry.tracked,
+    };
     final accepted = <String>[];
     for (final patchPath in invocation.many('--patch')) {
       final patch = _VerifiedPatch.load(File(p.absolute(patchPath)));
@@ -452,6 +503,13 @@ Future<Map<String, Object?>> _exportCommand(_Invocation invocation) async {
       );
       protectedHunksSha256 = _protectedHunksDigest(protectedHunks);
       _applyChangesWithoutTransaction(temporary, patch.changes);
+      for (final change in patch.changes) {
+        if (change.resultSha256 == null) {
+          trackedByPath.remove(change.path);
+        } else {
+          trackedByPath.putIfAbsent(change.path, () => false);
+        }
+      }
       final actual = _checksumFromExpectedResult(patch);
       if (actual != patch.resultManifestSha256) {
         throw const _SnapshotFailure(
@@ -466,7 +524,10 @@ Future<Map<String, Object?>> _exportCommand(_Invocation invocation) async {
       accepted.add(patchDigest);
     }
 
-    final entries = _entriesFromDirectory(temporary);
+    final entries = _entriesFromDirectory(
+      temporary,
+      trackedByPath: trackedByPath,
+    );
     final actualChecksum = _sourceChecksum(entries);
     if (actualChecksum != checksum) {
       throw _SnapshotFailure(
@@ -474,16 +535,49 @@ Future<Map<String, Object?>> _exportCommand(_Invocation invocation) async {
         'Exported source checksum $actualChecksum did not match $checksum.',
       );
     }
+    final classificationsByPath = <String, _PathClassification>{
+      for (final classification in baseline.pathClassifications)
+        classification.path: classification,
+    };
+    final entriesByPath = <String, _FileEntry>{
+      for (final entry in entries) entry.path: entry,
+    };
+    classificationsByPath.removeWhere((path, classification) =>
+        _isSnapshotSourceClass(classification.kind) &&
+        !entriesByPath.containsKey(path));
+    for (final entry in entries) {
+      final previous = classificationsByPath[entry.path];
+      classificationsByPath[entry.path] = _PathClassification(
+        path: entry.path,
+        kind: previous?.kind ?? _ownedSourceClass,
+        sha256: entry.sha256,
+        size: entry.size,
+        mode: entry.mode,
+        tracked: entry.tracked,
+        entityType: entry.entityType,
+      );
+    }
+    final pathClassifications = classificationsByPath.values.toList()
+      ..sort((left, right) => left.path.compareTo(right.path));
+    final pathClassificationsSha256 =
+        _pathClassificationsDigest(pathClassifications);
     _writeJson(
       File(p.join(temporary.path, '.source-snapshot.json')),
       <String, Object?>{
-        'schema_version': 1,
+        'schema_version': 2,
+        'baseline_version': _baselineVersion,
         'head': baseline.head,
+        'checkpoint': baseline.checkpoint,
+        'plan_path': baseline.planPath,
+        'plan_sha256': baseline.planSha256,
         'ownership_path': baseline.ownershipPath,
         'ownership_sha256': baseline.ownershipSha256,
         'baseline_capture_digest': baseline.baselineCaptureDigest,
         'source_checksum': checksum,
         'inventory_nul_sha256': _sha256(_inventoryNul(entries)),
+        'path_classifications_sha256': pathClassificationsSha256,
+        'path_classifications':
+            pathClassifications.map((entry) => entry.toJson()).toList(),
         'accepted_chain_sha256': acceptedChain,
         'accepted_patch_sha256': accepted,
         'protected_hunks_sha256': protectedHunksSha256,
@@ -764,20 +858,6 @@ Future<Map<String, Object?>> _applyPatchCommand(_Invocation invocation) async {
         );
       }
     }
-    _writeTransactionJournal(
-      journal,
-      records,
-      committed,
-      null,
-      complete: true,
-    );
-    for (final record in records) {
-      _deleteEntity(record.backup);
-      _deleteEntity(record.staged);
-    }
-    if (journal.existsSync()) {
-      journal.deleteSync();
-    }
     final receipt = File(p.join(
       lock.gitDirectory.path,
       'source-snapshot-receipts',
@@ -794,6 +874,20 @@ Future<Map<String, Object?>> _applyPatchCommand(_Invocation invocation) async {
         ..sort(),
       'completed_at_utc': DateTime.now().toUtc().toIso8601String(),
     });
+    _writeTransactionJournal(
+      journal,
+      records,
+      committed,
+      null,
+      complete: true,
+    );
+    for (final record in records) {
+      _deleteEntity(record.backup);
+      _deleteEntity(record.staged);
+    }
+    if (journal.existsSync()) {
+      journal.deleteSync();
+    }
     return <String, Object?>{
       'command': 'apply-patch',
       'task': patch.taskId,
@@ -816,7 +910,7 @@ Future<Map<String, Object?>> _applyPatchCommand(_Invocation invocation) async {
 }
 
 final class _Ownership {
-  _Ownership(this.sha256, this.tasks);
+  _Ownership(this.sha256, this.planPath, this.tasks);
 
   factory _Ownership.load(File file, {String? expectedSha256}) {
     if (!file.existsSync()) {
@@ -855,6 +949,7 @@ final class _Ownership {
         'Ownership schema_version must be 1.',
       );
     }
+    final planPath = _ownedPath(root['plan'], 'ownership plan');
     final policy = _stringMap(root['policy'], 'policy');
     _onlyKeys(
       policy,
@@ -895,6 +990,12 @@ final class _Ownership {
       );
     }
     final tasksMap = _stringMap(root['tasks'], 'tasks');
+    if (tasksMap.isEmpty) {
+      throw const _SnapshotFailure(
+        'empty_tasks',
+        'Ownership manifest must contain at least one task.',
+      );
+    }
     final tasks = <String, _OwnershipTask>{};
     for (final entry in tasksMap.entries) {
       if (!RegExp(r'^\d+$').hasMatch(entry.key)) {
@@ -902,6 +1003,15 @@ final class _Ownership {
             'invalid_task_id', 'Invalid task id: ${entry.key}');
       }
       tasks[entry.key] = _OwnershipTask.parse(entry.key, entry.value);
+    }
+    final taskNumbers = tasks.keys.map(int.parse).toList()..sort();
+    for (var index = 0; index < taskNumbers.length; index++) {
+      if (taskNumbers[index] != index + 1) {
+        throw const _SnapshotFailure(
+          'task_count_mismatch',
+          'Ownership task ids must be contiguous from 1.',
+        );
+      }
     }
     for (final task in tasks.values) {
       for (final prior in task.priorFiles) {
@@ -924,10 +1034,11 @@ final class _Ownership {
         }
       }
     }
-    return _Ownership(digest, tasks);
+    return _Ownership(digest, planPath, tasks);
   }
 
   final String sha256;
+  final String planPath;
   final Map<String, _OwnershipTask> tasks;
 
   Iterable<String> get exactReferencedPaths sync* {
@@ -1678,9 +1789,137 @@ Future<Map<String, List<Map<String, int>>>> _captureProtectedHunks(
   return protected;
 }
 
+const _ownedSourceClass = 'owned-source';
+const _protectedUserClass = 'protected-user';
+const _secretLocalClass = 'secret-local';
+const _generatedClass = 'generated';
+const _evidenceClass = 'evidence';
+const _unrelatedProjectClass = 'unrelated-project';
+
+const _pathClasses = <String>{
+  _ownedSourceClass,
+  _protectedUserClass,
+  _secretLocalClass,
+  _generatedClass,
+  _evidenceClass,
+  _unrelatedProjectClass,
+};
+
+bool _isSnapshotSourceClass(String value) =>
+    value == _ownedSourceClass || value == _protectedUserClass;
+
+String? _excludedPathClass(String path) {
+  final normalized = path.replaceAll('\\', '/');
+  if (normalized == 'android/app/src/main/res/values/strings.xml') {
+    return _secretLocalClass;
+  }
+  if (normalized == 'cmux-remote' || normalized.startsWith('cmux-remote/')) {
+    return _unrelatedProjectClass;
+  }
+  if (normalized == '.omo/evidence' ||
+      normalized.startsWith('.omo/evidence/')) {
+    return _evidenceClass;
+  }
+  const generatedRoots = <String>[
+    '.git/',
+    '.dart_tool/',
+    '.idea/',
+    '.vscode/',
+    '.omc/',
+    'build/',
+    'coverage/',
+    'node_modules/',
+    'functions/node_modules/',
+    'ios/Pods/',
+    'ios/.symlinks/',
+    'android/.gradle/',
+    'android/app/.cxx/',
+  ];
+  if (normalized == 'analyze_out.txt' || normalized == 'test_out.txt') {
+    return _generatedClass;
+  }
+  if (normalized == '.source-snapshot.json' ||
+      normalized.startsWith('.source-snapshot-transaction-')) {
+    return _generatedClass;
+  }
+  if (generatedRoots.any(normalized.startsWith) ||
+      normalized.split('/').any((segment) => segment == '.DS_Store')) {
+    return _generatedClass;
+  }
+  return null;
+}
+
+final class _PathClassification {
+  _PathClassification({
+    required this.path,
+    required this.kind,
+    required this.sha256,
+    required this.size,
+    required this.mode,
+    required this.tracked,
+    required this.entityType,
+  });
+
+  factory _PathClassification.fromJson(Object? value) {
+    final map = _stringMap(value, 'path classification');
+    _onlyKeys(
+      map,
+      const <String>{
+        'path',
+        'class',
+        'sha256',
+        'size',
+        'mode',
+        'tracked',
+        'entity_type',
+      },
+      'path classification',
+    );
+    final kind = _requiredString(map, 'class');
+    final tracked = map['tracked'];
+    final entityType = _requiredString(map, 'entity_type');
+    if (!_pathClasses.contains(kind) ||
+        tracked is! bool ||
+        entityType != 'file' && entityType != 'symlink') {
+      throw const _SnapshotFailure(
+        'malformed_manifest',
+        'Path classification fields are invalid.',
+      );
+    }
+    return _PathClassification(
+      path: _ownedPath(map['path'], 'path classification path'),
+      kind: kind,
+      sha256: _requiredString(map, 'sha256'),
+      size: _requiredInt(map, 'size'),
+      mode: _requiredInt(map, 'mode'),
+      tracked: tracked,
+      entityType: entityType,
+    );
+  }
+
+  final String path;
+  final String kind;
+  final String sha256;
+  final int size;
+  final int mode;
+  final bool tracked;
+  final String entityType;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+        'path': path,
+        'class': kind,
+        'sha256': sha256,
+        'size': size,
+        'mode': mode,
+        'tracked': tracked,
+        'entity_type': entityType,
+      };
+}
+
 final class _CaptureInventory {
   _CaptureInventory({
     required this.entries,
+    required this.classifications,
     required this.ignoredPlanOwned,
     required this.nestedRepositories,
   });
@@ -1693,6 +1932,14 @@ final class _CaptureInventory {
     final tracked = _splitNull(
       await git.bytes(<String>['ls-files', '-z', '--cached']),
     ).toSet();
+    final dirty = _splitNull(await git.bytes(<String>[
+      'diff',
+      '--name-only',
+      '-z',
+      'HEAD',
+      '--',
+    ]))
+        .toSet();
     final rawPaths = _splitNull(
       await git.bytes(<String>[
         'ls-files',
@@ -1708,7 +1955,6 @@ final class _CaptureInventory {
       final path = rawPath.endsWith('/')
           ? rawPath.substring(0, rawPath.length - 1)
           : rawPath;
-      if (_isExcluded(path)) continue;
       final absolute = _safeEntity(root, path).path;
       final type = FileSystemEntity.typeSync(absolute, followLinks: false);
       if (type != FileSystemEntityType.directory) {
@@ -1733,12 +1979,11 @@ final class _CaptureInventory {
         );
         for (final nestedPath in nestedPaths) {
           final combined = p.posix.join(path, nestedPath);
-          if (!_isExcluded(combined) &&
-              FileSystemEntity.typeSync(
-                    _safeEntity(root, combined).path,
-                    followLinks: false,
-                  ) !=
-                  FileSystemEntityType.directory) {
+          if (FileSystemEntity.typeSync(
+                _safeEntity(root, combined).path,
+                followLinks: false,
+              ) !=
+              FileSystemEntityType.directory) {
             paths.add(combined);
           }
         }
@@ -1750,29 +1995,33 @@ final class _CaptureInventory {
       } else {
         for (final entity in Directory(absolute)
             .listSync(recursive: true, followLinks: false)) {
-          if (entity is! File && entity is! Link) continue;
-          final combined = p.posix.joinAll(
-            p.split(p.relative(entity.path, from: root.path)),
-          );
-          if (!_isExcluded(combined)) paths.add(combined);
+          if (entity is File || entity is Link) {
+            paths.add(p.posix.joinAll(
+              p.split(p.relative(entity.path, from: root.path)),
+            ));
+            continue;
+          }
+          if (entity is! Directory) {
+            throw _SnapshotFailure(
+              'unclassified_path',
+              'Unsupported path cannot be classified: ${entity.path}',
+            );
+          }
         }
       }
     }
 
+    final planOwned = ownership.exactReferencedPaths.toSet();
     final ignoredPlanOwned = <String>[];
-    for (final path in ownership.exactReferencedPaths.toSet()) {
+    for (final path in planOwned) {
       final absolute = _safeEntity(root, path).path;
       final type = FileSystemEntity.typeSync(absolute, followLinks: false);
       if (type != FileSystemEntityType.file &&
           type != FileSystemEntityType.link) {
         continue;
       }
-      if (!paths.contains(path)) {
-        paths.add(path);
-        ignoredPlanOwned.add(path);
-      }
+      if (paths.add(path)) ignoredPlanOwned.add(path);
     }
-    paths.removeWhere(_isExcluded);
     ignoredPlanOwned.sort();
     nestedRepositories.sort(
       (left, right) =>
@@ -1780,31 +2029,62 @@ final class _CaptureInventory {
     );
 
     final entries = <_FileEntry>[];
+    final classifications = <_PathClassification>[];
     final sortedPaths = paths.toList()..sort();
     for (final path in sortedPaths) {
       final entity = _safeEntity(root, path);
       final entityType = _entityType(entity.path);
-      if (entityType == null) continue;
+      if (entityType == null) {
+        throw _SnapshotFailure(
+          'unclassified_path',
+          'Missing path cannot be classified: $path',
+        );
+      }
       final bytes = _entityBytes(entity.path, entityType);
-      entries.add(_FileEntry(
+      final mode =
+          entityType == 'file' ? File(entity.path).statSync().mode & 0xFFF : 0;
+      final isTracked = tracked.contains(path);
+      final kind = _excludedPathClass(path) ??
+          (planOwned.contains(path) || isTracked && !dirty.contains(path)
+              ? _ownedSourceClass
+              : _protectedUserClass);
+      if (!_pathClasses.contains(kind)) {
+        throw _SnapshotFailure(
+          'unclassified_path',
+          'Path has no approved classification: $path',
+        );
+      }
+      final classification = _PathClassification(
         path: path,
+        kind: kind,
         sha256: _sha256(bytes),
         size: bytes.length,
-        mode: entityType == 'file'
-            ? File(entity.path).statSync().mode & 0xFFF
-            : 0,
-        tracked: tracked.contains(path),
+        mode: mode,
+        tracked: isTracked,
         entityType: entityType,
-      ));
+      );
+      classifications.add(classification);
+      if (_isSnapshotSourceClass(kind)) {
+        entries.add(_FileEntry(
+          path: path,
+          sha256: classification.sha256,
+          size: classification.size,
+          mode: classification.mode,
+          tracked: classification.tracked,
+          entityType: classification.entityType,
+        ));
+      }
     }
     return _CaptureInventory(
       entries: entries,
+      classifications: classifications,
       ignoredPlanOwned: ignoredPlanOwned,
       nestedRepositories: nestedRepositories,
     );
   }
 
   final List<_FileEntry> entries;
+  final List<_PathClassification> classifications;
   final List<String> ignoredPlanOwned;
   final List<Map<String, Object?>> nestedRepositories;
 
@@ -1813,12 +2093,18 @@ final class _CaptureInventory {
             other.ignoredPlanOwned.join('\u0000') ||
         jsonEncode(nestedRepositories) !=
             jsonEncode(other.nestedRepositories) ||
-        entries.length != other.entries.length) {
+        entries.length != other.entries.length ||
+        classifications.length != other.classifications.length) {
       return false;
     }
     for (var index = 0; index < entries.length; index++) {
       final left = entries[index];
       final right = other.entries[index];
+      if (jsonEncode(left.toJson()) != jsonEncode(right.toJson())) return false;
+    }
+    for (var index = 0; index < classifications.length; index++) {
+      final left = classifications[index];
+      final right = other.classifications[index];
       if (jsonEncode(left.toJson()) != jsonEncode(right.toJson())) return false;
     }
     return true;
@@ -1830,12 +2116,17 @@ final class _SnapshotView {
     required this.root,
     required this.filesRoot,
     required this.head,
+    required this.checkpoint,
+    required this.planPath,
+    required this.planSha256,
     required this.ownershipPath,
     required this.ownershipSha256,
     required this.baselineCaptureDigest,
     required this.sourceChecksum,
     required this.acceptedChainSha256,
     required this.entries,
+    required this.pathClassificationsSha256,
+    required this.pathClassifications,
     required this.protectedHunksSha256,
     required this.protectedHunks,
   });
@@ -1852,9 +2143,66 @@ final class _SnapshotView {
       );
     }
     final map = _jsonMap(manifestFile, 'snapshot manifest');
-    _expectSchemaOne(map, 'snapshot manifest');
     final isCapture = captureManifest.existsSync();
+    if (map['schema_version'] != 2 ||
+        map['baseline_version'] != _baselineVersion) {
+      throw const _SnapshotFailure(
+        'stale_baseline',
+        'Only source baseline v5 manifests are accepted.',
+      );
+    }
+    _onlyKeys(
+      map,
+      isCapture
+          ? const <String>{
+              'schema_version',
+              'baseline_version',
+              'head',
+              'checkpoint',
+              'plan_path',
+              'plan_sha256',
+              'ownership_path',
+              'ownership_sha256',
+              'source_checksum',
+              'inventory_nul_sha256',
+              'path_classifications_sha256',
+              'path_classifications',
+              'accepted_chain_sha256',
+              'protected_hunks_sha256',
+              'head_to_baseline_git_patch_sha256',
+              'head_to_baseline_patch_sha256',
+              'capture_digest',
+              'ignored_plan_owned',
+              'nested_repositories',
+              'nested_git_policy',
+              'files',
+            }
+          : const <String>{
+              'schema_version',
+              'baseline_version',
+              'head',
+              'checkpoint',
+              'plan_path',
+              'plan_sha256',
+              'ownership_path',
+              'ownership_sha256',
+              'baseline_capture_digest',
+              'source_checksum',
+              'inventory_nul_sha256',
+              'path_classifications_sha256',
+              'path_classifications',
+              'accepted_chain_sha256',
+              'accepted_patch_sha256',
+              'protected_hunks_sha256',
+              'protected_hunks',
+              'files',
+            },
+      'snapshot manifest',
+    );
     final head = _requiredString(map, 'head');
+    final checkpoint = _requiredString(map, 'checkpoint');
+    final planPath = _ownedPath(map['plan_path'], 'snapshot plan_path');
+    final planSha256 = _requiredString(map, 'plan_sha256');
     final ownershipPath = _ownedPath(
       map['ownership_path'],
       'snapshot ownership_path',
@@ -1867,10 +2215,76 @@ final class _SnapshotView {
     final sourceChecksum = _requiredString(map, 'source_checksum');
     final inventoryNulSha256 = _requiredString(map, 'inventory_nul_sha256');
     final acceptedChainSha256 = _requiredString(map, 'accepted_chain_sha256');
+    final pathClassificationsSha256 =
+        _requiredString(map, 'path_classifications_sha256');
+    final pathClassifications =
+        _objectList(map['path_classifications'], 'path classifications')
+            .map(_PathClassification.fromJson)
+            .toList()
+          ..sort((left, right) => left.path.compareTo(right.path));
+    if (pathClassifications.isEmpty ||
+        _pathClassificationsDigest(pathClassifications) !=
+            pathClassificationsSha256) {
+      throw const _SnapshotFailure(
+        'classification_mismatch',
+        'Snapshot path classifications are invalid.',
+      );
+    }
+    final classificationsByPath = <String, _PathClassification>{};
+    for (final classification in pathClassifications) {
+      if (classificationsByPath.containsKey(classification.path)) {
+        throw const _SnapshotFailure(
+          'classification_mismatch',
+          'Snapshot contains duplicate path classifications.',
+        );
+      }
+      classificationsByPath[classification.path] = classification;
+    }
+    if (ownershipPath == _canonicalOwnership &&
+        (ownershipSha256 != _approvedOwnershipSha256 ||
+            planPath != _canonicalPlan ||
+            checkpoint != _productCheckpoint ||
+            head != _requiredCaptureHead)) {
+      throw const _SnapshotFailure(
+        'stale_baseline',
+        'Canonical snapshot does not bind the approved v5 provenance.',
+      );
+    }
     final entries = _objectList(map['files'], 'snapshot files')
         .map(_FileEntry.fromJson)
         .toList()
       ..sort((left, right) => left.path.compareTo(right.path));
+    final entriesByPath = <String, _FileEntry>{};
+    for (final entry in entries) {
+      if (entriesByPath.containsKey(entry.path)) {
+        throw const _SnapshotFailure(
+          'snapshot_manifest_mismatch',
+          'Snapshot contains duplicate file entries.',
+        );
+      }
+      final classification = classificationsByPath[entry.path];
+      if (classification == null ||
+          !_isSnapshotSourceClass(classification.kind) ||
+          classification.sha256 != entry.sha256 ||
+          classification.size != entry.size ||
+          classification.mode != entry.mode ||
+          classification.tracked != entry.tracked ||
+          classification.entityType != entry.entityType) {
+        throw const _SnapshotFailure(
+          'classification_mismatch',
+          'Snapshot file entries do not match their classifications.',
+        );
+      }
+      entriesByPath[entry.path] = entry;
+    }
+    if (pathClassifications.any((classification) =>
+        _isSnapshotSourceClass(classification.kind) &&
+        !entriesByPath.containsKey(classification.path))) {
+      throw const _SnapshotFailure(
+        'classification_mismatch',
+        'Snapshot omits an included classified path.',
+      );
+    }
     if (_sourceChecksum(entries) != sourceChecksum) {
       throw const _SnapshotFailure(
         'snapshot_manifest_mismatch',
@@ -1956,10 +2370,14 @@ final class _SnapshotView {
       }
       final recomputedCaptureDigest = _captureDigest(
         head: head,
+        checkpoint: checkpoint,
+        planPath: planPath,
+        planSha256: planSha256,
         ownershipSha256: ownershipSha256,
         ownershipPath: ownershipPath,
         inventoryNulSha256: inventoryNulSha256,
         sourceChecksum: sourceChecksum,
+        pathClassificationsSha256: pathClassificationsSha256,
         protectedHunksSha256: protectedHunksSha256,
         headGitPatchSha256:
             _requiredString(map, 'head_to_baseline_git_patch_sha256'),
@@ -1992,12 +2410,17 @@ final class _SnapshotView {
       root: root,
       filesRoot: filesRoot,
       head: head,
+      checkpoint: checkpoint,
+      planPath: planPath,
+      planSha256: planSha256,
       ownershipPath: ownershipPath,
       ownershipSha256: ownershipSha256,
       baselineCaptureDigest: baselineCaptureDigest,
       sourceChecksum: sourceChecksum,
       acceptedChainSha256: acceptedChainSha256,
       entries: entries,
+      pathClassificationsSha256: pathClassificationsSha256,
+      pathClassifications: pathClassifications,
       protectedHunksSha256: protectedHunksSha256,
       protectedHunks: protected,
     );
@@ -2006,12 +2429,17 @@ final class _SnapshotView {
   final Directory root;
   final Directory filesRoot;
   final String head;
+  final String checkpoint;
+  final String planPath;
+  final String planSha256;
   final String ownershipPath;
   final String ownershipSha256;
   final String baselineCaptureDigest;
   final String sourceChecksum;
   final String acceptedChainSha256;
   final List<_FileEntry> entries;
+  final String pathClassificationsSha256;
+  final List<_PathClassification> pathClassifications;
   final String protectedHunksSha256;
   final Map<String, List<_LineRange>> protectedHunks;
 
@@ -3098,7 +3526,10 @@ int _xmlElementEnd(String text, int start) {
   return cursor;
 }
 
-List<_FileEntry> _entriesFromDirectory(Directory root) {
+List<_FileEntry> _entriesFromDirectory(
+  Directory root, {
+  Map<String, bool> trackedByPath = const <String, bool>{},
+}) {
   final entries = <_FileEntry>[];
   if (!root.existsSync()) {
     return entries;
@@ -3120,7 +3551,7 @@ List<_FileEntry> _entriesFromDirectory(Directory root) {
       sha256: _sha256(bytes),
       size: bytes.length,
       mode: entityType == 'file' ? entity.statSync().mode & 0xFFF : 0,
-      tracked: false,
+      tracked: trackedByPath[relative] ?? false,
       entityType: entityType,
     ));
   }
@@ -3128,30 +3559,7 @@ List<_FileEntry> _entriesFromDirectory(Directory root) {
   return entries;
 }
 
-bool _isExcluded(String path) {
-  final normalized = path.replaceAll('\\', '/');
-  if (normalized == '.source-snapshot.json' ||
-      normalized.startsWith('.source-snapshot-transaction-')) {
-    return true;
-  }
-  const roots = <String>[
-    '.git/',
-    '.dart_tool/',
-    '.idea/',
-    '.vscode/',
-    '.omo/evidence/',
-    'build/',
-    'coverage/',
-    'node_modules/',
-    'functions/node_modules/',
-    'ios/Pods/',
-    'ios/.symlinks/',
-    'android/.gradle/',
-    'android/app/.cxx/',
-  ];
-  return roots.any(normalized.startsWith) ||
-      normalized.split('/').any((segment) => segment == '.DS_Store');
-}
+bool _isExcluded(String path) => _excludedPathClass(path) != null;
 
 String _sourceChecksum(List<_FileEntry> entries) {
   final sorted = entries.toList()..sort((a, b) => a.path.compareTo(b.path));
@@ -3192,6 +3600,16 @@ Uint8List _inventoryNul(List<_FileEntry> entries) {
   return builder.takeBytes();
 }
 
+String _pathClassificationsDigest(
+  List<_PathClassification> classifications,
+) {
+  final sorted = classifications.toList()
+    ..sort((left, right) => left.path.compareTo(right.path));
+  return _sha256(utf8.encode(
+    jsonEncode(sorted.map((entry) => entry.toJson()).toList()),
+  ));
+}
+
 String get _emptyAcceptedChain => _sha256(const <int>[]);
 
 String _extendAcceptedChain(String previous, String patchSha256) => _sha256(
@@ -3200,10 +3618,14 @@ String _extendAcceptedChain(String previous, String patchSha256) => _sha256(
 
 String _captureDigest({
   required String head,
+  required String checkpoint,
+  required String planPath,
+  required String planSha256,
   required String ownershipSha256,
   required String ownershipPath,
   required String inventoryNulSha256,
   required String sourceChecksum,
+  required String pathClassificationsSha256,
   required String protectedHunksSha256,
   required String headGitPatchSha256,
   required String headPatchSha256,
@@ -3211,10 +3633,14 @@ String _captureDigest({
 }) =>
     _sha256(utf8.encode(<String>[
       head,
+      checkpoint,
+      planPath,
+      planSha256,
       ownershipSha256,
       ownershipPath,
       inventoryNulSha256,
       sourceChecksum,
+      pathClassificationsSha256,
       protectedHunksSha256,
       headGitPatchSha256,
       headPatchSha256,
@@ -3514,10 +3940,23 @@ Map<String, Object?> _stringMap(Object? value, String context) {
     return <String, Object?>{};
   }
   if (value is YamlMap) {
-    return <String, Object?>{
-      for (final entry in value.entries)
-        if (entry.key is String) entry.key! as String: _plainYaml(entry.value),
-    };
+    final result = <String, Object?>{};
+    for (final entry in value.entries) {
+      if (entry.key is! String) {
+        throw _SnapshotFailure(
+          'malformed_input',
+          '$context has a non-string key.',
+        );
+      }
+      if (result.containsKey(entry.key)) {
+        throw _SnapshotFailure(
+          'duplicate_yaml_key',
+          '$context has a duplicate key: ${entry.key}.',
+        );
+      }
+      result[entry.key] = _plainYaml(entry.value, context);
+    }
+    return result;
   }
   if (value is Map<String, Object?>) {
     return value;
@@ -3536,15 +3975,28 @@ Map<String, Object?> _stringMap(Object? value, String context) {
   throw _SnapshotFailure('malformed_input', '$context must be a map.');
 }
 
-Object? _plainYaml(Object? value) {
+Object? _plainYaml(Object? value, String context) {
   if (value is YamlMap) {
-    return <String, Object?>{
-      for (final entry in value.entries)
-        entry.key.toString(): _plainYaml(entry.value),
-    };
+    final result = <String, Object?>{};
+    for (final entry in value.entries) {
+      if (entry.key is! String) {
+        throw _SnapshotFailure(
+          'malformed_input',
+          '$context has a non-string key.',
+        );
+      }
+      if (result.containsKey(entry.key)) {
+        throw _SnapshotFailure(
+          'duplicate_yaml_key',
+          '$context has a duplicate key: ${entry.key}.',
+        );
+      }
+      result[entry.key] = _plainYaml(entry.value, context);
+    }
+    return result;
   }
   if (value is YamlList) {
-    return value.map(_plainYaml).toList();
+    return value.map((entry) => _plainYaml(entry, context)).toList();
   }
   return value;
 }

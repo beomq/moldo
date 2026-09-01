@@ -514,7 +514,8 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                         fontSize: context.rSp(36),
                       ),
                       children: [
-                        TextSpan(text: 'mold', style: TextStyle(color: c.heading)),
+                        TextSpan(
+                            text: 'mold', style: TextStyle(color: c.heading)),
                         TextSpan(text: 'o', style: TextStyle(color: c.danger)),
                       ],
                     ),
@@ -549,8 +550,7 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                             child: Padding(
                               padding: EdgeInsets.symmetric(
                                   vertical: context.rHeight(40.0)),
-                              child: CircularProgressIndicator(
-                                  color: c.danger),
+                              child: CircularProgressIndicator(color: c.danger),
                             ),
                           )
                         else ...[
@@ -638,8 +638,8 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
 
                   Text(
                     'auth.debug_bypass_hint'.tr(),
-                    style: SegaTextStyles.caption
-                        .copyWith(color: c.bodySubtle, fontSize: context.rSp(12)),
+                    style: SegaTextStyles.caption.copyWith(
+                        color: c.bodySubtle, fontSize: context.rSp(12)),
                   ),
                 ],
               ),

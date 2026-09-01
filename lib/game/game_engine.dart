@@ -48,7 +48,8 @@ class DistractionSlasherEngine {
     final bool pickDistraction = _random.nextDouble() < 0.6;
     final pool = pickDistraction ? distractionPool : focusPool;
     final item = pool[_random.nextInt(pool.length)];
-    final double speed = 150.0 + _random.nextDouble() * 100.0 + (score / 10) * 7.0;
+    final double speed =
+        150.0 + _random.nextDouble() * 100.0 + (score / 10) * 7.0;
     final double x = 50.0 + _random.nextDouble() * (screenWidth - 180.0);
     return {
       'text': item['text']!,
@@ -263,7 +264,14 @@ class CardMatchResult {
 class CardMatchEngine {
   final Random _random;
   static const List<String> _baseSymbols = [
-    '💻', '📝', '📖', '🧘', '☕', '⏰', '🏆', '💡'
+    '💻',
+    '📝',
+    '📖',
+    '🧘',
+    '☕',
+    '⏰',
+    '🏆',
+    '💡'
   ];
 
   late List<CardMatchCard> cards;

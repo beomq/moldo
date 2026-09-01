@@ -8,9 +8,9 @@ import 'package:moldo/core/theme/app_text_styles.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/utils/content_filter.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/moldo_group.dart';
@@ -32,7 +32,7 @@ class SocialFeedScreen extends StatefulWidget {
   final VoidCallback? onFocusTimerTabRequested;
   final VoidCallback? onGameTabRequested;
 
-  SocialFeedScreen(
+  const SocialFeedScreen(
       {super.key, this.onFocusTimerTabRequested, this.onGameTabRequested});
 
   @override
@@ -54,7 +54,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
     _tabController = TabController(length: 2, vsync: this);
 
     _socialService = SocialServiceFactory.create();
-    _myUid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
+    _myUid = currentUserUid;
     debugPrint('[Moldo Social] Service Active (User UID: $_myUid)');
   }
 
@@ -99,12 +99,12 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
           labelColor: _c.tertiaryBrandStrong,
           unselectedLabelColor: _c.bodySubtle,
           labelStyle: SegaTextStyles.bodySmall.copyWith(
-              fontWeight: FontWeight.bold,
-              color: _c.tertiaryBrandStrong,
-            ),
-          unselectedLabelStyle: SegaTextStyles.bodySmall.copyWith(
-              color: _c.bodySubtle),
-          tabs: [
+            fontWeight: FontWeight.bold,
+            color: _c.tertiaryBrandStrong,
+          ),
+          unselectedLabelStyle:
+              SegaTextStyles.bodySmall.copyWith(color: _c.bodySubtle),
+          tabs: const [
             Tab(text: '모임 둘러보기'),
             Tab(text: '내 모임방'),
           ],
@@ -118,13 +118,13 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
             color: _c.dark,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               itemCount: _categories.length,
               itemBuilder: (context, index) {
                 final cat = _categories[index];
                 final isSelected = _selectedCategory == cat;
                 return Padding(
-                  padding: EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.only(right: 8),
                   child: Center(
                     child: AppChip(
                       label: cat,
@@ -177,7 +177,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
         final groups = snapshot.data!;
 
         return ListView.builder(
-          padding: EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16),
           itemCount: groups.length,
           itemBuilder: (context, index) {
             final group = groups[index];
@@ -222,7 +222,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
         }
 
         return ListView.builder(
-          padding: EdgeInsets.all(16),
+          padding: const EdgeInsets.all(16),
           itemCount: myGroups.length,
           itemBuilder: (context, index) {
             final group = myGroups[index];
@@ -248,12 +248,12 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(Icons.group_off_rounded, size: 40, color: _c.bodySubtle),
-          SizedBox(height: 12),
+          const SizedBox(height: 12),
           Text(
             msg,
             textAlign: TextAlign.center,
-            style: SegaTextStyles.caption.copyWith(
-                color: _c.bodySubtle, height: 1.4),
+            style: SegaTextStyles.caption
+                .copyWith(color: _c.bodySubtle, height: 1.4),
           ),
         ],
       ),
@@ -297,12 +297,15 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
     final box = await Hive.openBox('settings_$_myUid');
     final myLevel = box.get('garden_level', defaultValue: 1) as int;
 
+    if (!mounted) return;
+
     if (myLevel < group.minLevel) {
       if (mounted) {
         SegaConfirmDialog.show(
           context: context,
           title: '가입 제한 안내',
-          content: '이 방은 몰두 레벨 Lv.${group.minLevel} 이상만 가입할 수 있습니다.\n현재 레벨: Lv.$myLevel\n\n정원에서 미션을 완료하고 레벨을 더 올린 뒤 도전하세요! 🌱',
+          content:
+              '이 방은 몰두 레벨 Lv.${group.minLevel} 이상만 가입할 수 있습니다.\n현재 레벨: Lv.$myLevel\n\n정원에서 미션을 완료하고 레벨을 더 올린 뒤 도전하세요! 🌱',
           confirmText: '확인',
           cancelText: '',
           onConfirm: () {},
@@ -325,58 +328,59 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
         builder: (context) => SegaDialog(
           title: '비공개 방 가입 신청',
           kicker: 'INVITE CODE',
-        actions: [
-          SegaButton(
-            label: '승인 신청하기',
-            variant: SegaButtonVariant.ghost,
-            onPressed: () async {
-              Navigator.pop(context);
-              await _socialService.requestJoinGroup(group.groupId, _myUid);
-              if (mounted) {
-                AppToast.show(context, '가입 신청을 본냈습니다. 방장의 승인을 기다려주세요.',
-                    type: AppToastType.success);
-                setState(() {});
-              }
-            },
-          ),
-          SegaButton(
-            label: '코드 가입',
-            variant: SegaButtonVariant.brand,
-            onPressed: () async {
-              final code = inviteController.text.trim();
-              if (code.isEmpty) return;
-
-              final success =
-                  await _socialService.joinGroupByInviteCode(code, _myUid);
-              if (mounted) {
+          actions: [
+            SegaButton(
+              label: '승인 신청하기',
+              variant: SegaButtonVariant.ghost,
+              onPressed: () async {
                 Navigator.pop(context);
-                if (success) {
-                  AppToast.show(context, '${group.groupName}에 초대코드로 즉시 가입 완료! 🎉',
+                await _socialService.requestJoinGroup(group.groupId, _myUid);
+                if (mounted) {
+                  AppToast.show(this.context, '가입 신청을 본냈습니다. 방장의 승인을 기다려주세요.',
                       type: AppToastType.success);
                   setState(() {});
-                } else {
-                  AppToast.show(context, '올바르지 않은 초대코드입니다. 다시 확인해 주세요.',
-                      type: AppToastType.error);
                 }
-              }
-            },
-          ),
-        ],
-        body: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              '초대 코드를 입력하시면 즉시 가입되며,\n코드 없이 신청 시 방장의 승인이 필요합니다.',
-              style: SegaTextStyles.bodySmall.copyWith(color: _c.bodySubtle),
+              },
             ),
-            SizedBox(height: 14),
-            SegaTextField(
-              controller: inviteController,
-              hint: '초대 코드 입력 (예: DEV123)',
+            SegaButton(
+              label: '코드 가입',
+              variant: SegaButtonVariant.brand,
+              onPressed: () async {
+                final code = inviteController.text.trim();
+                if (code.isEmpty) return;
+
+                final success =
+                    await _socialService.joinGroupByInviteCode(code, _myUid);
+                if (mounted) {
+                  Navigator.pop(this.context);
+                  if (success) {
+                    AppToast.show(
+                        this.context, '${group.groupName}에 초대코드로 즉시 가입 완료! 🎉',
+                        type: AppToastType.success);
+                    setState(() {});
+                  } else {
+                    AppToast.show(this.context, '올바르지 않은 초대코드입니다. 다시 확인해 주세요.',
+                        type: AppToastType.error);
+                  }
+                }
+              },
             ),
           ],
-        ),
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '초대 코드를 입력하시면 즉시 가입되며,\n코드 없이 신청 시 방장의 승인이 필요합니다.',
+                style: SegaTextStyles.bodySmall.copyWith(color: _c.bodySubtle),
+              ),
+              const SizedBox(height: 14),
+              SegaTextField(
+                controller: inviteController,
+                hint: '초대 코드 입력 (예: DEV123)',
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -393,7 +397,7 @@ class _GroupCard extends StatelessWidget {
   final VoidCallback onJoinTap;
   final VoidCallback onEnterTap;
 
-  _GroupCard({
+  const _GroupCard({
     required this.group,
     required this.isJoined,
     required this.isWaiting,
@@ -424,7 +428,7 @@ class _GroupCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               SegaBadge(
                 label: group.category,
                 variant: SegaBadgeVariant.alternative,
@@ -432,7 +436,7 @@ class _GroupCard extends StatelessWidget {
               ),
             ],
           ),
-          SizedBox(height: 8),
+          const SizedBox(height: 8),
 
           // 한 줄 설명
           Text(
@@ -441,7 +445,7 @@ class _GroupCard extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-          SizedBox(height: 14),
+          const SizedBox(height: 14),
 
           // 하단 행: 시간 정보, 멤버 수, 행동 버튼
           Row(
@@ -458,9 +462,11 @@ class _GroupCard extends StatelessWidget {
                       children: [
                         Icon(Icons.timer_outlined,
                             color: c.tertiaryBrandStrong, size: 14),
-                        SizedBox(width: 4),
+                        const SizedBox(width: 4),
                         Text(
-                          group.targetStudySeconds > 0 ? '하루 목표 ${formatDurationShort(group.targetStudySeconds)}' : '자유 집중',
+                          group.targetStudySeconds > 0
+                              ? '하루 목표 ${formatDurationShort(group.targetStudySeconds)}'
+                              : '자유 집중',
                           style: SegaTextStyles.caption.copyWith(
                               color: c.tertiaryBrandStrong,
                               fontWeight: FontWeight.bold),
@@ -472,15 +478,16 @@ class _GroupCard extends StatelessWidget {
                       children: [
                         Icon(Icons.people_alt_rounded,
                             color: c.bodySubtle, size: 14),
-                        SizedBox(width: 4),
+                        const SizedBox(width: 4),
                         Text(
                           '${group.members.length}명 참여 중',
-                          style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+                          style: SegaTextStyles.caption
+                              .copyWith(color: c.bodySubtle),
                         ),
                       ],
                     ),
                     if (group.isApprovalRequired)
-                      SegaBadge(
+                      const SegaBadge(
                         label: '승인제',
                         variant: SegaBadgeVariant.secondary,
                         size: SegaBadgeSize.defaultSize,
@@ -495,7 +502,7 @@ class _GroupCard extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               _buildActionButton(),
             ],
           ),
@@ -513,7 +520,7 @@ class _GroupCard extends StatelessWidget {
         onPressed: onEnterTap,
       );
     } else if (isWaiting) {
-      return SegaBadge(
+      return const SegaBadge(
         label: '승인 대기 중',
         variant: SegaBadgeVariant.gray,
         size: SegaBadgeSize.defaultSize,
@@ -539,7 +546,7 @@ class GroupDetailBoardScreen extends StatefulWidget {
   final VoidCallback? onFocusTimerTabRequested;
   final VoidCallback? onGameTabRequested;
 
-  GroupDetailBoardScreen({
+  const GroupDetailBoardScreen({
     super.key,
     required this.groupId,
     required this.socialService,
@@ -580,7 +587,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
       final groupStream =
           widget.socialService.getGroupDetailStream(widget.groupId);
       final group = await groupStream.first;
-      if (group.meetTime == 'none' || !isMeetDayToday(group.meetDays, DateTime.now())) return;
+      if (group.meetTime == 'none' ||
+          !isMeetDayToday(group.meetDays, DateTime.now())) {
+        return;
+      }
 
       final parts = group.meetTime.split(':');
       if (parts.length != 2) return;
@@ -595,8 +605,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
         if (difference >= -10 && difference <= 5) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) {
-              AppToast.show(
-                  context,
+              AppToast.show(context,
                   '⏰ 모임 약속 리마인더 알림\n약속 시각 [${group.meetTime}] 임박! 지각 벌금 💎${group.penaltyGems}이 부과될 수 있으니 얼른 출석하세요!',
                   type: AppToastType.error);
             }
@@ -613,7 +622,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
     int selectedPenalty = group.penaltyGems;
     List<int> selectedMeetDays = List<int>.from(group.meetDays);
     int selectedGoalSeconds = group.targetStudySeconds;
-    List<String> selectedFocusSchedules = List<String>.from(group.focusSchedules);
+    List<String> selectedFocusSchedules =
+        List<String>.from(group.focusSchedules);
 
     showDialog(
       context: context,
@@ -645,7 +655,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                       focusSchedules: selectedFocusSchedules,
                     );
                     if (mounted) {
-                      AppToast.show(context, '모임 설정 및 규칙이 변경되었습니다.', type: AppToastType.success);
+                      AppToast.show(this.context, '모임 설정 및 규칙이 변경되었습니다.',
+                          type: AppToastType.success);
                     }
                   },
                 ),
@@ -662,15 +673,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                         label: '모임 이름',
                         hint: '모임 이름',
                       ),
-                      SizedBox(height: 14),
+                      const SizedBox(height: 14),
                       SegaTextField(
                         controller: descController,
                         label: '모임 소개글',
                         hint: '모임 소개글',
                       ),
-                      SizedBox(height: 14),
-                      SectionLabel('모임 요일'),
-                      SizedBox(height: 6),
+                      const SizedBox(height: 14),
+                      const SectionLabel('모임 요일'),
+                      const SizedBox(height: 6),
                       WeekdaySelector(
                         selectedDays: selectedMeetDays,
                         onChanged: (days) {
@@ -679,21 +690,23 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                           });
                         },
                       ),
-                      SizedBox(height: 14),
-                      SectionLabel('일일 집중 목표'),
-                      SizedBox(height: 6),
+                      const SizedBox(height: 14),
+                      const SectionLabel('일일 집중 목표'),
+                      const SizedBox(height: 6),
                       FocusGoalTimeSelector(
                         totalSeconds: selectedGoalSeconds,
-                        onChanged: (s) => setStateDialog(() => selectedGoalSeconds = s),
+                        onChanged: (s) =>
+                            setStateDialog(() => selectedGoalSeconds = s),
                       ),
-                      SizedBox(height: 14),
-                      SectionLabel('고정 집중 시간대'),
-                      SizedBox(height: 6),
+                      const SizedBox(height: 14),
+                      const SectionLabel('고정 집중 시간대'),
+                      const SizedBox(height: 6),
                       FocusScheduleList(
                         schedules: selectedFocusSchedules,
-                        onChanged: (list) => setStateDialog(() => selectedFocusSchedules = list),
+                        onChanged: (list) =>
+                            setStateDialog(() => selectedFocusSchedules = list),
                       ),
-                      SizedBox(height: 14),
+                      const SizedBox(height: 14),
                       MeetTimeSelector(
                         meetTime: selectedMeetTime,
                         penaltyGems: selectedPenalty,
@@ -723,7 +736,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
     SegaConfirmDialog.show(
       context: context,
       title: '모임 해체',
-      content: '정말로 [${group.groupName}] 모임을 해체하시겠습니까?\n해체 시 모임 정보와 방명록 등 모든 데이터가 완전히 삭제됩니다.',
+      content:
+          '정말로 [${group.groupName}] 모임을 해체하시겠습니까?\n해체 시 모임 정보와 방명록 등 모든 데이터가 완전히 삭제됩니다.',
       confirmText: '해체하기',
       isDangerous: true,
       onConfirm: () async {
@@ -736,15 +750,14 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
           }
         }).catchError((e) {
           if (mounted) {
-            AppToast.show(context, '모임 해체 실패: $e',
-                type: AppToastType.error);
+            AppToast.show(context, '모임 해체 실패: $e', type: AppToastType.error);
           }
         });
       },
     );
   }
 
-void _showLeaveConfirmDialog(MoldoGroup group) {
+  void _showLeaveConfirmDialog(MoldoGroup group) {
     final isCreator = group.creatorUid == widget.myUid;
     final otherMembers =
         group.members.where((uid) => uid != widget.myUid).toList();
@@ -770,14 +783,12 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                     backgroundColor: _c.neutralPrimaryStrong,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20),
-                      side:
-                          BorderSide(color: _c.danger, width: 1.2),
+                      side: BorderSide(color: _c.danger, width: 1.2),
                     ),
                     title: Row(
                       children: [
-                        Icon(Icons.warning_amber_rounded,
-                            color: _c.danger),
-                        SizedBox(width: 8),
+                        Icon(Icons.warning_amber_rounded, color: _c.danger),
+                        const SizedBox(width: 8),
                         Text('방장 권한 위임 후 나가기',
                             style: TextStyle(
                                 color: _c.heading,
@@ -794,23 +805,23 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                           style: TextStyle(
                               color: _c.bodySubtle, fontSize: 12, height: 1.4),
                         ),
-                        SizedBox(height: 16),
+                        const SizedBox(height: 16),
                         if (snapshot.connectionState == ConnectionState.waiting)
                           Center(
                               child: CircularProgressIndicator(
                                   color: _c.tertiaryBrandStrong))
                         else if (otherMates.isEmpty)
                           Text('위임할 수 있는 다른 멤버 정보 로딩 중...',
-                              style: TextStyle(
-                                  color: _c.bodySubtle, fontSize: 11))
+                              style:
+                                  TextStyle(color: _c.bodySubtle, fontSize: 11))
                         else
                           DropdownButtonFormField<String>(
-                            value: selectedMemberUid,
+                            initialValue: selectedMemberUid,
                             dropdownColor: _c.neutralPrimaryStrong,
                             decoration: InputDecoration(
                               filled: true,
                               fillColor: _c.dark,
-                              contentPadding: EdgeInsets.symmetric(
+                              contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 12, vertical: 8),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(10),
@@ -820,8 +831,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                             hint: Text('위임할 메이트 선택',
                                 style: TextStyle(
                                     color: _c.bodySubtle, fontSize: 12)),
-                            style: TextStyle(
-                                color: _c.heading, fontSize: 12),
+                            style: TextStyle(color: _c.heading, fontSize: 12),
                             items: otherMates.map((mate) {
                               return DropdownMenuItem<String>(
                                 value: mate.uid,
@@ -839,14 +849,13 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(context),
-                        child: Text('취소',
-                            style: TextStyle(color: _c.bodySubtle)),
+                        child:
+                            Text('취소', style: TextStyle(color: _c.bodySubtle)),
                       ),
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: selectedMemberUid == null
-                              ? _c.body
-                              : _c.danger,
+                          backgroundColor:
+                              selectedMemberUid == null ? _c.body : _c.danger,
                         ),
                         onPressed: selectedMemberUid == null
                             ? null
@@ -864,12 +873,14 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                   await widget.socialService
                                       .leaveGroup(group.groupId, widget.myUid);
                                   if (mounted) {
-                                    AppToast.show(context, '방장 권한을 위임하고 ${group.groupName}에서 퇴장했습니다.',
+                                    AppToast.show(this.context,
+                                        '방장 권한을 위임하고 ${group.groupName}에서 퇴장했습니다.',
                                         type: AppToastType.success);
                                   }
                                 } catch (e) {
                                   if (mounted) {
-                                    AppToast.show(context, '퇴장 중 오류가 발생했습니다: $e',
+                                    AppToast.show(
+                                        this.context, '퇴장 중 오류가 발생했습니다: $e',
                                         type: AppToastType.error);
                                   }
                                 }
@@ -898,7 +909,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
             content: exitMsg,
             confirmText: actionBtnText,
             isDangerous: true,
-            onConfirm: () async {
+            onConfirm: () {
               Navigator.pop(context);
               Navigator.pop(context);
 
@@ -909,14 +920,16 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
 
               actionFuture.then((_) {
                 if (mounted) {
-                  AppToast.show(context, isCreator
-                      ? '${group.groupName} 모임이 해체 및 종료되었습니다.'
-                      : '${group.groupName}에서 정상 탈퇴 처리되었습니다.',
+                  AppToast.show(
+                      this.context,
+                      isCreator
+                          ? '${group.groupName} 모임이 해체 및 종료되었습니다.'
+                          : '${group.groupName}에서 정상 탈퇴 처리되었습니다.',
                       type: AppToastType.success);
                 }
               }).catchError((e) {
                 if (mounted) {
-                  AppToast.show(context, '처리 중 오류가 발생했습니다: $e',
+                  AppToast.show(this.context, '처리 중 오류가 발생했습니다: $e',
                       type: AppToastType.error);
                 }
               });
@@ -937,7 +950,8 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
         SegaConfirmDialog.show(
           context: context,
           title: '게시 차단 알림 🚫',
-          content: '개인정보(전화번호, 카톡 ID, 이메일) 또는 상업적 홍보 및 음란성 내용이 감지되어 등록할 수 없습니다.',
+          content:
+              '개인정보(전화번호, 카톡 ID, 이메일) 또는 상업적 홍보 및 음란성 내용이 감지되어 등록할 수 없습니다.',
           confirmText: '확인',
           cancelText: '',
           isDangerous: true,
@@ -950,8 +964,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
     // 2. 비속어 마스킹 필터링
     final cleanedText = ContentFilter.cleanText(text);
 
-    final myNickname =
-        FirebaseAuth.instance.currentUser?.displayName ?? '테스트 유저';
+    final myNickname = currentUserDisplayName;
     await widget.socialService.postGuestbookMessage(
       group.groupId,
       widget.myUid,
@@ -959,6 +972,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
       cleanedText,
     );
 
+    if (!mounted) return;
     _guestbookController.clear();
     FocusScope.of(context).unfocus();
   }
@@ -975,8 +989,9 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
             return StreamBuilder<MoldoGroup>(
               stream: widget.socialService.getGroupDetailStream(widget.groupId),
               builder: (context, snapshot) {
-                if (!snapshot.hasData)
-                  return Center(child: CircularProgressIndicator());
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
                 final currentGroup = snapshot.data!;
                 final waitingList = currentGroup.waitingMembers;
                 final membersList = currentGroup.members;
@@ -1006,7 +1021,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                 onTap: () => setModalState(() => activeTab = 0),
                                 child: Container(
                                   padding:
-                                      EdgeInsets.symmetric(vertical: 8),
+                                      const EdgeInsets.symmetric(vertical: 8),
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     border: Border(
@@ -1036,7 +1051,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                 onTap: () => setModalState(() => activeTab = 1),
                                 child: Container(
                                   padding:
-                                      EdgeInsets.symmetric(vertical: 8),
+                                      const EdgeInsets.symmetric(vertical: 8),
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     border: Border(
@@ -1063,7 +1078,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                             ),
                           ],
                         ),
-                        SizedBox(height: 12),
+                        const SizedBox(height: 12),
                         // 탭 콘텐츠 분기
                         Expanded(
                           child: activeTab == 0
@@ -1072,8 +1087,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                       child: Text(
                                         '승인 대기 중인 유저가 없습니다.',
                                         style: TextStyle(
-                                            color: _c.bodySubtle,
-                                            fontSize: 11),
+                                            color: _c.bodySubtle, fontSize: 11),
                                       ),
                                     )
                                   : ListView.builder(
@@ -1085,9 +1099,9 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                                 ? '신청 메이트 $index'
                                                 : '신규 몰두러 (신청자)';
                                         return Container(
-                                          margin: EdgeInsets.symmetric(
+                                          margin: const EdgeInsets.symmetric(
                                               vertical: 4),
-                                          padding: EdgeInsets.symmetric(
+                                          padding: const EdgeInsets.symmetric(
                                               horizontal: 10, vertical: 6),
                                           decoration: BoxDecoration(
                                             color: _c.heading
@@ -1118,9 +1132,12 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                                               currentGroup
                                                                   .groupId,
                                                               waitUid);
+                                                      if (!context.mounted) {
+                                                        return;
+                                                      }
                                                       setModalState(() {});
                                                     },
-                                                    child: Text('거절',
+                                                    child: const Text('거절',
                                                         style: TextStyle(
                                                             color: Colors
                                                                 .redAccent,
@@ -1131,11 +1148,11 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                                         .styleFrom(
                                                       backgroundColor:
                                                           _c.success,
-                                                      padding: EdgeInsets
+                                                      padding: const EdgeInsets
                                                           .symmetric(
                                                           horizontal: 10),
                                                       minimumSize:
-                                                          Size(40, 26),
+                                                          const Size(40, 26),
                                                       shape:
                                                           RoundedRectangleBorder(
                                                               borderRadius:
@@ -1149,6 +1166,9 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                                               currentGroup
                                                                   .groupId,
                                                               waitUid);
+                                                      if (!context.mounted) {
+                                                        return;
+                                                      }
                                                       setModalState(() {});
                                                     },
                                                     child: Text('승인',
@@ -1180,13 +1200,13 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                     }
 
                                     return Container(
-                                      margin: EdgeInsets.symmetric(
+                                      margin: const EdgeInsets.symmetric(
                                           vertical: 4),
-                                      padding: EdgeInsets.symmetric(
+                                      padding: const EdgeInsets.symmetric(
                                           horizontal: 10, vertical: 8),
                                       decoration: BoxDecoration(
-                                        color: _c.heading
-                                            .withValues(alpha: 0.02),
+                                        color:
+                                            _c.heading.withValues(alpha: 0.02),
                                         borderRadius: BorderRadius.circular(10),
                                       ),
                                       child: Row(
@@ -1218,18 +1238,18 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                                   size: 18),
                                               padding: EdgeInsets.zero,
                                               constraints:
-                                                  BoxConstraints(),
+                                                  const BoxConstraints(),
                                               tooltip: '강퇴하기',
                                               onPressed: () async {
                                                 SegaConfirmDialog.show(
                                                   context: context,
                                                   title: '멤버 강퇴 경고 ⚠️',
-                                                  content: '이 멤버를 정말 강퇴하시겠습니까?\n강퇴되는 유저는 이 모임방에 다시 가입할 수 없습니다.',
+                                                  content:
+                                                      '이 멤버를 정말 강퇴하시겠습니까?\n강퇴되는 유저는 이 모임방에 다시 가입할 수 없습니다.',
                                                   confirmText: '강퇴',
                                                   isDangerous: true,
                                                   onConfirm: () async {
-                                                    await widget
-                                                        .socialService
+                                                    await widget.socialService
                                                         .kickMember(
                                                             currentGroup
                                                                 .groupId,
@@ -1266,7 +1286,8 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
           return Scaffold(
             backgroundColor: _c.dark,
             body: Center(
-                child: CircularProgressIndicator(color: _c.tertiaryBrandStrong)),
+                child:
+                    CircularProgressIndicator(color: _c.tertiaryBrandStrong)),
           );
         }
         if (!snapshot.hasData) {
@@ -1287,10 +1308,9 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
             backgroundColor: _c.dark,
             elevation: 0,
             title: Text(group.groupName,
-                style: SegaTextStyles.pixelH4.copyWith(
-                    color: _c.heading)),
+                style: SegaTextStyles.pixelH4.copyWith(color: _c.heading)),
             leading: IconButton(
-              icon: Icon(Icons.arrow_back_ios_rounded, size: 20),
+              icon: const Icon(Icons.arrow_back_ios_rounded, size: 20),
               onPressed: () => Navigator.pop(context),
             ),
             actions: [
@@ -1328,23 +1348,21 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                   if (isCreator)
                     PopupMenuItem(
                       value: 'settings',
-                      child:
-                          Text('모임 설정', style: TextStyle(color: _c.heading)),
+                      child: Text('모임 설정', style: TextStyle(color: _c.heading)),
                     ),
                   if (isCreator)
                     PopupMenuItem(
                       value: 'delete',
-                      child: Text('모임 해체',
-                          style: TextStyle(color: _c.danger)),
+                      child: Text('모임 해체', style: TextStyle(color: _c.danger)),
                     ),
                   PopupMenuItem(
                     value: 'leave',
-                    child:
-                        Text('모임 나가기', style: TextStyle(color: _c.body)),
+                    child: Text('모임 나가기', style: TextStyle(color: _c.body)),
                   ),
                 ],
                 child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Text(
                     '메뉴',
                     style: TextStyle(
@@ -1358,7 +1376,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
             ],
           ),
           body: NestedScrollView(
-            physics: BouncingScrollPhysics(),
+            physics: const BouncingScrollPhysics(),
             headerSliverBuilder: (context, innerBoxIsScrolled) {
               return [
                 SliverToBoxAdapter(
@@ -1385,11 +1403,10 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                       unselectedLabelColor: _c.bodySubtle,
                       indicatorWeight: 2.5,
                       labelStyle: SegaTextStyles.bodySmall.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: _c.brand),
-                      unselectedLabelStyle: SegaTextStyles.bodySmall.copyWith(
-                          color: _c.bodySubtle),
-                      tabs: [
+                          fontWeight: FontWeight.bold, color: _c.brand),
+                      unselectedLabelStyle: SegaTextStyles.bodySmall
+                          .copyWith(color: _c.bodySubtle),
+                      tabs: const [
                         Tab(text: '실시간'),
                         Tab(text: '몬스터'),
                         Tab(text: '한줄 각오'),
@@ -1454,7 +1471,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
 
     return SegaCard(
       backgroundColor: _c.neutralPrimaryMedium,
-      padding: EdgeInsets.all(14),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1468,7 +1485,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                   shape: BoxShape.circle,
                 ),
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Text(
                 '오늘 출석',
                 style: TextStyle(
@@ -1477,7 +1494,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                   fontSize: 13,
                 ),
               ),
-              Spacer(),
+              const Spacer(),
               Text(
                 '출석 $attendanceCount · 패스 $passCount',
                 style: TextStyle(color: _c.bodySubtle, fontSize: 10.5),
@@ -1485,9 +1502,9 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
             ],
           ),
           if (group.meetTime != 'none') ...[
-            SizedBox(height: 8),
+            const SizedBox(height: 8),
             Container(
-              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
                 color: _c.heading.withValues(alpha: 0.04),
                 borderRadius: BorderRadius.circular(10),
@@ -1504,7 +1521,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
               ),
             ),
           ],
-          SizedBox(height: 12),
+          const SizedBox(height: 12),
           if (!hasAttendanceHistory)
             Text(
               '아직 출석한 멤버가 없습니다. 지금 바로 체크할 수 있어요.',
@@ -1522,13 +1539,12 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                         ? '메이트 $index'
                         : (memberUid == widget.myUid ? '나' : '팀원');
                     return Container(
-                      margin: EdgeInsets.only(right: 8),
+                      margin: const EdgeInsets.only(right: 8),
                       child: Tooltip(
                         message: '$nickname 출석',
                         child: CircleAvatar(
                           radius: 17,
-                          backgroundColor:
-                              _c.success.withValues(alpha: 0.14),
+                          backgroundColor: _c.success.withValues(alpha: 0.14),
                           child: Text(
                             nickname.substring(0, 1),
                             style: TextStyle(
@@ -1547,13 +1563,12 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                         ? '패스 $index'
                         : (memberUid == widget.myUid ? '나' : '팀원');
                     return Container(
-                      margin: EdgeInsets.only(right: 8),
+                      margin: const EdgeInsets.only(right: 8),
                       child: Tooltip(
                         message: '$nickname 패스',
                         child: CircleAvatar(
                           radius: 17,
-                          backgroundColor:
-                              _c.brand.withValues(alpha: 0.16),
+                          backgroundColor: _c.brand.withValues(alpha: 0.16),
                           child: Text(
                             nickname.substring(0, 1),
                             style: TextStyle(
@@ -1569,7 +1584,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                 ],
               ),
             ),
-          SizedBox(height: 12),
+          const SizedBox(height: 12),
           if (isCheckedIn || isExcused)
             Container(
               height: 44,
@@ -1591,7 +1606,9 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
           else
             Row(
               children: [
-                if (group.meetTime != 'none' && !isLate && isMeetDayToday(group.meetDays, DateTime.now())) ...[
+                if (group.meetTime != 'none' &&
+                    !isLate &&
+                    isMeetDayToday(group.meetDays, DateTime.now())) ...[
                   Expanded(
                     child: SegaButton(
                       label: '오늘 패스',
@@ -1602,11 +1619,11 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                         SegaConfirmDialog.show(
                           context: context,
                           title: '오늘 약속 패스',
-                          content: '오늘 출석이 어렵다면 미리 패스를 등록할 수 있어요. 지각 벌금은 면제되고 모임 피드에 공유됩니다.',
+                          content:
+                              '오늘 출석이 어렵다면 미리 패스를 등록할 수 있어요. 지각 벌금은 면제되고 모임 피드에 공유됩니다.',
                           confirmText: '등록',
                           onConfirm: () async {
-                            await widget.socialService
-                                .excuseMemberFromGroup(
+                            await widget.socialService.excuseMemberFromGroup(
                               group.groupId,
                               widget.myUid,
                             );
@@ -1616,12 +1633,14 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                       },
                     ),
                   ),
-                  SizedBox(width: 10),
+                  const SizedBox(width: 10),
                 ],
                 Expanded(
                   child: SegaButton(
                     label: isLate ? '지각 출석' : '출석',
-                    variant: isLate ? SegaButtonVariant.danger : SegaButtonVariant.success,
+                    variant: isLate
+                        ? SegaButtonVariant.danger
+                        : SegaButtonVariant.success,
                     size: SegaButtonSize.sm,
                     fullWidth: true,
                     onPressed: () async {
@@ -1629,7 +1648,8 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                         SegaConfirmDialog.show(
                           context: context,
                           title: '지각 출석 확인',
-                          content: '약속 시각 ${group.meetTime}을 넘겼습니다. 지각으로 ${group.penaltyGems}젬이 차감됩니다. 계속 출석하시겠습니까?',
+                          content:
+                              '약속 시각 ${group.meetTime}을 넘겼습니다. 지각으로 ${group.penaltyGems}젬이 차감됩니다. 계속 출석하시겠습니까?',
                           confirmText: '지각 출석',
                           isDangerous: true,
                           onConfirm: () async {
@@ -1661,8 +1681,8 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
 
   Widget _buildBossRaidTab(MoldoGroup group, bool isCreator) {
     return SingleChildScrollView(
-      physics: BouncingScrollPhysics(),
-      padding: EdgeInsets.only(top: 8, bottom: 24),
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.only(top: 8, bottom: 24),
       child: Column(
         children: [
           _buildBossRaidPanel(group, isCreator),
@@ -1679,7 +1699,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
 
     return SegaCard(
       backgroundColor: _c.neutralPrimaryMedium,
-      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1701,11 +1721,11 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                         : (group.bossName.split(' ').length > 1
                             ? group.bossName.split(' ').last
                             : '👾'),
-                    style: TextStyle(fontSize: 18),
+                    style: const TextStyle(fontSize: 18),
                   ),
                 ),
               ),
-              SizedBox(width: 12),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1719,9 +1739,9 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                               fontWeight: FontWeight.bold,
                               fontSize: 13),
                         ),
-                        SizedBox(width: 6),
+                        const SizedBox(width: 6),
                         Container(
-                          padding: EdgeInsets.symmetric(
+                          padding: const EdgeInsets.symmetric(
                               horizontal: 5, vertical: 1.5),
                           decoration: BoxDecoration(
                             color: _c.warning.withValues(alpha: 0.12),
@@ -1737,13 +1757,12 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                         ),
                       ],
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
                       hasBossDefeated
                           ? '새로운 게으름 몬스터 소환 대기 중..'
                           : '모임원의 몰두 포인트가 보스에게 데미지로 들어갑니다.',
-                      style:
-                          TextStyle(color: _c.bodySubtle, fontSize: 10),
+                      style: TextStyle(color: _c.bodySubtle, fontSize: 10),
                     ),
                   ],
                 ),
@@ -1759,7 +1778,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
             ],
           ),
           if (!hasBossDefeated) ...[
-            SizedBox(height: 6),
+            const SizedBox(height: 6),
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
               child: LinearProgressIndicator(
@@ -1771,7 +1790,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                 ),
               ),
             ),
-            SizedBox(height: 4),
+            const SizedBox(height: 4),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -1787,18 +1806,18 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                 ),
               ],
             ),
-            SizedBox(height: 6),
+            const SizedBox(height: 6),
             SegaButton(
               label: '두뇌 게임으로 보스 공격',
               variant: SegaButtonVariant.danger,
               size: SegaButtonSize.sm,
-              icon: Icon(Icons.sports_esports_rounded, size: 16),
+              icon: const Icon(Icons.sports_esports_rounded, size: 16),
               fullWidth: true,
               onPressed: () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (context) => GameZoneScreen()),
+                      builder: (context) => const GameZoneScreen()),
                 );
               },
             ),
@@ -1810,20 +1829,22 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
 
   Widget _buildGroupHeaderSummary(MoldoGroup group) {
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       color: _c.neutralPrimaryStrong.withValues(alpha: 0.5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(group.description,
               style: TextStyle(color: _c.bodySubtle, fontSize: 11.5)),
-          SizedBox(height: 10),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               SegaBadge(
-                label: group.targetStudySeconds > 0 ? '하루 목표 ${formatDurationShort(group.targetStudySeconds)}' : '자유 집중',
+                label: group.targetStudySeconds > 0
+                    ? '하루 목표 ${formatDurationShort(group.targetStudySeconds)}'
+                    : '자유 집중',
                 variant: SegaBadgeVariant.tertiary,
                 size: SegaBadgeSize.defaultSize,
               ),
@@ -1842,7 +1863,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                   label: '초대코드: ${group.inviteCode}',
                   variant: SegaBadgeVariant.brand,
                   size: SegaBadgeSize.defaultSize,
-                  icon: Icon(Icons.copy_rounded, size: 12),
+                  icon: const Icon(Icons.copy_rounded, size: 12),
                 ),
               ),
             ],
@@ -1856,8 +1877,8 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
     final guestbookList = group.guestbook.reversed.toList();
 
     return SingleChildScrollView(
-      physics: BouncingScrollPhysics(),
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1865,7 +1886,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
             children: [
               Icon(Icons.chat_bubble_outline_rounded,
                   color: _c.tertiaryBrandStrong, size: 14),
-              SizedBox(width: 6),
+              const SizedBox(width: 6),
               Text(
                 '오늘의 멤버 각오',
                 style: TextStyle(
@@ -1875,7 +1896,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
               ),
             ],
           ),
-          SizedBox(height: 12),
+          const SizedBox(height: 12),
 
           // 한줄 방명록 작성창
           Row(
@@ -1889,7 +1910,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                   ),
                 ),
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               SegaButton(
                 label: '등록',
                 variant: SegaButtonVariant.brand,
@@ -1898,18 +1919,18 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
               ),
             ],
           ),
-          SizedBox(height: 16),
+          const SizedBox(height: 16),
 
           // 방명록 리스트
           if (guestbookList.isEmpty)
             Container(
-              padding: EdgeInsets.symmetric(vertical: 40),
+              padding: const EdgeInsets.symmetric(vertical: 40),
               alignment: Alignment.center,
               child: Column(
                 children: [
                   Icon(Icons.speaker_notes_off_rounded,
                       color: _c.bodySubtle, size: 36),
-                  SizedBox(height: 8),
+                  const SizedBox(height: 8),
                   Text(
                     '아직 남겨진 각오가 없습니다.\n오늘 첫 마디를 작성해 보세요!',
                     textAlign: TextAlign.center,
@@ -1922,7 +1943,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
           else
             ListView.builder(
               shrinkWrap: true,
-              physics: NeverScrollableScrollPhysics(),
+              physics: const NeverScrollableScrollPhysics(),
               itemCount: guestbookList.length,
               itemBuilder: (context, index) {
                 final gb = guestbookList[index];
@@ -1934,14 +1955,16 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
 
                 return SegaCard(
                   backgroundColor: _c.neutralPrimaryMedium,
-                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Text(
                         '${gb['nickname']}: ',
                         style: SegaTextStyles.caption.copyWith(
-                          color: isBlind ? _c.bodySubtle : _c.tertiaryBrandStrong,
+                          color:
+                              isBlind ? _c.bodySubtle : _c.tertiaryBrandStrong,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -1949,8 +1972,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                         child: Text(
                           messageText,
                           style: SegaTextStyles.caption.copyWith(
-                            color:
-                                isBlind ? _c.bodySubtle : _c.body,
+                            color: isBlind ? _c.bodySubtle : _c.body,
                             fontStyle:
                                 isBlind ? FontStyle.italic : FontStyle.normal,
                           ),
@@ -1963,13 +1985,14 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                           icon: Icon(Icons.report_gmailerrorred_rounded,
                               color: _c.bodySubtle, size: 14),
                           padding: EdgeInsets.zero,
-                          constraints: BoxConstraints(),
+                          constraints: const BoxConstraints(),
                           tooltip: '신고하기',
                           onPressed: () async {
                             SegaConfirmDialog.show(
                               context: context,
                               title: '방명록 신고',
-                              content: '이 한마디 글을 부적절한 유해 컨텐츠로 신고하시겠습니까?\n신고가 3회 이상 누적되면 글이 자동으로 블라인드 처리됩니다.',
+                              content:
+                                  '이 한마디 글을 부적절한 유해 컨텐츠로 신고하시겠습니까?\n신고가 3회 이상 누적되면 글이 자동으로 블라인드 처리됩니다.',
                               confirmText: '신고',
                               isDangerous: true,
                               onConfirm: () async {
@@ -1977,7 +2000,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                     .reportGuestbookMessage(
                                         group.groupId, gb['time']);
                                 if (mounted) {
-                                  AppToast.show(context, '신고가 접수되었습니다.',
+                                  AppToast.show(this.context, '신고가 접수되었습니다.',
                                       type: AppToastType.success);
                                 }
                               },
@@ -1998,8 +2021,9 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
     return StreamBuilder<List<MateStatus>>(
       stream: widget.socialService.getGroupMembersStatusStream(group.members),
       builder: (context, snapshot) {
-        if (!snapshot.hasData)
-          return Center(child: CircularProgressIndicator());
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
         final mates = snapshot.data!;
 
         if (mates.isEmpty) {
@@ -2009,8 +2033,8 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
         }
 
         return GridView.builder(
-          padding: EdgeInsets.all(16),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          padding: const EdgeInsets.all(16),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
@@ -2039,8 +2063,9 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
     return StreamBuilder<List<MateStatus>>(
       stream: widget.socialService.getGroupMembersStatusStream(group.members),
       builder: (context, snapshot) {
-        if (!snapshot.hasData)
-          return Center(child: CircularProgressIndicator());
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
         final mates = snapshot.data!;
 
         // 랭킹 산출 (오늘 획득한 포인트 순)
@@ -2055,7 +2080,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
         });
 
         return ListView.builder(
-          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           itemCount: rankedMates.length,
           itemBuilder: (context, index) {
             final mate = rankedMates[index];
@@ -2065,7 +2090,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
 
             return SegaCard(
               backgroundColor: _c.neutralPrimaryMedium,
-              padding: EdgeInsets.all(12),
+              padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
                   Container(
@@ -2074,13 +2099,14 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                     child: Text(
                       '$rank',
                       style: TextStyle(
-                        color: rank <= 3 ? _c.tertiaryBrandStrong : _c.bodySubtle,
+                        color:
+                            rank <= 3 ? _c.tertiaryBrandStrong : _c.bodySubtle,
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
                     ),
                   ),
-                  SizedBox(width: 8),
+                  const SizedBox(width: 8),
                   CircleAvatar(
                     radius: 16,
                     backgroundColor: _c.neutralPrimaryMedium,
@@ -2089,11 +2115,10 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                         : null,
                     child: mate.profileUrl == null
                         ? Text(mate.nickname.substring(0, 1),
-                            style: TextStyle(
-                                color: _c.heading, fontSize: 11))
+                            style: TextStyle(color: _c.heading, fontSize: 11))
                         : null,
                   ),
-                  SizedBox(width: 12),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2103,13 +2128,12 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                 color: _c.heading,
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold)),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
                           mate.focusSubject.isNotEmpty
                               ? mate.focusSubject
                               : '대기 중',
-                          style: TextStyle(
-                              color: _c.bodySubtle, fontSize: 11),
+                          style: TextStyle(color: _c.bodySubtle, fontSize: 11),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -2125,8 +2149,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                               fontWeight: FontWeight.bold,
                               fontSize: 13)),
                       Text('${mate.todayFocusMinutes}분 집중',
-                          style: TextStyle(
-                              color: _c.bodySubtle, fontSize: 10)),
+                          style: TextStyle(color: _c.bodySubtle, fontSize: 10)),
                     ],
                   ),
                 ],
@@ -2143,7 +2166,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
       top: false,
       child: Container(
         height: 68,
-        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
           color: _c.neutralPrimaryStrong,
           border: Border(
@@ -2160,9 +2183,11 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                 children: [
                   Text('모임 룰 동기화',
                       style: TextStyle(color: _c.bodySubtle, fontSize: 10)),
-                  SizedBox(height: 3),
+                  const SizedBox(height: 3),
                   Text(
-                    group.targetStudySeconds > 0 ? '하루 목표 ${formatDurationShort(group.targetStudySeconds)} 자동' : '자유 집중',
+                    group.targetStudySeconds > 0
+                        ? '하루 목표 ${formatDurationShort(group.targetStudySeconds)} 자동'
+                        : '자유 집중',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -2173,12 +2198,12 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                 ],
               ),
             ),
-            SizedBox(width: 12),
+            const SizedBox(width: 12),
             SegaButton(
               label: '몰두 시작',
               variant: SegaButtonVariant.brand,
               size: SegaButtonSize.sm,
-              icon: Icon(Icons.rocket_launch_rounded, size: 16),
+              icon: const Icon(Icons.rocket_launch_rounded, size: 16),
               onPressed: () {
                 Navigator.pop(context);
                 _syncGroupTimerRules(group);
@@ -2202,7 +2227,8 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
     await box.put('active_group_name', group.groupName);
 
     if (mounted) {
-      AppToast.show(context, '${group.groupName} 룰로 집중 타이머가 동기화되었습니다! 타이머를 시작해 보세요! 🚀',
+      AppToast.show(
+          context, '${group.groupName} 룰로 집중 타이머가 동기화되었습니다! 타이머를 시작해 보세요! 🚀',
           type: AppToastType.success);
     }
   }
@@ -2211,9 +2237,10 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
     return StreamBuilder<List<MateStatus>>(
       stream: widget.socialService.getGroupMembersStatusStream(group.members),
       builder: (context, snapshot) {
-        if (!snapshot.hasData)
+        if (!snapshot.hasData) {
           return Center(
               child: CircularProgressIndicator(color: _c.tertiaryBrandStrong));
+        }
         final mates = snapshot.data!;
         final Map<String, MateStatus> mateMap = {for (var m in mates) m.uid: m};
 
@@ -2243,7 +2270,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.all(12.0),
+                padding: const EdgeInsets.all(12.0),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -2260,7 +2287,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                       label: '게임 존',
                       variant: SegaButtonVariant.tertiary,
                       size: SegaButtonSize.xs,
-                      icon: Icon(Icons.sports_esports_rounded, size: 14),
+                      icon: const Icon(Icons.sports_esports_rounded, size: 14),
                       onPressed: () {
                         Navigator.pop(context);
                         if (widget.onGameTabRequested != null) {
@@ -2274,10 +2301,10 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: SegaCard(
                   backgroundColor: _c.neutralPrimaryMedium,
-                  padding: EdgeInsets.all(4),
+                  padding: const EdgeInsets.all(4),
                   child: Row(
                     children: [
                       _buildGameTabButton(0, '잡념브레이커', _c.tertiaryBrandStrong),
@@ -2297,7 +2324,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                     children: [
                       Icon(Icons.emoji_events_outlined,
                           color: _c.bodySubtle, size: 40),
-                      SizedBox(height: 8),
+                      const SizedBox(height: 8),
                       Text(
                         '아직 \'$gameTitle\'에 도전한\n메이트가 없습니다.',
                         textAlign: TextAlign.center,
@@ -2311,7 +2338,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
             else
               SliverPadding(
                 padding:
-                    EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 sliver: SliverList.builder(
                   itemCount: gameRankings.length,
                   itemBuilder: (context, index) {
@@ -2324,7 +2351,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
 
                     return SegaCard(
                       backgroundColor: _c.neutralPrimaryMedium,
-                      padding: EdgeInsets.symmetric(
+                      padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 10),
                       child: Row(
                         children: [
@@ -2340,7 +2367,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                               ),
                             ),
                           ),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           CircleAvatar(
                             radius: 14,
                             backgroundColor: _c.neutralPrimaryMedium,
@@ -2353,7 +2380,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
                                         color: _c.heading, fontSize: 10))
                                 : null,
                           ),
-                          SizedBox(width: 12),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               nickname,
@@ -2394,7 +2421,7 @@ void _showLeaveConfirmDialog(MoldoGroup group) {
           });
         },
         child: Container(
-          padding: EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 8),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color:
@@ -2462,7 +2489,7 @@ class _MeteGridItem extends StatefulWidget {
   final MateStatus mate;
   final VoidCallback onProfileTap;
 
-  _MeteGridItem({required this.mate, required this.onProfileTap});
+  const _MeteGridItem({required this.mate, required this.onProfileTap});
 
   @override
   State<_MeteGridItem> createState() => _MeteGridItemState();
@@ -2474,7 +2501,7 @@ class _MeteGridItemState extends State<_MeteGridItem> {
   @override
   void initState() {
     super.initState();
-    _tickTimer = Timer.periodic(Duration(seconds: 1), (timer) {
+    _tickTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) {
         setState(() {});
       }
@@ -2550,9 +2577,8 @@ class _MeteGridItemState extends State<_MeteGridItem> {
         cardDecoration = BoxDecoration(
           color: _c.neutralPrimaryStrong,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-              color: _c.brand.withValues(alpha: 0.3),
-              width: 1.5),
+          border:
+              Border.all(color: _c.brand.withValues(alpha: 0.3), width: 1.5),
         );
       }
     } else if (mate.timerState == 'breaking') {
@@ -2560,8 +2586,8 @@ class _MeteGridItemState extends State<_MeteGridItem> {
       cardDecoration = BoxDecoration(
         color: _c.neutralPrimaryStrong,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-            color: _c.success.withValues(alpha: 0.2), width: 1.5),
+        border:
+            Border.all(color: _c.success.withValues(alpha: 0.2), width: 1.5),
       );
     } else {
       cardDecoration = BoxDecoration(
@@ -2577,7 +2603,7 @@ class _MeteGridItemState extends State<_MeteGridItem> {
       borderRadius: BorderRadius.circular(16),
       child: Container(
         decoration: cardDecoration,
-        padding: EdgeInsets.all(10),
+        padding: const EdgeInsets.all(10),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -2611,17 +2637,15 @@ class _MeteGridItemState extends State<_MeteGridItem> {
                 ),
               ],
             ),
-            SizedBox(height: 4),
+            const SizedBox(height: 4),
             Text(
               mate.nickname,
               style: TextStyle(
-                  color: _c.heading,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12),
+                  color: _c.heading, fontWeight: FontWeight.bold, fontSize: 12),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            SizedBox(height: 2),
+            const SizedBox(height: 2),
             Text(
               mate.timerState == 'focusing'
                   ? (mate.focusSubject.isNotEmpty
@@ -2630,9 +2654,7 @@ class _MeteGridItemState extends State<_MeteGridItem> {
                   : (mate.timerState == 'breaking' ? '휴식 중 ☕' : '대기 중 💤'),
               style: TextStyle(
                 color: mate.timerState == 'focusing'
-                    ? (isOverTime
-                        ? _c.warning
-                        : _c.fgBrand)
+                    ? (isOverTime ? _c.warning : _c.fgBrand)
                     : (mate.timerState == 'breaking'
                         ? _c.success
                         : _c.bodySubtle),
@@ -2642,7 +2664,7 @@ class _MeteGridItemState extends State<_MeteGridItem> {
               overflow: TextOverflow.ellipsis,
             ),
             if (timeLabel.isNotEmpty) ...[
-              SizedBox(height: 2),
+              const SizedBox(height: 2),
               Text(
                 timeLabel,
                 style: TextStyle(
@@ -2654,7 +2676,7 @@ class _MeteGridItemState extends State<_MeteGridItem> {
               ),
             ],
             if (isOverTime && percentageLabel.isNotEmpty) ...[
-              SizedBox(height: 1),
+              const SizedBox(height: 1),
               Text(
                 percentageLabel,
                 style: TextStyle(

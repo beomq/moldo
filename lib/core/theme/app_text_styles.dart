@@ -227,7 +227,9 @@ class AppTextStyles {
   AppTextStyles._();
 
   static const TextStyle sectionLabel = TextStyle(
-      color: AppColors.textSecondary, fontSize: 11, fontWeight: FontWeight.bold);
+      color: AppColors.textSecondary,
+      fontSize: 11,
+      fontWeight: FontWeight.bold);
   static const TextStyle title = TextStyle(
       color: AppColors.textPrimary, fontSize: 16, fontWeight: FontWeight.bold);
   static const TextStyle body =

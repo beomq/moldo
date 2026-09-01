@@ -37,21 +37,53 @@ class SegaBadge extends StatelessWidget {
     final c = tokens;
     switch (variant) {
       case SegaBadgeVariant.brand:
-        return (bg: c.brandSofter, border: c.borderBrand, text: c.fgBrandStrong);
+        return (
+          bg: c.brandSofter,
+          border: c.borderBrand,
+          text: c.fgBrandStrong
+        );
       case SegaBadgeVariant.secondary:
-        return (bg: c.secondaryBrandSofter, border: c.borderPurple, text: c.fgPurpleStrong);
+        return (
+          bg: c.secondaryBrandSofter,
+          border: c.borderPurple,
+          text: c.fgPurpleStrong
+        );
       case SegaBadgeVariant.tertiary:
-        return (bg: c.neutralPrimarySoft, border: c.tertiaryBrandStrong, text: c.heading);
+        return (
+          bg: c.neutralPrimarySoft,
+          border: c.tertiaryBrandStrong,
+          text: c.heading
+        );
       case SegaBadgeVariant.quaternary:
-        return (bg: c.quaternaryBrandSofter, border: c.quaternaryBrandStrong, text: c.heading);
+        return (
+          bg: c.quaternaryBrandSofter,
+          border: c.quaternaryBrandStrong,
+          text: c.heading
+        );
       case SegaBadgeVariant.alternative:
-        return (bg: c.neutralPrimarySoft, border: c.borderDefault, text: c.heading);
+        return (
+          bg: c.neutralPrimarySoft,
+          border: c.borderDefault,
+          text: c.heading
+        );
       case SegaBadgeVariant.gray:
-        return (bg: c.neutralSecondaryMedium, border: c.borderDefault, text: c.heading);
+        return (
+          bg: c.neutralSecondaryMedium,
+          border: c.borderDefault,
+          text: c.heading
+        );
       case SegaBadgeVariant.danger:
-        return (bg: c.dangerSoft, border: c.borderDanger, text: c.fgDangerStrong);
+        return (
+          bg: c.dangerSoft,
+          border: c.borderDanger,
+          text: c.fgDangerStrong
+        );
       case SegaBadgeVariant.success:
-        return (bg: c.neutralPrimarySoft, border: c.borderSuccess, text: c.fgSuccessStrong);
+        return (
+          bg: c.neutralPrimarySoft,
+          border: c.borderSuccess,
+          text: c.fgSuccessStrong
+        );
       case SegaBadgeVariant.warning:
         return (bg: c.warningSoft, border: c.borderWarning, text: c.fgWarning);
       case SegaBadgeVariant.dark:
@@ -59,7 +91,8 @@ class SegaBadge extends StatelessWidget {
     }
   }
 
-  ({double fontSize, double hPadding, double vPadding, double iconSize}) _dimensions() {
+  ({double fontSize, double hPadding, double vPadding, double iconSize})
+      _dimensions() {
     switch (size) {
       case SegaBadgeSize.defaultSize:
         return (fontSize: 14, hPadding: 8, vPadding: 2, iconSize: 14);

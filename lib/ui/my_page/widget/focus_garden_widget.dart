@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/garden/garden_engine.dart';
@@ -45,8 +45,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   }
 
   Future<void> _initHive() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
-    _settingsBox = await Hive.openBox('settings_$uid');
+    _settingsBox = await Hive.openBox('settings_$currentUserUid');
 
     _checkDailyReset(_settingsBox);
     _loadState();
@@ -60,7 +59,8 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
 
   void _checkDailyReset(Box box) {
     final todayStr = DateTime.now().toIso8601String().substring(0, 10);
-    final lastDate = box.get('daily_quest_completed_date', defaultValue: '') as String;
+    final lastDate =
+        box.get('daily_quest_completed_date', defaultValue: '') as String;
     if (lastDate != todayStr) {
       box.put('daily_quest_completed_date', todayStr);
       // 클레임 상태 초기화
@@ -79,18 +79,26 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
       _gems = _settingsBox.get('moldo_gems', defaultValue: 0) as int;
       _exp = _settingsBox.get('garden_exp', defaultValue: 0) as int;
       _level = _settingsBox.get('garden_level', defaultValue: 1) as int;
-      _currentTheme = _settingsBox.get('current_theme', defaultValue: 'default') as String;
+      _currentTheme =
+          _settingsBox.get('current_theme', defaultValue: 'default') as String;
 
-      final dynamic rawThemes = _settingsBox.get('unlocked_themes', defaultValue: ['default']);
+      final dynamic rawThemes =
+          _settingsBox.get('unlocked_themes', defaultValue: ['default']);
       _unlockedThemes = List<String>.from(rawThemes as Iterable);
 
-      _qProgress1 = _settingsBox.get('quest_progress_1', defaultValue: 0) as int;
-      _qProgress2 = _settingsBox.get('quest_progress_2', defaultValue: 0) as int;
-      _qProgress3 = _settingsBox.get('quest_progress_3', defaultValue: 0) as int;
+      _qProgress1 =
+          _settingsBox.get('quest_progress_1', defaultValue: 0) as int;
+      _qProgress2 =
+          _settingsBox.get('quest_progress_2', defaultValue: 0) as int;
+      _qProgress3 =
+          _settingsBox.get('quest_progress_3', defaultValue: 0) as int;
 
-      _qClaimed1 = _settingsBox.get('quest_claimed_1', defaultValue: false) as bool;
-      _qClaimed2 = _settingsBox.get('quest_claimed_2', defaultValue: false) as bool;
-      _qClaimed3 = _settingsBox.get('quest_claimed_3', defaultValue: false) as bool;
+      _qClaimed1 =
+          _settingsBox.get('quest_claimed_1', defaultValue: false) as bool;
+      _qClaimed2 =
+          _settingsBox.get('quest_claimed_2', defaultValue: false) as bool;
+      _qClaimed3 =
+          _settingsBox.get('quest_claimed_3', defaultValue: false) as bool;
     });
   }
 
@@ -107,9 +115,11 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
 
     // [NEW] Firestore 유저 데이터 실시간 서버 싱크 (SSOT)
     try {
-      final uid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
       final socialService = SocialServiceFactory.create();
-      socialService.updateUserProfile(uid, gems: currentGems + rewardGems);
+      socialService.updateUserProfile(
+        currentUserUid,
+        gems: currentGems + rewardGems,
+      );
     } catch (e) {
       debugPrint('[ServerSync] 퀘스트 보상 Firestore 동기화 실패: $e');
     }
@@ -174,7 +184,8 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                     // 현재 잔고 보유 젬
                     SegaCard(
                       backgroundColor: _c.neutralPrimarySoft,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -209,7 +220,8 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                           backgroundColor: isEquipped
                               ? _c.neutralPrimaryMedium
                               : _c.neutralPrimarySoft,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
                           child: Row(
                             children: [
                               // 컬러 프리뷰 볼형태
@@ -241,7 +253,8 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                                     ? context.tr('garden.equipped_btn')
                                     : isOwned
                                         ? context.tr('garden.equip_btn')
-                                        : context.tr('garden.buy_btn', args: [price.toString()]),
+                                        : context.tr('garden.buy_btn',
+                                            args: [price.toString()]),
                                 variant: isEquipped
                                     ? SegaButtonVariant.tertiary
                                     : isOwned
@@ -253,32 +266,47 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                                     : () async {
                                         if (isOwned) {
                                           // 장착하기
-                                          await _settingsBox.put('current_theme', itemKey);
+                                          await _settingsBox.put(
+                                              'current_theme', itemKey);
                                           setModalState(() {
                                             _currentTheme = itemKey;
                                           });
                                           _loadState();
                                           if (context.mounted) {
-                                            AppToast.show(context, context.tr('garden.apply_success'),
+                                            AppToast.show(
+                                                context,
+                                                context
+                                                    .tr('garden.apply_success'),
                                                 type: AppToastType.success);
                                           }
                                         } else {
                                           // 구매(해금)하기
                                           if (_gems >= price) {
                                             final updatedGems = _gems - price;
-                                            final updatedThemes = [..._unlockedThemes, itemKey];
+                                            final updatedThemes = [
+                                              ..._unlockedThemes,
+                                              itemKey
+                                            ];
 
-                                            await _settingsBox.put('moldo_gems', updatedGems);
-                                            await _settingsBox.put('unlocked_themes', updatedThemes);
-                                            await _settingsBox.put('current_theme', itemKey);
+                                            await _settingsBox.put(
+                                                'moldo_gems', updatedGems);
+                                            await _settingsBox.put(
+                                                'unlocked_themes',
+                                                updatedThemes);
+                                            await _settingsBox.put(
+                                                'current_theme', itemKey);
 
                                             // [NEW] Firestore 유저 데이터 실시간 서버 싱크 (SSOT)
                                             try {
-                                              final uid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
-                                              final socialService = SocialServiceFactory.create();
-                                              socialService.updateUserProfile(uid, gems: updatedGems);
+                                              final socialService =
+                                                  SocialServiceFactory.create();
+                                              socialService.updateUserProfile(
+                                                currentUserUid,
+                                                gems: updatedGems,
+                                              );
                                             } catch (e) {
-                                              debugPrint('[ServerSync] 상점 구매 젬 차감 Firestore 동기화 실패: $e');
+                                              debugPrint(
+                                                  '[ServerSync] 상점 구매 젬 차감 Firestore 동기화 실패: $e');
                                             }
 
                                             setModalState(() {
@@ -289,12 +317,18 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                                             _loadState();
 
                                             if (context.mounted) {
-                                              AppToast.show(context, context.tr('garden.buy_success'),
+                                              AppToast.show(
+                                                  context,
+                                                  context
+                                                      .tr('garden.buy_success'),
                                                   type: AppToastType.success);
                                             }
                                           } else {
                                             if (context.mounted) {
-                                              AppToast.show(context, context.tr('garden.not_enough_gems'),
+                                              AppToast.show(
+                                                  context,
+                                                  context.tr(
+                                                      'garden.not_enough_gems'),
                                                   type: AppToastType.error);
                                             }
                                           }
@@ -325,15 +359,12 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
 
   @override
   Widget build(BuildContext context) {
-
-
     if (!_isInitialized) {
       return Center(
         child: CircularProgressIndicator(color: _c.brand),
       );
     }
 
-    final isDark = _c.brightness == Brightness.dark;
     final maxExp = GardenEngine.neededExp(_level);
     final progress = GardenEngine.expProgress(_level, _exp);
 
@@ -414,7 +445,8 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: _c.neutralPrimarySoft,
-                    border: Border.all(color: _c.borderDefault.withValues(alpha: 0.5)),
+                    border: Border.all(
+                        color: _c.borderDefault.withValues(alpha: 0.5)),
                   ),
                   child: Center(
                     child: Text(
@@ -427,7 +459,9 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
 
                 // 레벨 이름
                 Text(
-                  '${context.tr('garden.level_prefix', args: [_level.toString()])}  |  ${context.tr(GardenEngine.levelNameKey(_level))}',
+                  '${context.tr('garden.level_prefix', args: [
+                        _level.toString()
+                      ])}  |  ${context.tr(GardenEngine.levelNameKey(_level))}',
                   style: SegaTextStyles.pixelLabel.copyWith(
                     color: _c.heading,
                   ),
@@ -441,7 +475,8 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                     value: progress,
                     minHeight: 8,
                     backgroundColor: _c.neutralPrimarySoft,
-                    valueColor: AlwaysStoppedAnimation<Color>(_c.secondaryBrandStrong),
+                    valueColor:
+                        AlwaysStoppedAnimation<Color>(_c.secondaryBrandStrong),
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -451,7 +486,8 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                     Text(
                       _level >= 5
                           ? 'MAX LEVEL'
-                          : context.tr('garden.exp_prefix', args: [_exp.toString(), maxExp.toString()]),
+                          : context.tr('garden.exp_prefix',
+                              args: [_exp.toString(), maxExp.toString()]),
                       style: SegaTextStyles.pixelCaption.copyWith(
                         color: _c.bodySubtle,
                       ),
@@ -485,7 +521,6 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                   ),
                 ),
                 const SizedBox(height: 16),
-
                 _buildQuestCard(
                   questNum: 1,
                   title: context.tr('garden.quest_1'),
@@ -528,9 +563,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     required String unit,
     required bool isClaimed,
   }) {
-
     final isDone = GardenEngine.isQuestComplete(progress, target);
-    final isDark = _c.brightness == Brightness.dark;
 
     return SegaCard(
       backgroundColor: _c.neutralPrimaryStrong,
@@ -584,8 +617,11 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
           // 클레임 버튼
           if (isDone)
             SegaButton(
-              label: isClaimed ? context.tr('garden.quest_claimed') : context.tr('garden.quest_claim'),
-              variant: isClaimed ? SegaButtonVariant.ghost : SegaButtonVariant.brand,
+              label: isClaimed
+                  ? context.tr('garden.quest_claimed')
+                  : context.tr('garden.quest_claim'),
+              variant:
+                  isClaimed ? SegaButtonVariant.ghost : SegaButtonVariant.brand,
               size: SegaButtonSize.xs,
               onPressed: isClaimed ? null : () => _claimQuestReward(questNum),
             ),

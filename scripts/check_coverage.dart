@@ -4,7 +4,8 @@ import 'dart:io';
 /// dart run scripts/check_coverage.dart <dir1> <dir2> ... <threshold_percent>
 void main(List<String> args) {
   if (args.length < 2) {
-    stderr.writeln('Usage: dart run scripts/check_coverage.dart <dir>... <threshold>');
+    stderr.writeln(
+        'Usage: dart run scripts/check_coverage.dart <dir>... <threshold>');
     exit(1);
   }
 
@@ -13,7 +14,8 @@ void main(List<String> args) {
   final lcovFile = File('coverage/lcov.info');
 
   if (!lcovFile.existsSync()) {
-    stderr.writeln('❌ coverage/lcov.info not found. Run flutter test --coverage first.');
+    stderr.writeln(
+        '❌ coverage/lcov.info not found. Run flutter test --coverage first.');
     exit(1);
   }
 
@@ -44,7 +46,8 @@ void main(List<String> args) {
   }
 
   final percent = (hitLines / totalLines * 100).round();
-  stdout.writeln('📊 Coverage for ${dirs.join(', ')}: $hitLines / $totalLines = $percent% (threshold: $threshold%)');
+  stdout.writeln(
+      '📊 Coverage for ${dirs.join(', ')}: $hitLines / $totalLines = $percent% (threshold: $threshold%)');
 
   if (percent < threshold) {
     stderr.writeln('❌ Coverage $percent% is below threshold $threshold%');

@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/utils/meet_day_helper.dart';
 import 'package:moldo/core/constants.dart';
 import 'package:moldo/data/model/mate_status.dart';
@@ -11,9 +11,11 @@ import 'package:moldo/data/model/moldo_group.dart';
 /// 재사용 가능한 SocialService 팩토리.
 /// 환경, Firebase 초기화 상태, 로그인 여부에 따라 적절한 구현체를 반환합니다.
 class SocialServiceFactory {
+  static final MockSocialService _mockService = MockSocialService();
+
   static SocialService create() {
-    if (isMockMode || !isFirebaseInitialized || FirebaseAuth.instance.currentUser == null) {
-      return MockSocialService();
+    if (isMockMode || currentFirebaseUser == null) {
+      return _mockService;
     }
     return FirebaseSocialService();
   }
@@ -22,7 +24,8 @@ class SocialServiceFactory {
 abstract class SocialService {
   // 개인 상태
   Stream<List<MateStatus>> getLiveMatesStream({required String category});
-  Stream<List<MateStatus>> getLeagueMatesStream({required String category, required String myUid});
+  Stream<List<MateStatus>> getLeagueMatesStream(
+      {required String category, required String myUid});
   Future<void> updateMyStatus(MateStatus status);
   Future<void> sendReaction(String targetUid);
 
@@ -36,7 +39,8 @@ abstract class SocialService {
   Future<void> joinGroupDirectly(String groupId, String uid);
   Future<void> approveMember(String groupId, String targetUid);
   Future<void> rejectMember(String groupId, String targetUid);
-  Future<void> postGuestbookMessage(String groupId, String uid, String nickname, String message);
+  Future<void> postGuestbookMessage(
+      String groupId, String uid, String nickname, String message);
 
   // 게임 관련 추가 계약
   Future<void> attackBoss(String groupId, int damage, String uid);
@@ -48,11 +52,19 @@ abstract class SocialService {
   Future<void> leaveGroup(String groupId, String uid);
 
   // 방장 위임 및 방 삭제 계약 [NEW]
-  Future<void> delegateCreator(String groupId, String currentUid, String newCreatorUid);
+  Future<void> delegateCreator(
+      String groupId, String currentUid, String newCreatorUid);
   Future<void> deleteGroup(String groupId);
 
   // 모임 설정 변경 및 사전 불참 계약 [NEW]
-  Future<void> updateGroupSettings(String groupId, {String? name, String? description, String? meetTime, int? penaltyGems, List<int>? meetDays, int? targetStudySeconds, List<String>? focusSchedules});
+  Future<void> updateGroupSettings(String groupId,
+      {String? name,
+      String? description,
+      String? meetTime,
+      int? penaltyGems,
+      List<int>? meetDays,
+      int? targetStudySeconds,
+      List<String>? focusSchedules});
   Future<void> excuseMemberFromGroup(String groupId, String uid);
 
   // 신고 및 강퇴 계약 [NEW]
@@ -60,12 +72,15 @@ abstract class SocialService {
   Future<void> kickMember(String groupId, String targetUid);
 
   // 미니게임 점수 등록 계약 [NEW]
-  Future<void> reportGameScore(String groupId, String uid, String gameId, int score);
+  Future<void> reportGameScore(
+      String groupId, String uid, String gameId, int score);
 
   // 유저 프로필 서버 권위 SSOT 연동 계약 [NEW]
-  Future<void> updateUserProfile(String uid, {int? gems, int? exp, int? level, int? streak, String? lastSuccessDate});
+  Future<void> updateUserProfile(String uid,
+      {int? gems, int? exp, int? level, int? streak, String? lastSuccessDate});
   Future<Map<String, dynamic>?> getUserProfile(String uid);
-  Future<void> migrateLocalDataToServer(String uid, Map<String, dynamic> localData);
+  Future<void> migrateLocalDataToServer(
+      String uid, Map<String, dynamic> localData);
 }
 
 /// ===========================================================================
@@ -93,7 +108,8 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Stream<List<MateStatus>> getLeagueMatesStream({required String category, required String myUid}) {
+  Stream<List<MateStatus>> getLeagueMatesStream(
+      {required String category, required String myUid}) {
     Query query = _firestore.collection(_matesCol);
     if (category != '전체') {
       query = query.where('category', isEqualTo: category);
@@ -137,35 +153,44 @@ class FirebaseSocialService implements SocialService {
 
   @override
   Stream<MoldoGroup> getGroupDetailStream(String groupId) {
-    return _firestore.collection(_groupsCol).doc(groupId).snapshots().map((doc) {
+    return _firestore
+        .collection(_groupsCol)
+        .doc(groupId)
+        .snapshots()
+        .map((doc) {
       return MoldoGroup.fromMap(doc.data() as Map<String, dynamic>);
     });
   }
 
   @override
-  Stream<List<MateStatus>> getGroupMembersStatusStream(List<String> memberUids) {
+  Stream<List<MateStatus>> getGroupMembersStatusStream(
+      List<String> memberUids) {
     if (memberUids.isEmpty) {
       return Stream.value([]);
     }
     final chunks = <List<String>>[];
     for (var i = 0; i < memberUids.length; i += 10) {
-      chunks.add(memberUids.sublist(i, i + 10 > memberUids.length ? memberUids.length : i + 10));
+      chunks.add(memberUids.sublist(
+          i, i + 10 > memberUids.length ? memberUids.length : i + 10));
     }
-    
+
     return _firestore
         .collection(_matesCol)
         .where('uid', whereIn: chunks.first)
         .snapshots()
         .map((snapshot) {
-          return snapshot.docs.map((doc) {
-            return MateStatus.fromMap(doc.data() as Map<String, dynamic>);
-          }).toList();
-        });
+      return snapshot.docs.map((doc) {
+        return MateStatus.fromMap(doc.data());
+      }).toList();
+    });
   }
 
   @override
   Future<void> createGroup(MoldoGroup group) async {
-    await _firestore.collection(_groupsCol).doc(group.groupId).set(group.toMap());
+    await _firestore
+        .collection(_groupsCol)
+        .doc(group.groupId)
+        .set(group.toMap());
   }
 
   @override
@@ -177,7 +202,11 @@ class FirebaseSocialService implements SocialService {
 
   @override
   Future<bool> joinGroupByInviteCode(String inviteCode, String uid) async {
-    final query = await _firestore.collection(_groupsCol).where('inviteCode', isEqualTo: inviteCode.toUpperCase()).limit(1).get();
+    final query = await _firestore
+        .collection(_groupsCol)
+        .where('inviteCode', isEqualTo: inviteCode.toUpperCase())
+        .limit(1)
+        .get();
     if (query.docs.isEmpty) {
       return false;
     }
@@ -212,7 +241,8 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> postGuestbookMessage(String groupId, String uid, String nickname, String message) async {
+  Future<void> postGuestbookMessage(
+      String groupId, String uid, String nickname, String message) async {
     final entry = {
       'uid': uid,
       'nickname': nickname,
@@ -229,22 +259,22 @@ class FirebaseSocialService implements SocialService {
   @override
   Future<void> attackBoss(String groupId, int damage, String uid) async {
     final docRef = _firestore.collection(_groupsCol).doc(groupId);
-    
+
     // 1. 먼저 보스 피격 트랜잭션 진행
     bool bossDefeated = false;
     int rewardGems = 0;
     String bossName = '';
-    
+
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) return;
       final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-      
+
       bossName = group.bossName;
       rewardGems = group.bossRewardGems;
-      
+
       if (group.bossCurrentHp <= 0) return; // 이미 처치됨
-      
+
       int nextHp = group.bossCurrentHp - damage;
       if (nextHp <= 0) {
         transaction.update(docRef, {
@@ -260,27 +290,28 @@ class FirebaseSocialService implements SocialService {
 
     // 2. 만약 보스가 처치되었으면, 중복 지급 방지 ledger를 활용해 보상을 1회만 분배
     if (bossDefeated) {
-      final ledgerId = 'boss_clear_${bossName}'; // 보스 이름 기준의 클리어 원장
+      final ledgerId = 'boss_clear_$bossName'; // 보스 이름 기준의 클리어 원장
       final ledgerRef = docRef.collection('rewardLedger').doc(ledgerId);
-      
+
       await _firestore.runTransaction((transaction) async {
         final ledgerSnapshot = await transaction.get(ledgerRef);
         if (ledgerSnapshot.exists) {
           // 이미 보상이 분배됨 (중복 방지)
           return;
         }
-        
+
         // 보상 분배 마크 기록
         transaction.set(ledgerRef, {
           'rewardDistributed': true,
           'distributedAt': DateTime.now().toIso8601String(),
         });
-        
+
         // 그룹 문서 다시 가져와 모임원 리스트 확보
         final snapshot = await transaction.get(docRef);
         if (!snapshot.exists) return;
-        final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-        
+        final group =
+            MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
+
         // 각 멤버의 젬 지급 트랜잭션 (동일 트랜잭션 내에서 처리)
         for (final memberUid in group.members) {
           final userDocRef = _firestore.collection('users').doc(memberUid);
@@ -289,17 +320,21 @@ class FirebaseSocialService implements SocialService {
           if (userSnapshot.exists) {
             currentGems = userSnapshot.data()?['gems'] ?? 0;
           }
-          transaction.set(userDocRef, {
-            'gems': currentGems + rewardGems,
-          }, SetOptions(merge: true));
+          transaction.set(
+              userDocRef,
+              {
+                'gems': currentGems + rewardGems,
+              },
+              SetOptions(merge: true));
         }
       });
-      
+
       // 내 로컬 젬도 즉시 싱크
       final groupDoc = await docRef.get();
       if (groupDoc.exists) {
-        final group = MoldoGroup.fromMap(groupDoc.data() as Map<String, dynamic>);
-        final myUid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
+        final group =
+            MoldoGroup.fromMap(groupDoc.data() as Map<String, dynamic>);
+        final myUid = currentUserUid;
         if (group.members.contains(myUid)) {
           final box = await Hive.openBox('settings_$myUid');
           final localGems = box.get('moldo_gems', defaultValue: 0) as int;
@@ -311,11 +346,17 @@ class FirebaseSocialService implements SocialService {
 
   @override
   Future<void> resetBoss(String groupId) async {
-    final monsters = ['유튜브 마왕 📱', '침대 슬라임 🛌', '웹툰 정령 💻', '인스타 골렘 📸', '게으름 드래곤 🐉'];
+    final monsters = [
+      '유튜브 마왕 📱',
+      '침대 슬라임 🛌',
+      '웹툰 정령 💻',
+      '인스타 골렘 📸',
+      '게으름 드래곤 🐉'
+    ];
     final rand = Random();
     final newBossName = monsters[rand.nextInt(monsters.length)];
     final newMaxHp = 1000 + rand.nextInt(10) * 100;
-    
+
     await _firestore.collection(_groupsCol).doc(groupId).update({
       'bossName': newBossName,
       'bossMaxHp': newMaxHp,
@@ -329,7 +370,7 @@ class FirebaseSocialService implements SocialService {
     final groupDoc = await _firestore.collection(_groupsCol).doc(groupId).get();
     if (!groupDoc.exists) return;
     final group = MoldoGroup.fromMap(groupDoc.data() as Map<String, dynamic>);
-    
+
     // Firestore 트랜잭션으로 각 멤버들의 젬 증가
     for (final memberUid in group.members) {
       final userDocRef = _firestore.collection('users').doc(memberUid);
@@ -339,14 +380,17 @@ class FirebaseSocialService implements SocialService {
         if (userSnapshot.exists) {
           currentGems = userSnapshot.data()?['gems'] ?? 0;
         }
-        transaction.set(userDocRef, {
-          'gems': currentGems + gemsAmount,
-        }, SetOptions(merge: true));
+        transaction.set(
+            userDocRef,
+            {
+              'gems': currentGems + gemsAmount,
+            },
+            SetOptions(merge: true));
       });
     }
 
     // 내 로컬 젬도 싱크
-    final myUid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
+    final myUid = currentUserUid;
     if (group.members.contains(myUid)) {
       final box = await Hive.openBox('settings_$myUid');
       final localGems = box.get('moldo_gems', defaultValue: 0) as int;
@@ -355,7 +399,8 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> checkInGroup(String groupId, String uid, {required bool isLate}) async {
+  Future<void> checkInGroup(String groupId, String uid,
+      {required bool isLate}) async {
     final docRef = _firestore.collection(_groupsCol).doc(groupId);
     final userBox = await Hive.openBox('settings_$uid');
     final nickname = userBox.get('nickname', defaultValue: '몰두 메이트') as String;
@@ -365,16 +410,20 @@ class FirebaseSocialService implements SocialService {
 
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(docRef);
-      if (!snapshot.exists) throw FirebaseException(plugin: 'cloud_firestore', message: '모임을 찾을 수 없습니다.');
+      if (!snapshot.exists) {
+        throw FirebaseException(
+            plugin: 'cloud_firestore', message: '모임을 찾을 수 없습니다.');
+      }
       final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-      
+
       if (group.checkedInMembers.contains(uid)) return; // 이미 출석함
 
       penalty = group.penaltyGems;
 
-      final updatedCheckedIn = List<String>.from(group.checkedInMembers)..add(uid);
+      final updatedCheckedIn = List<String>.from(group.checkedInMembers)
+        ..add(uid);
       final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
-      
+
       // Firestore 유저 문서 젬 차감/증가 처리
       final userDocRef = _firestore.collection('users').doc(uid);
       final userSnapshot = await transaction.get(userDocRef);
@@ -382,7 +431,7 @@ class FirebaseSocialService implements SocialService {
       if (userSnapshot.exists) {
         userGems = userSnapshot.data()?['gems'] ?? 0;
       }
-      
+
       if (isLate) {
         updatedGuestbook.add({
           'uid': 'system',
@@ -406,9 +455,12 @@ class FirebaseSocialService implements SocialService {
         'guestbook': updatedGuestbook,
       });
 
-      transaction.set(userDocRef, {
-        'gems': userGems,
-      }, SetOptions(merge: true));
+      transaction.set(
+          userDocRef,
+          {
+            'gems': userGems,
+          },
+          SetOptions(merge: true));
     });
 
     // 내 로컬 젬도 동기화
@@ -427,9 +479,9 @@ class FirebaseSocialService implements SocialService {
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) return;
       final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-      
+
       final updatedMembers = List<String>.from(group.members)..remove(uid);
-      
+
       transaction.update(docRef, {
         'members': updatedMembers,
       });
@@ -445,17 +497,19 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> delegateCreator(String groupId, String currentUid, String newCreatorUid) async {
+  Future<void> delegateCreator(
+      String groupId, String currentUid, String newCreatorUid) async {
     final docRef = _firestore.collection(_groupsCol).doc(groupId);
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) return;
       final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-      
+
       final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
       final currentBox = await Hive.openBox('settings_$currentUid');
-      final currentNickname = currentBox.get('nickname', defaultValue: '전 방장') as String;
-      
+      final currentNickname =
+          currentBox.get('nickname', defaultValue: '전 방장') as String;
+
       updatedGuestbook.add({
         'uid': 'system',
         'nickname': '🚨 몰두 시스템',
@@ -476,16 +530,25 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> updateGroupSettings(String groupId, {String? name, String? description, String? meetTime, int? penaltyGems, List<int>? meetDays, int? targetStudySeconds, List<String>? focusSchedules}) async {
+  Future<void> updateGroupSettings(String groupId,
+      {String? name,
+      String? description,
+      String? meetTime,
+      int? penaltyGems,
+      List<int>? meetDays,
+      int? targetStudySeconds,
+      List<String>? focusSchedules}) async {
     final Map<String, dynamic> updates = {};
     if (name != null) updates['groupName'] = name;
     if (description != null) updates['description'] = description;
     if (meetTime != null) updates['meetTime'] = meetTime;
     if (penaltyGems != null) updates['penaltyGems'] = penaltyGems;
     if (meetDays != null) updates['meetDays'] = meetDays;
-    if (targetStudySeconds != null) updates['targetStudySeconds'] = targetStudySeconds;
+    if (targetStudySeconds != null) {
+      updates['targetStudySeconds'] = targetStudySeconds;
+    }
     if (focusSchedules != null) updates['focusSchedules'] = focusSchedules;
-    
+
     if (updates.isNotEmpty) {
       await _firestore.collection(_groupsCol).doc(groupId).update(updates);
     }
@@ -499,18 +562,22 @@ class FirebaseSocialService implements SocialService {
 
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(docRef);
-      if (!snapshot.exists) throw FirebaseException(plugin: 'cloud_firestore', message: '모임을 찾을 수 없습니다.');
+      if (!snapshot.exists) {
+        throw FirebaseException(
+            plugin: 'cloud_firestore', message: '모임을 찾을 수 없습니다.');
+      }
       final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-      
+
       if (group.excusedMembers.contains(uid)) return; // 이미 등록됨
 
       final updatedExcused = List<String>.from(group.excusedMembers)..add(uid);
       final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
-      
+
       updatedGuestbook.add({
         'uid': 'system',
         'nickname': '🚨 몰두 시스템',
-        'message': '$nickname 메이트가 부득이한 사정으로 사전 불참을 신청했습니다. 오늘 지각 젬 차감이 면제됩니다. ✈️',
+        'message':
+            '$nickname 메이트가 부득이한 사정으로 사전 불참을 신청했습니다. 오늘 지각 젬 차감이 면제됩니다. ✈️',
         'time': DateTime.now().toIso8601String(),
       });
 
@@ -522,13 +589,14 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> reportGuestbookMessage(String groupId, String messageTime) async {
+  Future<void> reportGuestbookMessage(
+      String groupId, String messageTime) async {
     final docRef = _firestore.collection(_groupsCol).doc(groupId);
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) return;
       final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-      
+
       final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
       for (int i = 0; i < updatedGuestbook.length; i++) {
         if (updatedGuestbook[i]['time'] == messageTime) {
@@ -537,7 +605,7 @@ class FirebaseSocialService implements SocialService {
           break;
         }
       }
-      
+
       transaction.update(docRef, {
         'guestbook': updatedGuestbook,
       });
@@ -551,13 +619,14 @@ class FirebaseSocialService implements SocialService {
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) return;
       final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-      
-      final updatedMembers = List<String>.from(group.members)..remove(targetUid);
+
+      final updatedMembers = List<String>.from(group.members)
+        ..remove(targetUid);
       final updatedKicked = List<String>.from(group.kickedMembers);
       if (!updatedKicked.contains(targetUid)) {
         updatedKicked.add(targetUid);
       }
-      
+
       transaction.update(docRef, {
         'members': updatedMembers,
         'kickedMembers': updatedKicked,
@@ -566,17 +635,18 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> reportGameScore(String groupId, String uid, String gameId, int score) async {
+  Future<void> reportGameScore(
+      String groupId, String uid, String gameId, int score) async {
     final docRef = _firestore.collection(_groupsCol).doc(groupId);
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) return;
       final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-      
+
       final scores = Map<String, dynamic>.from(group.gameScores);
       final userScores = Map<String, dynamic>.from(scores[uid] ?? {});
       final currentBest = userScores[gameId] ?? 0;
-      
+
       if (score > currentBest) {
         userScores[gameId] = score;
         scores[uid] = userScores;
@@ -588,7 +658,12 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> updateUserProfile(String uid, {int? gems, int? exp, int? level, int? streak, String? lastSuccessDate}) async {
+  Future<void> updateUserProfile(String uid,
+      {int? gems,
+      int? exp,
+      int? level,
+      int? streak,
+      String? lastSuccessDate}) async {
     final Map<String, dynamic> updates = {};
     if (gems != null) updates['gems'] = gems;
     if (exp != null) updates['exp'] = exp;
@@ -597,7 +672,10 @@ class FirebaseSocialService implements SocialService {
     if (lastSuccessDate != null) updates['lastSuccessDate'] = lastSuccessDate;
 
     if (updates.isNotEmpty) {
-      await _firestore.collection('users').doc(uid).set(updates, SetOptions(merge: true));
+      await _firestore
+          .collection('users')
+          .doc(uid)
+          .set(updates, SetOptions(merge: true));
     }
   }
 
@@ -608,7 +686,8 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> migrateLocalDataToServer(String uid, Map<String, dynamic> localData) async {
+  Future<void> migrateLocalDataToServer(
+      String uid, Map<String, dynamic> localData) async {
     final userRef = _firestore.collection('users').doc(uid);
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(userRef);
@@ -631,26 +710,29 @@ class FirebaseSocialService implements SocialService {
         final serverExp = snapshot.data()?['exp'] ?? 0;
         final serverLevel = snapshot.data()?['level'] ?? 1;
         final serverStreak = snapshot.data()?['streak'] ?? 0;
-        
+
         gems = max(gems, serverGems);
         exp = max(exp, serverExp);
         level = max(level, serverLevel);
         streak = max(streak, serverStreak);
-        
+
         final serverLastSuccess = snapshot.data()?['lastSuccessDate'] ?? '';
         if (serverLastSuccess.isNotEmpty) {
           lastSuccessDate = serverLastSuccess;
         }
       }
 
-      transaction.set(userRef, {
-        'gems': gems,
-        'exp': exp,
-        'level': level,
-        'streak': streak,
-        'lastSuccessDate': lastSuccessDate,
-        'migratedFromLocalV1': true,
-      }, SetOptions(merge: true));
+      transaction.set(
+          userRef,
+          {
+            'gems': gems,
+            'exp': exp,
+            'level': level,
+            'streak': streak,
+            'lastSuccessDate': lastSuccessDate,
+            'migratedFromLocalV1': true,
+          },
+          SetOptions(merge: true));
     });
   }
 }
@@ -661,26 +743,39 @@ class FirebaseSocialService implements SocialService {
 class MockSocialService implements SocialService {
   final List<MateStatus> _mockMates = [];
   final List<MoldoGroup> _mockGroups = [];
-  
-  final StreamController<List<MateStatus>> _liveMatesController = StreamController<List<MateStatus>>.broadcast();
-  final StreamController<List<MateStatus>> _leagueMatesController = StreamController<List<MateStatus>>.broadcast();
-  final StreamController<List<MoldoGroup>> _groupsController = StreamController<List<MoldoGroup>>.broadcast();
+
+  final StreamController<List<MateStatus>> _liveMatesController =
+      StreamController<List<MateStatus>>.broadcast();
+  final StreamController<List<MateStatus>> _leagueMatesController =
+      StreamController<List<MateStatus>>.broadcast();
+  final StreamController<List<MoldoGroup>> _groupsController =
+      StreamController<List<MoldoGroup>>.broadcast();
   final Map<String, StreamController<MoldoGroup>> _groupDetailControllers = {};
 
-  Timer? _simulationTimer;
   final Random _rand = Random();
 
   MockSocialService() {
     _initMockMates();
     _initMockGroups();
-    _simulationTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
+    Timer.periodic(const Duration(seconds: 5), (timer) {
       _simulateActivity();
     });
   }
 
   void _initMockMates() {
     final names = ['지은', '민수', '태현', '서윤', '준우', '혜원', '동현', '소희', '우진', '다은'];
-    final categories = ['개발', '공부', '독서', '디자인', '공부', '개발', '기타', '독서', '공부', '디자인'];
+    final categories = [
+      '개발',
+      '공부',
+      '독서',
+      '디자인',
+      '공부',
+      '개발',
+      '기타',
+      '독서',
+      '공부',
+      '디자인'
+    ];
     final subjects = [
       '플러터 UI 코딩 중 💻',
       '토익 기출문제 풀이 📝',
@@ -736,8 +831,22 @@ class MockSocialService implements SocialService {
         waitingMembers: [],
         targetStudySeconds: 50 * 60,
         guestbook: [
-          {'uid': 'mock_user_5', 'nickname': '혜원', 'message': '오늘 빌드 에러 다 잡고 갑니다.', 'time': DateTime.now().subtract(const Duration(minutes: 30)).toIso8601String()},
-          {'uid': 'mock_user_0', 'nickname': '지은', 'message': '반갑습니다! 코딩 50분 집중 화이팅해요.', 'time': DateTime.now().subtract(const Duration(minutes: 60)).toIso8601String()},
+          {
+            'uid': 'mock_user_5',
+            'nickname': '혜원',
+            'message': '오늘 빌드 에러 다 잡고 갑니다.',
+            'time': DateTime.now()
+                .subtract(const Duration(minutes: 30))
+                .toIso8601String()
+          },
+          {
+            'uid': 'mock_user_0',
+            'nickname': '지은',
+            'message': '반갑습니다! 코딩 50분 집중 화이팅해요.',
+            'time': DateTime.now()
+                .subtract(const Duration(minutes: 60))
+                .toIso8601String()
+          },
         ],
         createdAt: DateTime.now().subtract(const Duration(days: 3)),
         minLevel: 1,
@@ -758,7 +867,14 @@ class MockSocialService implements SocialService {
         waitingMembers: [],
         targetStudySeconds: 30 * 60,
         guestbook: [
-          {'uid': 'mock_user_1', 'nickname': '민수', 'message': '지각하면 오늘 하루 반성하기!', 'time': DateTime.now().subtract(const Duration(hours: 4)).toIso8601String()},
+          {
+            'uid': 'mock_user_1',
+            'nickname': '민수',
+            'message': '지각하면 오늘 하루 반성하기!',
+            'time': DateTime.now()
+                .subtract(const Duration(hours: 4))
+                .toIso8601String()
+          },
         ],
         createdAt: DateTime.now().subtract(const Duration(days: 5)),
         minLevel: 2, // 2레벨 제한 가입 룰 적용 데모
@@ -795,24 +911,25 @@ class MockSocialService implements SocialService {
       var mate = _mockMates[i];
       if (mate.isFocusing) {
         int updatedMinutes = mate.todayFocusMinutes + _rand.nextInt(2) + 1;
-        bool stillFocusing = _rand.nextDouble() > 0.12; 
+        bool stillFocusing = _rand.nextDouble() > 0.12;
 
         if (stillFocusing) {
           // 간혹 목표 시간 초과 시뮬레이션
           DateTime? sessionStart = mate.currentSessionStartTime;
           int targetMin = mate.targetDurationMinutes;
-          
+
           if (sessionStart != null && targetMin > 0) {
             final elapsed = DateTime.now().difference(sessionStart).inMinutes;
             if (elapsed >= targetMin && _rand.nextDouble() > 0.5) {
               // 50% 확률로 봇이 초과 집중을 유지함
             }
           }
-          
+
           _mockMates[i] = mate.copyWith(
             todayFocusMinutes: updatedMinutes,
             isFocusing: true,
-            reactionCount: mate.reactionCount + (_rand.nextDouble() > 0.85 ? 1 : 0),
+            reactionCount:
+                mate.reactionCount + (_rand.nextDouble() > 0.85 ? 1 : 0),
           );
         } else {
           // 휴식 전환 시뮬레이션
@@ -827,10 +944,11 @@ class MockSocialService implements SocialService {
         // 대기/휴식 중인 멤버가 집중 시작
         if (_rand.nextDouble() > 0.85) {
           final targetStudyOptions = [25, 30, 45, 50, 60];
-          final selectedTarget = targetStudyOptions[_rand.nextInt(targetStudyOptions.length)];
-          
+          final selectedTarget =
+              targetStudyOptions[_rand.nextInt(targetStudyOptions.length)];
+
           // 20% 확률로 이미 집중을 시작해서 남은 시간이 좀 흘러간 상태로 설정
-          final startedAgo = _rand.nextDouble() > 0.8 
+          final startedAgo = _rand.nextDouble() > 0.8
               ? Duration(minutes: _rand.nextInt(selectedTarget))
               : Duration.zero;
 
@@ -849,30 +967,35 @@ class MockSocialService implements SocialService {
     if (_rand.nextDouble() > 0.65 && _mockGroups.isNotEmpty) {
       final targetGroupIndex = _rand.nextInt(_mockGroups.length);
       final group = _mockGroups[targetGroupIndex];
-      final randomMembers = group.members.where((m) => m.startsWith('mock_user_')).toList();
-      
+      final randomMembers =
+          group.members.where((m) => m.startsWith('mock_user_')).toList();
+
       if (randomMembers.isNotEmpty && group.bossCurrentHp > 0) {
-        final randomMemberUid = randomMembers[_rand.nextInt(randomMembers.length)];
-        final randomMate = _mockMates.firstWhere((m) => m.uid == randomMemberUid);
+        final randomMemberUid =
+            randomMembers[_rand.nextInt(randomMembers.length)];
+        final _ = _mockMates.firstWhere((m) => m.uid == randomMemberUid);
         final damage = 20 + _rand.nextInt(40); // 20~60 데미지
-        
+
         int nextHp = group.bossCurrentHp - damage;
         if (nextHp <= 0) {
           // 보스 격파
           _mockGroups[targetGroupIndex] = group.copyWith(bossCurrentHp: 0);
           // 가상 방명록에 클리어 축하 글 등록
-          final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
+          final updatedGuestbook =
+              List<Map<String, dynamic>>.from(group.guestbook);
           updatedGuestbook.add({
             'uid': 'system',
             'nickname': '🚨 몰두 시스템',
-            'message': '축하합니다! ${group.bossName} 격파 완료! 보상 💎 ${group.bossRewardGems} 획득!',
+            'message':
+                '축하합니다! ${group.bossName} 격파 완료! 보상 💎 ${group.bossRewardGems} 획득!',
             'time': DateTime.now().toIso8601String(),
           });
-          _mockGroups[targetGroupIndex] = _mockGroups[targetGroupIndex].copyWith(guestbook: updatedGuestbook);
+          _mockGroups[targetGroupIndex] = _mockGroups[targetGroupIndex]
+              .copyWith(guestbook: updatedGuestbook);
         } else {
           _mockGroups[targetGroupIndex] = group.copyWith(bossCurrentHp: nextHp);
         }
-        
+
         _triggerGroupDetailUpdate(group.groupId);
       }
     }
@@ -881,35 +1004,42 @@ class MockSocialService implements SocialService {
     if (_rand.nextDouble() > 0.85 && _mockGroups.isNotEmpty) {
       final targetGroupIndex = _rand.nextInt(_mockGroups.length);
       final group = _mockGroups[targetGroupIndex];
-      final randomMembers = group.members.where((m) => m.startsWith('mock_user_')).toList();
-      
+      final randomMembers =
+          group.members.where((m) => m.startsWith('mock_user_')).toList();
+
       if (randomMembers.isNotEmpty) {
-        final randomMemberUid = randomMembers[_rand.nextInt(randomMembers.length)];
-        
+        final randomMemberUid =
+            randomMembers[_rand.nextInt(randomMembers.length)];
+
         if (!group.checkedInMembers.contains(randomMemberUid)) {
-          final randomMate = _mockMates.firstWhere((m) => m.uid == randomMemberUid);
+          final randomMate =
+              _mockMates.firstWhere((m) => m.uid == randomMemberUid);
           final isLate = _rand.nextDouble() > 0.7; // 30% 확률로 지각 출석 시뮬레이션
-          
-          final updatedCheckedIn = List<String>.from(group.checkedInMembers)..add(randomMemberUid);
-          final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
-          
+
+          final updatedCheckedIn = List<String>.from(group.checkedInMembers)
+            ..add(randomMemberUid);
+          final updatedGuestbook =
+              List<Map<String, dynamic>>.from(group.guestbook);
+
           final isMeetDay = isMeetDayToday(group.meetDays, DateTime.now());
           if (isLate && isMeetDay && group.meetTime != 'none') {
             updatedGuestbook.add({
               'uid': 'system',
               'nickname': '🚨 몰두 시스템',
-              'message': '${randomMate.nickname} 님이 약속 시각에 지각하여 벌금 💎${group.penaltyGems} 차감되었습니다. 😭',
+              'message':
+                  '${randomMate.nickname} 님이 약속 시각에 지각하여 벌금 💎${group.penaltyGems} 차감되었습니다. 😭',
               'time': DateTime.now().toIso8601String(),
             });
           } else {
             updatedGuestbook.add({
               'uid': 'system',
               'nickname': '🚨 몰두 시스템',
-              'message': '${randomMate.nickname} 님이 오늘 모임방에 출석 완료! 🌱 (출석 보상 💎5 지급)',
+              'message':
+                  '${randomMate.nickname} 님이 오늘 모임방에 출석 완료! 🌱 (출석 보상 💎5 지급)',
               'time': DateTime.now().toIso8601String(),
             });
           }
-          
+
           _mockGroups[targetGroupIndex] = group.copyWith(
             checkedInMembers: updatedCheckedIn,
             guestbook: updatedGuestbook,
@@ -923,21 +1053,32 @@ class MockSocialService implements SocialService {
     if (_rand.nextDouble() > 0.92 && _mockGroups.isNotEmpty) {
       final targetGroupIndex = _rand.nextInt(_mockGroups.length);
       final group = _mockGroups[targetGroupIndex];
-      final randomMembers = group.members.where((m) => m.startsWith('mock_user_')).toList();
+      final randomMembers =
+          group.members.where((m) => m.startsWith('mock_user_')).toList();
       if (randomMembers.isNotEmpty) {
-        final randomMemberUid = randomMembers[_rand.nextInt(randomMembers.length)];
-        final randomMate = _mockMates.firstWhere((m) => m.uid == randomMemberUid);
-        final mockMessages = ['오늘 목표는 2시간 채우기!', '보스 물리치고 꼭 젬 받아요 다들 💥', '뽀모도로 타이머 시작합니당', '독서 몰입 완료! 머리가 맑아지네요 🌱', '오늘도 지각 안하고 출첵 완료!'];
-        
-        final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
+        final randomMemberUid =
+            randomMembers[_rand.nextInt(randomMembers.length)];
+        final randomMate =
+            _mockMates.firstWhere((m) => m.uid == randomMemberUid);
+        final mockMessages = [
+          '오늘 목표는 2시간 채우기!',
+          '보스 물리치고 꼭 젬 받아요 다들 💥',
+          '뽀모도로 타이머 시작합니당',
+          '독서 몰입 완료! 머리가 맑아지네요 🌱',
+          '오늘도 지각 안하고 출첵 완료!'
+        ];
+
+        final updatedGuestbook =
+            List<Map<String, dynamic>>.from(group.guestbook);
         updatedGuestbook.add({
           'uid': randomMemberUid,
           'nickname': randomMate.nickname,
           'message': mockMessages[_rand.nextInt(mockMessages.length)],
           'time': DateTime.now().toIso8601String(),
         });
-        
-        _mockGroups[targetGroupIndex] = group.copyWith(guestbook: updatedGuestbook);
+
+        _mockGroups[targetGroupIndex] =
+            group.copyWith(guestbook: updatedGuestbook);
         _triggerGroupDetailUpdate(group.groupId);
       }
     }
@@ -948,26 +1089,32 @@ class MockSocialService implements SocialService {
   }
 
   void _triggerGroupDetailUpdate(String groupId) {
-    if (_groupDetailControllers.containsKey(groupId) && !_groupDetailControllers[groupId]!.isClosed) {
+    if (_groupDetailControllers.containsKey(groupId) &&
+        !_groupDetailControllers[groupId]!.isClosed) {
       final grp = _mockGroups.firstWhere((g) => g.groupId == groupId);
       _groupDetailControllers[groupId]!.add(grp);
     }
   }
 
   void _broadcastLiveMates() {
-    if (!_liveMatesController.isClosed) _liveMatesController.add(List.from(_mockMates));
+    if (!_liveMatesController.isClosed) {
+      _liveMatesController.add(List.from(_mockMates));
+    }
   }
 
   void _broadcastLeagueMates() {
     if (!_leagueMatesController.isClosed) {
       final sortedMates = List<MateStatus>.from(_mockMates);
-      sortedMates.sort((a, b) => b.todayFocusMinutes.compareTo(a.todayFocusMinutes));
+      sortedMates
+          .sort((a, b) => b.todayFocusMinutes.compareTo(a.todayFocusMinutes));
       _leagueMatesController.add(sortedMates);
     }
   }
 
   void _broadcastGroups() {
-    if (!_groupsController.isClosed) _groupsController.add(List.from(_mockGroups));
+    if (!_groupsController.isClosed) {
+      _groupsController.add(List.from(_mockGroups));
+    }
   }
 
   @override
@@ -976,18 +1123,22 @@ class MockSocialService implements SocialService {
     if (category == '전체') {
       return _liveMatesController.stream;
     } else {
-      return _liveMatesController.stream.map((list) => list.where((m) => m.category == category).toList());
+      return _liveMatesController.stream
+          .map((list) => list.where((m) => m.category == category).toList());
     }
   }
 
   @override
-  Stream<List<MateStatus>> getLeagueMatesStream({required String category, required String myUid}) {
+  Stream<List<MateStatus>> getLeagueMatesStream(
+      {required String category, required String myUid}) {
     Future.microtask(() => _broadcastLeagueMates());
     return _leagueMatesController.stream.map((list) {
       if (category == '전체') {
         return list;
       } else {
-        return list.where((m) => m.category == category || m.uid == myUid).toList();
+        return list
+            .where((m) => m.category == category || m.uid == myUid)
+            .toList();
       }
     });
   }
@@ -1025,14 +1176,16 @@ class MockSocialService implements SocialService {
     if (category == '전체') {
       return _groupsController.stream;
     } else {
-      return _groupsController.stream.map((list) => list.where((g) => g.category == category).toList());
+      return _groupsController.stream
+          .map((list) => list.where((g) => g.category == category).toList());
     }
   }
 
   @override
   Stream<MoldoGroup> getGroupDetailStream(String groupId) {
     if (!_groupDetailControllers.containsKey(groupId)) {
-      _groupDetailControllers[groupId] = StreamController<MoldoGroup>.broadcast();
+      _groupDetailControllers[groupId] =
+          StreamController<MoldoGroup>.broadcast();
     }
     Future.microtask(() {
       final grp = _mockGroups.firstWhere((g) => g.groupId == groupId);
@@ -1042,7 +1195,8 @@ class MockSocialService implements SocialService {
   }
 
   @override
-  Stream<List<MateStatus>> getGroupMembersStatusStream(List<String> memberUids) {
+  Stream<List<MateStatus>> getGroupMembersStatusStream(
+      List<String> memberUids) {
     return _liveMatesController.stream.map((allMates) {
       return allMates.where((mate) => memberUids.contains(mate.uid)).toList();
     });
@@ -1075,7 +1229,8 @@ class MockSocialService implements SocialService {
 
   @override
   Future<bool> joinGroupByInviteCode(String inviteCode, String uid) async {
-    final index = _mockGroups.indexWhere((g) => g.inviteCode == inviteCode.toUpperCase());
+    final index =
+        _mockGroups.indexWhere((g) => g.inviteCode == inviteCode.toUpperCase());
     if (index == -1) {
       return false;
     }
@@ -1085,8 +1240,9 @@ class MockSocialService implements SocialService {
       membersList.add(uid);
     }
     final waiting = List<String>.from(grp.waitingMembers)..remove(uid);
-    
-    _mockGroups[index] = grp.copyWith(members: membersList, waitingMembers: waiting);
+
+    _mockGroups[index] =
+        grp.copyWith(members: membersList, waitingMembers: waiting);
     _broadcastGroups();
     _triggerGroupDetailUpdate(grp.groupId);
     return true;
@@ -1114,13 +1270,14 @@ class MockSocialService implements SocialService {
       final grp = _mockGroups[index];
       final membersList = List<String>.from(grp.members);
       final waiting = List<String>.from(grp.waitingMembers);
-      
+
       waiting.remove(targetUid);
       if (!membersList.contains(targetUid)) {
         membersList.add(targetUid);
       }
 
-      _mockGroups[index] = grp.copyWith(members: membersList, waitingMembers: waiting);
+      _mockGroups[index] =
+          grp.copyWith(members: membersList, waitingMembers: waiting);
       _broadcastGroups();
       _triggerGroupDetailUpdate(groupId);
     }
@@ -1132,7 +1289,7 @@ class MockSocialService implements SocialService {
     if (index != -1) {
       final grp = _mockGroups[index];
       final waiting = List<String>.from(grp.waitingMembers);
-      
+
       waiting.remove(targetUid);
       _mockGroups[index] = grp.copyWith(waitingMembers: waiting);
       _broadcastGroups();
@@ -1141,7 +1298,8 @@ class MockSocialService implements SocialService {
   }
 
   @override
-  Future<void> postGuestbookMessage(String groupId, String uid, String nickname, String message) async {
+  Future<void> postGuestbookMessage(
+      String groupId, String uid, String nickname, String message) async {
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
       final grp = _mockGroups[index];
@@ -1169,15 +1327,18 @@ class MockSocialService implements SocialService {
       if (nextHp <= 0) {
         // 격파 완료
         _mockGroups[index] = group.copyWith(bossCurrentHp: 0);
-        final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
+        final updatedGuestbook =
+            List<Map<String, dynamic>>.from(group.guestbook);
         updatedGuestbook.add({
           'uid': 'system',
           'nickname': '🚨 몰두 시스템',
-          'message': '축하합니다! ${group.bossName} 격파 완료! 보상 💎 ${group.bossRewardGems} 획득!',
+          'message':
+              '축하합니다! ${group.bossName} 격파 완료! 보상 💎 ${group.bossRewardGems} 획득!',
           'time': DateTime.now().toIso8601String(),
         });
-        _mockGroups[index] = _mockGroups[index].copyWith(guestbook: updatedGuestbook);
-        
+        _mockGroups[index] =
+            _mockGroups[index].copyWith(guestbook: updatedGuestbook);
+
         // 젬 즉시 포상 지급
         await rewardGroupMembers(groupId, group.bossRewardGems);
       } else {
@@ -1193,10 +1354,16 @@ class MockSocialService implements SocialService {
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
       final group = _mockGroups[index];
-      final monsters = ['유튜브 마왕 📱', '침대 슬라임 🛌', '웹툰 정령 💻', '인스타 골렘 📸', '게으름 드래곤 🐉'];
+      final monsters = [
+        '유튜브 마왕 📱',
+        '침대 슬라임 🛌',
+        '웹툰 정령 💻',
+        '인스타 골렘 📸',
+        '게으름 드래곤 🐉'
+      ];
       final newBossName = monsters[_rand.nextInt(monsters.length)];
       final newMaxHp = 800 + _rand.nextInt(12) * 100;
-      
+
       _mockGroups[index] = group.copyWith(
         bossName: newBossName,
         bossMaxHp: newMaxHp,
@@ -1210,25 +1377,28 @@ class MockSocialService implements SocialService {
 
   @override
   Future<void> rewardGroupMembers(String groupId, int gemsAmount) async {
-    final myUid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
+    final myUid = currentUserUid;
     final box = await Hive.openBox('settings_$myUid');
     final currentGems = box.get('moldo_gems', defaultValue: 0) as int;
     await box.put('moldo_gems', currentGems + gemsAmount);
   }
 
   @override
-  Future<void> checkInGroup(String groupId, String uid, {required bool isLate}) async {
+  Future<void> checkInGroup(String groupId, String uid,
+      {required bool isLate}) async {
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
       final group = _mockGroups[index];
       if (group.checkedInMembers.contains(uid)) return;
 
-      final updatedCheckedIn = List<String>.from(group.checkedInMembers)..add(uid);
+      final updatedCheckedIn = List<String>.from(group.checkedInMembers)
+        ..add(uid);
       final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
-      
-      final myUid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
+
+      final myUid = currentUserUid;
       final box = await Hive.openBox('settings_$myUid');
-      final nickname = box.get('nickname', defaultValue: '나 (테스트 유저)') as String;
+      final nickname =
+          box.get('nickname', defaultValue: '나 (테스트 유저)') as String;
       final currentGems = box.get('moldo_gems', defaultValue: 0) as int;
 
       if (isLate) {
@@ -1279,14 +1449,16 @@ class MockSocialService implements SocialService {
   }
 
   @override
-  Future<void> delegateCreator(String groupId, String currentUid, String newCreatorUid) async {
+  Future<void> delegateCreator(
+      String groupId, String currentUid, String newCreatorUid) async {
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
       final group = _mockGroups[index];
       final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
-      
+
       final currentBox = await Hive.openBox('settings_$currentUid');
-      final currentNickname = currentBox.get('nickname', defaultValue: '전 방장') as String;
+      final currentNickname =
+          currentBox.get('nickname', defaultValue: '전 방장') as String;
 
       updatedGuestbook.add({
         'uid': 'system',
@@ -1312,7 +1484,14 @@ class MockSocialService implements SocialService {
   }
 
   @override
-  Future<void> updateGroupSettings(String groupId, {String? name, String? description, String? meetTime, int? penaltyGems, List<int>? meetDays, int? targetStudySeconds, List<String>? focusSchedules}) async {
+  Future<void> updateGroupSettings(String groupId,
+      {String? name,
+      String? description,
+      String? meetTime,
+      int? penaltyGems,
+      List<int>? meetDays,
+      int? targetStudySeconds,
+      List<String>? focusSchedules}) async {
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
       final group = _mockGroups[index];
@@ -1339,15 +1518,17 @@ class MockSocialService implements SocialService {
 
       final updatedExcused = List<String>.from(group.excusedMembers)..add(uid);
       final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
-      
-      final myUid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
+
+      final myUid = currentUserUid;
       final box = await Hive.openBox('settings_$myUid');
-      final nickname = box.get('nickname', defaultValue: '나 (테스트 유저)') as String;
+      final nickname =
+          box.get('nickname', defaultValue: '나 (테스트 유저)') as String;
 
       updatedGuestbook.add({
         'uid': 'system',
         'nickname': '🚨 몰두 시스템',
-        'message': '$nickname 메이트가 부득이한 사정으로 사전 불참을 신청했습니다. 오늘 지각 젬 차감이 면제됩니다. ✈️',
+        'message':
+            '$nickname 메이트가 부득이한 사정으로 사전 불참을 신청했습니다. 오늘 지각 젬 차감이 면제됩니다. ✈️',
         'time': DateTime.now().toIso8601String(),
       });
 
@@ -1361,7 +1542,8 @@ class MockSocialService implements SocialService {
   }
 
   @override
-  Future<void> reportGuestbookMessage(String groupId, String messageTime) async {
+  Future<void> reportGuestbookMessage(
+      String groupId, String messageTime) async {
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
       final group = _mockGroups[index];
@@ -1384,7 +1566,8 @@ class MockSocialService implements SocialService {
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
       final group = _mockGroups[index];
-      final updatedMembers = List<String>.from(group.members)..remove(targetUid);
+      final updatedMembers = List<String>.from(group.members)
+        ..remove(targetUid);
       final updatedKicked = List<String>.from(group.kickedMembers);
       if (!updatedKicked.contains(targetUid)) {
         updatedKicked.add(targetUid);
@@ -1399,14 +1582,15 @@ class MockSocialService implements SocialService {
   }
 
   @override
-  Future<void> reportGameScore(String groupId, String uid, String gameId, int score) async {
+  Future<void> reportGameScore(
+      String groupId, String uid, String gameId, int score) async {
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
       final group = _mockGroups[index];
       final scores = Map<String, dynamic>.from(group.gameScores);
       final userScores = Map<String, dynamic>.from(scores[uid] ?? {});
       final currentBest = userScores[gameId] ?? 0;
-      
+
       if (score > currentBest) {
         userScores[gameId] = score;
         scores[uid] = userScores;
@@ -1418,13 +1602,20 @@ class MockSocialService implements SocialService {
   }
 
   @override
-  Future<void> updateUserProfile(String uid, {int? gems, int? exp, int? level, int? streak, String? lastSuccessDate}) async {
+  Future<void> updateUserProfile(String uid,
+      {int? gems,
+      int? exp,
+      int? level,
+      int? streak,
+      String? lastSuccessDate}) async {
     final box = await Hive.openBox('settings_$uid');
     if (gems != null) await box.put('moldo_gems', gems);
     if (exp != null) await box.put('garden_exp', exp);
     if (level != null) await box.put('garden_level', level);
     if (streak != null) await box.put('streak_count', streak);
-    if (lastSuccessDate != null) await box.put('last_success_date', lastSuccessDate);
+    if (lastSuccessDate != null) {
+      await box.put('last_success_date', lastSuccessDate);
+    }
   }
 
   @override
@@ -1435,10 +1626,12 @@ class MockSocialService implements SocialService {
       'exp': box.get('garden_exp', defaultValue: 0) as int,
       'level': box.get('garden_level', defaultValue: 1) as int,
       'streak': box.get('streak_count', defaultValue: 0) as int,
-      'lastSuccessDate': box.get('last_success_date', defaultValue: '') as String,
+      'lastSuccessDate':
+          box.get('last_success_date', defaultValue: '') as String,
     };
   }
 
   @override
-  Future<void> migrateLocalDataToServer(String uid, Map<String, dynamic> localData) async {}
+  Future<void> migrateLocalDataToServer(
+      String uid, Map<String, dynamic> localData) async {}
 }

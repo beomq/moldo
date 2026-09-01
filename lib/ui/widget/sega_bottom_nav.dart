@@ -18,19 +18,20 @@ class SegaBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final _c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return Container(
       height: 72 + bottomPadding,
       decoration: BoxDecoration(
-        color: _c.neutralPrimaryStrong,
+        color: c.neutralPrimaryStrong,
         border: Border(
-          top: BorderSide(color: _c.borderDefault.withValues(alpha: 0.15), width: 1.5),
+          top: BorderSide(
+              color: c.borderDefault.withValues(alpha: 0.15), width: 1.5),
         ),
         boxShadow: [
           BoxShadow(
-            color: _c.dark.withValues(alpha: 0.3),
+            color: c.dark.withValues(alpha: 0.3),
             blurRadius: 0,
             offset: const Offset(0, -4),
           ),
@@ -56,7 +57,9 @@ class SegaBottomNav extends StatelessWidget {
                       height: 6,
                       margin: const EdgeInsets.only(bottom: 5),
                       decoration: BoxDecoration(
-                        color: selected ? _c.brand : _c.heading.withValues(alpha: 0.25),
+                        color: selected
+                            ? c.brand
+                            : c.heading.withValues(alpha: 0.25),
                         borderRadius: BorderRadius.circular(9999),
                       ),
                     ),
@@ -66,7 +69,7 @@ class SegaBottomNav extends StatelessWidget {
                         fontFamily: 'NeoDunggeunmoPro',
                         fontSize: selected ? 12 : 11,
                         letterSpacing: 1.2,
-                        color: selected ? _c.brandMedium : _c.bodySubtle,
+                        color: selected ? c.brandMedium : c.bodySubtle,
                         height: 1.0,
                       ),
                     ),

@@ -31,7 +31,8 @@ class AppToast {
     });
   }
 
-  static Color colorFor(AppToastType type, [Brightness brightness = Brightness.dark]) {
+  static Color colorFor(AppToastType type,
+      [Brightness brightness = Brightness.dark]) {
     final c = SegaColorTokens.forBrightness(brightness);
     switch (type) {
       case AppToastType.success:

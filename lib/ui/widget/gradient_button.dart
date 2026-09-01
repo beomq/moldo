@@ -46,7 +46,8 @@ class GradientButton extends StatelessWidget {
                   height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(c.heading.withValues(alpha: 0.7)),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                        c.heading.withValues(alpha: 0.7)),
                   ),
                 )
               : Text(

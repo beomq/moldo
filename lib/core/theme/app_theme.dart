@@ -48,8 +48,9 @@ class SegaAppTheme {
         titleTextStyle: textTheme.titleLarge?.copyWith(color: c.heading),
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
-          statusBarIconBrightness:
-              c.brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+          statusBarIconBrightness: c.brightness == Brightness.dark
+              ? Brightness.light
+              : Brightness.dark,
           statusBarBrightness: c.brightness,
         ),
       ),
@@ -129,7 +130,7 @@ class SegaAppTheme {
         errorStyle: textTheme.bodySmall?.copyWith(color: c.fgDanger),
       ),
       // Card
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: c.neutralPrimaryMedium,
         elevation: 0,
         shape: RoundedRectangleBorder(
@@ -139,7 +140,7 @@ class SegaAppTheme {
         margin: EdgeInsets.zero,
       ),
       // Dialog
-      dialogTheme: DialogTheme(
+      dialogTheme: DialogThemeData(
         backgroundColor: c.neutralPrimary,
         elevation: 0,
         shape: RoundedRectangleBorder(

@@ -1,14 +1,13 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/status.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/live_activity_manager.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/model/weekly_routine.dart';
-import 'package:intl/intl.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/data/model/session_config.dart';
@@ -923,11 +922,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // --- 기존의 데이터 관리 및 문자열 유틸 함수 유지 ---
   String getUserUid() {
-    try {
-      return FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
-    } catch (_) {
-      return 'local_test_user';
-    }
+    return currentUserUid;
   }
 
   Duration stringToDuration(String input) =>

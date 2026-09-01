@@ -12,6 +12,13 @@ const _androidEnvironment = <String>[
   'MOLDO_ANDROID_APPLICATION_ID',
 ];
 
+const _gradleEnvironment = <String>[
+  'MOLDO_ANDROID_KEYSTORE_PATH',
+  'MOLDO_ANDROID_KEYSTORE_PASSWORD',
+  'MOLDO_ANDROID_KEY_ALIAS',
+  'MOLDO_ANDROID_KEY_PASSWORD',
+];
+
 void main() {
   final root = Directory.current.path;
   final materializer = '$root/scripts/ci/materialize_signing.dart';
@@ -114,15 +121,47 @@ void main() {
     }
   });
 
-  test('Gradle release signing is fail-closed and never debug-backed', () {
+  test('Gradle consumes only materialized signing values and gates task graph',
+      () {
     final gradle = File('$root/android/app/build.gradle').readAsStringSync();
 
     expect(gradle, isNot(contains('signingConfig signingConfigs.debug')));
     expect(gradle, contains('missing release signing configuration'));
-    for (final name in _androidEnvironment) {
+    for (final name in _gradleEnvironment) {
       expect(gradle, contains(name));
     }
-    expect(gradle, contains('MOLDO_ANDROID_KEYSTORE_PATH'));
+    expect(gradle, isNot(contains('MOLDO_ANDROID_KEYSTORE_B64')));
+    expect(gradle, isNot(contains('MOLDO_ANDROID_CERT_SHA256')));
+    expect(gradle, isNot(contains('MOLDO_ANDROID_APPLICATION_ID')));
+    expect(gradle, contains('gradle.taskGraph.whenReady'));
+    expect(gradle, contains('graph.allTasks.any'));
+  });
+
+  test('Android workflows materialize, build production, and always clean up',
+      () {
+    final staging = File(
+      '$root/.github/workflows/build-staging.yaml',
+    ).readAsStringSync();
+    final production = File(
+      '$root/.github/workflows/deploy-prod.yaml',
+    ).readAsStringSync();
+
+    for (final workflow in <String>[staging, production]) {
+      for (final name in _androidEnvironment) {
+        expect(workflow, contains(name));
+      }
+      expect(workflow, contains('materialize_signing.dart android'));
+      expect(workflow, contains(r'$RUNNER_TEMP'));
+      expect(workflow, contains('MOLDO_ANDROID_KEYSTORE_PATH='));
+      expect(workflow, contains('--dart-define=ENV=prod'));
+      expect(workflow, contains('--dart-define=SENTRY_DSN='));
+      expect(workflow, contains('if: always()'));
+    }
+
+    final verification = production.indexOf('verify_android_artifact.dart');
+    final upload = production.indexOf('r0adkll/upload-google-play@v1');
+    expect(verification, greaterThan(0));
+    expect(upload, greaterThan(verification));
   });
 }
 

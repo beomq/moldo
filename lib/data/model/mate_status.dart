@@ -67,7 +67,8 @@ class MateStatus {
           ? DateTime.parse(map['startTime'])
           : DateTime.now(),
       todayFocusMinutes: map['todayFocusMinutes'] ?? 0,
-      weeklyGardenData: List<int>.from(map['weeklyGardenData'] ?? [0, 0, 0, 0, 0, 0, 0]),
+      weeklyGardenData:
+          List<int>.from(map['weeklyGardenData'] ?? [0, 0, 0, 0, 0, 0, 0]),
       reactionCount: map['reactionCount'] ?? 0,
       timerState: map['timerState'] ?? 'idle',
       targetDurationMinutes: map['targetDurationMinutes'] ?? 0,
@@ -106,8 +107,10 @@ class MateStatus {
       weeklyGardenData: weeklyGardenData ?? this.weeklyGardenData,
       reactionCount: reactionCount ?? this.reactionCount,
       timerState: timerState ?? this.timerState,
-      targetDurationMinutes: targetDurationMinutes ?? this.targetDurationMinutes,
-      currentSessionStartTime: currentSessionStartTime ?? this.currentSessionStartTime,
+      targetDurationMinutes:
+          targetDurationMinutes ?? this.targetDurationMinutes,
+      currentSessionStartTime:
+          currentSessionStartTime ?? this.currentSessionStartTime,
     );
   }
 

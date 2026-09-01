@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/data/model/moldo_group.dart';
@@ -59,7 +59,7 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
       _isSubmitting = true;
     });
 
-    final myUid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
+    final myUid = currentUserUid;
     final groupId = 'group_${DateTime.now().millisecondsSinceEpoch}';
     final inviteCode = MoldoGroup.generateInviteCode();
 
@@ -154,8 +154,12 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                   label: '모임 이름',
                   hint: '예: 모여서 코딩해요, 아침 6시 미라클',
                   validator: (value) {
-                    if (value == null || value.trim().isEmpty) return '모임 이름을 입력해 주세요.';
-                    if (value.length > 20) return '이름은 20자 이내로 설정해 주세요.';
+                    if (value == null || value.trim().isEmpty) {
+                      return '모임 이름을 입력해 주세요.';
+                    }
+                    if (value.length > 20) {
+                      return '이름은 20자 이내로 설정해 주세요.';
+                    }
                     return null;
                   },
                 ),
@@ -165,12 +169,13 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                   label: '모임 한 줄 소개',
                   hint: '예: 매주 화/목 저녁에 모여 집중하는 방입니다.',
                   validator: (value) {
-                    if (value == null || value.trim().isEmpty) return '소개글을 입력해 주세요.';
+                    if (value == null || value.trim().isEmpty) {
+                      return '소개글을 입력해 주세요.';
+                    }
                     return null;
                   },
                 ),
                 const SizedBox(height: 16),
-
                 Text(
                   '카테고리',
                   style: SegaTextStyles.caption.copyWith(
@@ -187,12 +192,12 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                             label: cat,
                             selected: _selectedCategory == cat,
                             accentColor: c.brand,
-                            onTap: () => setState(() => _selectedCategory = cat),
+                            onTap: () =>
+                                setState(() => _selectedCategory = cat),
                           ))
                       .toList(),
                 ),
                 const SizedBox(height: 16),
-
                 const SectionLabel('모임 요일'),
                 const SizedBox(height: 8),
                 WeekdaySelector(
@@ -214,7 +219,6 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                   onChanged: (list) => setState(() => _focusSchedules = list),
                 ),
                 const SizedBox(height: 16),
-
                 Text(
                   '최소 가입 레벨 제한',
                   style: SegaTextStyles.caption.copyWith(
@@ -236,7 +240,6 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                       .toList(),
                 ),
                 const SizedBox(height: 16),
-
                 Text(
                   '모임 공개 여부 설정',
                   style: SegaTextStyles.caption.copyWith(
@@ -249,20 +252,27 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                   children: [
                     Expanded(
                       child: GestureDetector(
-                        onTap: () => setState(() => _isApprovalRequired = false),
+                        onTap: () =>
+                            setState(() => _isApprovalRequired = false),
                         child: SegaCard(
-                          backgroundColor: !_isApprovalRequired ? c.neutralPrimaryMedium : c.neutralPrimaryMedium,
-                          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                          backgroundColor: !_isApprovalRequired
+                              ? c.neutralPrimaryMedium
+                              : c.neutralPrimaryMedium,
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 12, horizontal: 8),
                           child: Column(
                             children: [
                               Icon(Icons.public_rounded,
-                                  color: !_isApprovalRequired ? c.tertiaryBrandStrong : c.bodySubtle,
+                                  color: !_isApprovalRequired
+                                      ? c.tertiaryBrandStrong
+                                      : c.bodySubtle,
                                   size: 20),
                               const SizedBox(height: 6),
                               Text(
                                 '공개 모임방',
                                 style: SegaTextStyles.caption.copyWith(
-                                  color: !_isApprovalRequired ? c.heading : c.body,
+                                  color:
+                                      !_isApprovalRequired ? c.heading : c.body,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -288,18 +298,24 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                       child: GestureDetector(
                         onTap: () => setState(() => _isApprovalRequired = true),
                         child: SegaCard(
-                          backgroundColor: _isApprovalRequired ? c.secondaryBrandSofter : c.neutralPrimaryMedium,
-                          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                          backgroundColor: _isApprovalRequired
+                              ? c.secondaryBrandSofter
+                              : c.neutralPrimaryMedium,
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 12, horizontal: 8),
                           child: Column(
                             children: [
                               Icon(Icons.lock_rounded,
-                                  color: _isApprovalRequired ? c.secondaryBrand : c.bodySubtle,
+                                  color: _isApprovalRequired
+                                      ? c.secondaryBrand
+                                      : c.bodySubtle,
                                   size: 20),
                               const SizedBox(height: 6),
                               Text(
                                 '비공개 모임방',
                                 style: SegaTextStyles.caption.copyWith(
-                                  color: _isApprovalRequired ? c.heading : c.body,
+                                  color:
+                                      _isApprovalRequired ? c.heading : c.body,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -323,7 +339,6 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                   ],
                 ),
                 const SizedBox(height: 16),
-
                 MeetTimeSelector(
                   meetTime: _meetTime,
                   penaltyGems: _penaltyGems,

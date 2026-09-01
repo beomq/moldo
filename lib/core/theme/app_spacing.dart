@@ -54,14 +54,10 @@ class SegaShadows {
     ];
   }
 
-  static List<BoxShadow> shadow2xs(Color dark) =>
-      solid(color: dark, offset: 2);
-  static List<BoxShadow> shadowXs(Color dark) =>
-      solid(color: dark, offset: 4);
-  static List<BoxShadow> shadowSm(Color dark) =>
-      solid(color: dark, offset: 6);
-  static List<BoxShadow> shadowMd(Color dark) =>
-      solid(color: dark, offset: 8);
+  static List<BoxShadow> shadow2xs(Color dark) => solid(color: dark, offset: 2);
+  static List<BoxShadow> shadowXs(Color dark) => solid(color: dark, offset: 4);
+  static List<BoxShadow> shadowSm(Color dark) => solid(color: dark, offset: 6);
+  static List<BoxShadow> shadowMd(Color dark) => solid(color: dark, offset: 8);
   static List<BoxShadow> shadowLg(Color brand) =>
       solid(color: brand, offset: 8);
 
@@ -115,7 +111,9 @@ class SegaShadows {
 
     return [
       _ring(
-          color: c.danger.withValues(alpha: alpha), inner: step * 4, outer: step * 5),
+          color: c.danger.withValues(alpha: alpha),
+          inner: step * 4,
+          outer: step * 5),
       _ring(
           color: c.quaternaryBrand.withValues(alpha: alpha),
           inner: step * 3,
@@ -128,14 +126,14 @@ class SegaShadows {
           color: c.secondaryBrand.withValues(alpha: alpha),
           inner: step,
           outer: step * 2),
-      _ring(
-          color: c.brand.withValues(alpha: alpha), inner: 0, outer: step),
+      _ring(color: c.brand.withValues(alpha: alpha), inner: 0, outer: step),
     ];
   }
 
   /// Button 아래 offset block shadow.
-  static List<BoxShadow> buttonBlock(SegaColorTokens c, Color color) =>
-      solid(color: color.withValues(alpha: 0.85), offset: SegaSpacing.buttonPressOffset);
+  static List<BoxShadow> buttonBlock(SegaColorTokens c, Color color) => solid(
+      color: color.withValues(alpha: 0.85),
+      offset: SegaSpacing.buttonPressOffset);
 }
 
 /// 하위호환용. 신규 코드는 [SegaSpacing] 사용.

@@ -49,7 +49,7 @@ class MeetTimeSelector extends StatelessWidget {
             const Expanded(child: SectionLabel('출석 약속 시각')),
             Switch(
               value: _enabled,
-              activeColor: c.success,
+              activeThumbColor: c.success,
               onChanged: (v) => onMeetTimeChanged(v ? '21:00' : 'none'),
             ),
           ],
@@ -74,8 +74,7 @@ class MeetTimeSelector extends StatelessWidget {
                   Text(meetTime,
                       style: SegaTextStyles.body.copyWith(
                           color: c.heading, fontWeight: FontWeight.bold)),
-                  Icon(Icons.access_time_rounded,
-                      color: c.heading, size: 18),
+                  Icon(Icons.access_time_rounded, color: c.heading, size: 18),
                 ],
               ),
             ),

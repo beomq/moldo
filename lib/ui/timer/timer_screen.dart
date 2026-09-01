@@ -1,8 +1,6 @@
-import 'dart:ui';
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:lottie/lottie.dart';
 import 'package:moldo/core/status.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
@@ -16,16 +14,15 @@ import 'package:moldo/ui/widget/sega_card.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
 import 'package:moldo/ui/widget/sega_text_field.dart';
 import 'package:moldo/ui/widget/custom_time_text.dart';
-import 'package:moldo/ui/input/study_time_input_screen.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/ui/settings/game_zone_screen.dart';
 import 'package:moldo/data/model/moldo_group.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:moldo/main.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/utils/content_filter.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
 
@@ -57,9 +54,6 @@ class TimerScreen extends StatefulWidget {
 
 class _TimerScreenState extends State<TimerScreen> {
   late final TimerViewModel _viewModel;
-  int _accumulatedDays = 0;
-  Map<String, dynamic>? _roadmap;
-  bool _isLoadingRoadmap = true;
   bool _isLastSocialFocusing = false;
   String _currentCategory = '공부';
   String _currentSubject = '';
@@ -102,21 +96,8 @@ class _TimerScreenState extends State<TimerScreen> {
     });
 
     _viewModel.addListener(_onViewModelChange);
-    _loadRoadmapData();
     _loadGroupSettings();
     _loadQuickStartMemo();
-  }
-
-  Future<void> _loadRoadmapData() async {
-    final days = await _viewModel.getAccumulatedFocusDays();
-    final roadmap = await _viewModel.getProgressRoadmap();
-    if (mounted) {
-      setState(() {
-        _accumulatedDays = days;
-        _roadmap = roadmap;
-        _isLoadingRoadmap = false;
-      });
-    }
   }
 
   Future<void> _applyTimerConfig({
@@ -136,7 +117,6 @@ class _TimerScreenState extends State<TimerScreen> {
       preset: preset ?? current.preset,
     );
     await _viewModel.saveSessionConfig(config);
-    await _loadRoadmapData();
   }
 
   @override
@@ -155,7 +135,6 @@ class _TimerScreenState extends State<TimerScreen> {
             widget.maxBreakTime == Duration.zero ? null : widget.maxBreakTime,
         preset: widget.presetType,
       );
-      _loadRoadmapData();
     }
   }
 
@@ -197,9 +176,9 @@ class _TimerScreenState extends State<TimerScreen> {
     if (focusSubject != null) _currentSubject = focusSubject;
     if (statusMessage != null) _currentStatusMessage = statusMessage;
 
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
-    final nickname = FirebaseAuth.instance.currentUser?.displayName ?? '테스트 유저';
-    final profileUrl = FirebaseAuth.instance.currentUser?.photoURL;
+    final uid = currentUserUid;
+    final nickname = currentUserDisplayName;
+    final profileUrl = currentUserPhotoUrl;
 
     // 오늘 누적 공부 분 구하기
     int todayFocusMinutes = 0;
@@ -273,7 +252,7 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   Future<void> _loadGroupSettings() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
+    final uid = currentUserUid;
     final box = await Hive.openBox('settings_$uid');
 
     final activeGroupId = box.get('active_group_id') as String?;
@@ -291,14 +270,13 @@ class _TimerScreenState extends State<TimerScreen> {
         // 모임은 하루 총 목표만 동기화한다. 한 번 집중하는 인터벌은 개인 레벨 코칭값을 유지한다.
         if (_viewModel.isGroupRuleApplied) {
           await _viewModel.setUserTargetGoal(activeGroupTargetSeconds);
-          await _loadRoadmapData();
         }
       }
     }
   }
 
   Future<void> _loadQuickStartMemo() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
+    final uid = currentUserUid;
     final box = await Hive.openBox('settings_$uid');
     if (!mounted) return;
 
@@ -323,7 +301,7 @@ class _TimerScreenState extends State<TimerScreen> {
     required String focusSubject,
     required String statusMessage,
   }) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
+    final uid = currentUserUid;
     final box = await Hive.openBox('settings_$uid');
     await box.put('last_focus_category', category);
     await box.put('last_focus_subject', focusSubject);
@@ -361,8 +339,7 @@ class _TimerScreenState extends State<TimerScreen> {
                     color: _c.brand.withValues(alpha: 0.1),
                     border: Border.all(color: _c.brand, width: 1.5),
                   ),
-                  child: Icon(Icons.bolt_rounded,
-                      color: _c.brand, size: 36),
+                  child: Icon(Icons.bolt_rounded, color: _c.brand, size: 36),
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -395,7 +372,9 @@ class _TimerScreenState extends State<TimerScreen> {
                 // 모임방 소감 한마디 남기기 입력창 (모임방이 연결된 경우에만 노출)
                 if (groupId != null) ...[
                   const SizedBox(height: 14),
-                  Divider(color: _c.borderDefault.withValues(alpha: 0.12), height: 1),
+                  Divider(
+                      color: _c.borderDefault.withValues(alpha: 0.12),
+                      height: 1),
                   const SizedBox(height: 12),
                   Align(
                     alignment: Alignment.centerLeft,
@@ -417,7 +396,9 @@ class _TimerScreenState extends State<TimerScreen> {
                 // 모임 레이드 정보 표시부
                 if (groupId != null && damage != null) ...[
                   const SizedBox(height: 16),
-                  Divider(color: _c.borderDefault.withValues(alpha: 0.12), height: 1),
+                  Divider(
+                      color: _c.borderDefault.withValues(alpha: 0.12),
+                      height: 1),
                   const SizedBox(height: 14),
                   StreamBuilder<MoldoGroup>(
                     stream: service.getGroupDetailStream(groupId),
@@ -487,7 +468,8 @@ class _TimerScreenState extends State<TimerScreen> {
                               child: LinearProgressIndicator(
                                 value: progress,
                                 minHeight: 6,
-                                backgroundColor: _c.borderDefault.withValues(alpha: 0.08),
+                                backgroundColor:
+                                    _c.borderDefault.withValues(alpha: 0.08),
                                 valueColor: AlwaysStoppedAnimation<Color>(
                                   Color.lerp(_c.danger, _c.orange, progress)!,
                                 ),
@@ -549,14 +531,12 @@ class _TimerScreenState extends State<TimerScreen> {
                   // 2. 비속어 필터링
                   final cleanedComment = ContentFilter.cleanText(comment);
 
-                  final uid = FirebaseAuth.instance.currentUser?.uid ??
-                      'local_test_user';
-                  final myNickname =
-                      FirebaseAuth.instance.currentUser?.displayName ??
-                          '테스트 유저';
+                  final uid = currentUserUid;
+                  final myNickname = currentUserDisplayName;
                   await service.postGuestbookMessage(
                       groupId, uid, myNickname, cleanedComment);
                 }
+                if (!context.mounted) return;
                 Navigator.pop(context);
               },
             ),
@@ -643,9 +623,7 @@ class _TimerScreenState extends State<TimerScreen> {
                               child: Text(
                                 cat,
                                 style: SegaTextStyles.caption.copyWith(
-                                  color: isSelected
-                                      ? _c.white
-                                      : _c.bodySubtle,
+                                  color: isSelected ? _c.white : _c.bodySubtle,
                                   fontWeight: isSelected
                                       ? FontWeight.bold
                                       : FontWeight.normal,
@@ -935,25 +913,6 @@ class _TimerScreenState extends State<TimerScreen> {
     );
   }
 
-
-  void _showSetupBottomSheet(BuildContext context) async {
-    final roadmap = await _viewModel.getProgressRoadmap();
-    final recommendedDuration = roadmap['recommendedDuration'] as Duration;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        return StudyTimeInputScreen(
-          onStudyStart: widget.onStudyStart,
-          recommendedDuration: recommendedDuration,
-          initialGoalDuration: Duration(seconds: _viewModel.targetGoalSeconds),
-        );
-      },
-    );
-  }
-
   void _showTherapyBottomSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
@@ -961,73 +920,6 @@ class _TimerScreenState extends State<TimerScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) {
         return const MeditationTherapyWidget();
-      },
-    );
-  }
-
-  void _showAchievementDialog(BuildContext context, double goalAchievement) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: SegaDialog(
-            kicker: '달성',
-            title: 'timer_ui.achievement_title'.tr(),
-            showCloseButton: false,
-            body: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Lottie.asset(
-                  'assets/finish.json',
-                  width: 180,
-                  height: 180,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Icon(Icons.workspace_premium_rounded,
-                        size: 80, color: _c.brand);
-                  },
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'timer_ui.achievement_desc'.tr(),
-                  style: SegaTextStyles.bodySmall.copyWith(color: _c.bodySubtle),
-                ),
-                const SizedBox(height: 4),
-                goalAchievement.isNaN
-                    ? Text(
-                        '0%',
-                        style: SegaTextStyles.pixelNumber.copyWith(color: _c.brand),
-                      )
-                    : Text(
-                        '${goalAchievement.toStringAsFixed(1)}%',
-                        style: SegaTextStyles.pixelNumber.copyWith(color: _c.brand),
-                      ),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _RewardChip(label: '+${_viewModel.lastEarnedGems}', caption: '젬'),
-                    const SizedBox(width: 12),
-                    _RewardChip(label: '+${_viewModel.lastEarnedExp}', caption: 'EXP'),
-                  ],
-                ),
-              ],
-            ),
-            actions: [
-              SegaButton(
-                label: 'timer_ui.go_to_garden'.tr(),
-                variant: SegaButtonVariant.brand,
-                fullWidth: true,
-                onPressed: () {
-                  Navigator.pop(context);
-                  widget.onGarden();
-                },
-              ),
-            ],
-          ),
-        );
       },
     );
   }
@@ -1058,7 +950,8 @@ class _TimerScreenState extends State<TimerScreen> {
               decoration: BoxDecoration(
                 border: Border(
                     top: BorderSide(
-                        color: _c.borderDefault.withValues(alpha: 0.2), width: 2)),
+                        color: _c.borderDefault.withValues(alpha: 0.2),
+                        width: 2)),
                 borderRadius:
                     const BorderRadius.vertical(top: Radius.circular(28)),
               ),
@@ -1086,59 +979,58 @@ class _TimerScreenState extends State<TimerScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: emojiScores.map((item) {
-                      final bool isSelected = selectedScore == item['score'];
-                      return GestureDetector(
-                        onTap: () {
-                          setModalState(() {
-                            selectedScore = item['score'];
-                          });
-                        },
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? _c.brand.withValues(alpha: 0.12)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
+                        final bool isSelected = selectedScore == item['score'];
+                        return GestureDetector(
+                          onTap: () {
+                            setModalState(() {
+                              selectedScore = item['score'];
+                            });
+                          },
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 12),
+                            decoration: BoxDecoration(
                               color: isSelected
-                                  ? _c.brand.withValues(alpha: 0.5)
+                                  ? _c.brand.withValues(alpha: 0.12)
                                   : Colors.transparent,
-                              width: 2,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: isSelected
+                                    ? _c.brand.withValues(alpha: 0.5)
+                                    : Colors.transparent,
+                                width: 2,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  item['emoji'],
+                                  style: const TextStyle(fontSize: 32),
+                                ),
+                                const SizedBox(height: 6),
+                                SizedBox(
+                                  width: 56,
+                                  child: Text(
+                                    item['label'],
+                                    style: SegaTextStyles.caption.copyWith(
+                                      fontSize: 11,
+                                      fontWeight: isSelected
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
+                                      color:
+                                          isSelected ? _c.brand : _c.bodySubtle,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          child: Column(
-                            children: [
-                              Text(
-                                item['emoji'],
-                                style: const TextStyle(fontSize: 32),
-                              ),
-                              const SizedBox(height: 6),
-                              SizedBox(
-                                width: 56,
-                                child: Text(
-                                  item['label'],
-                                  style: SegaTextStyles.caption.copyWith(
-                                    fontSize: 11,
-                                    fontWeight: isSelected
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
-                                    color: isSelected
-                                        ? _c.brand
-                                        : _c.bodySubtle,
-                                  ),
-                                  textAlign: TextAlign.center,
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 1,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }).toList(),
+                        );
+                      }).toList(),
                     ),
                   ),
                   const SizedBox(height: 28),
@@ -1156,14 +1048,12 @@ class _TimerScreenState extends State<TimerScreen> {
                       final points = elapsedMinutes * selectedScore;
 
                       // 모임 보스 레이드 타격 처리
-                      final uid = FirebaseAuth.instance.currentUser?.uid ??
-                          'local_test_user';
+                      final uid = currentUserUid;
                       final service = SocialServiceFactory.create();
 
                       if (_activeGroupId != null &&
                           _viewModel.isGroupRuleApplied) {
-                        await service.attackBoss(
-                            _activeGroupId!, points, uid);
+                        await service.attackBoss(_activeGroupId!, points, uid);
                       }
 
                       await _viewModel.finishSession(selectedScore);
@@ -1185,8 +1075,7 @@ class _TimerScreenState extends State<TimerScreen> {
                           groupId: _viewModel.isGroupRuleApplied
                               ? _activeGroupId
                               : null,
-                          damage:
-                              _viewModel.isGroupRuleApplied ? points : null,
+                          damage: _viewModel.isGroupRuleApplied ? points : null,
                         );
                       }
                     },
@@ -1301,9 +1190,8 @@ class _TimerScreenState extends State<TimerScreen> {
         primaryVariant = SegaButtonVariant.brand;
         secondaryText = '주제 설정';
         secondaryAction = () => _startStudyWithDialog();
-        secondaryVariant = isLight
-            ? SegaButtonVariant.brand
-            : SegaButtonVariant.dark;
+        secondaryVariant =
+            isLight ? SegaButtonVariant.brand : SegaButtonVariant.dark;
         break;
 
       case TimerPhase.focusing:
@@ -1535,7 +1423,6 @@ class _TimerScreenState extends State<TimerScreen> {
     );
   }
 
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -1585,40 +1472,40 @@ class _TimerScreenState extends State<TimerScreen> {
                   shadow: false,
                   padding: EdgeInsets.zero,
                   child: ListTile(
-                  dense: true,
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _c.secondaryBrandSoft,
-                    ),
-                    child: Text(
-                      '${(i / 2 + 1).toInt()}',
-                      style: SegaTextStyles.caption.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: _c.brand,
+                    dense: true,
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _c.secondaryBrandSoft,
+                      ),
+                      child: Text(
+                        '${(i / 2 + 1).toInt()}',
+                        style: SegaTextStyles.caption.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: _c.brand,
+                        ),
                       ),
                     ),
-                  ),
-                  title: Text(
-                    'timer_ui.study_session_duration'
-                        .tr(args: [_viewModel.formatDuration(studyDuration)]),
-                    style: SegaTextStyles.bodySmall.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: _c.heading,
+                    title: Text(
+                      'timer_ui.study_session_duration'
+                          .tr(args: [_viewModel.formatDuration(studyDuration)]),
+                      style: SegaTextStyles.bodySmall.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: _c.heading,
+                      ),
                     ),
-                  ),
-                  subtitle: Text(
-                    'timer_ui.break_session_duration'
-                        .tr(args: [_viewModel.formatDuration(breakDuration)]),
-                    style: SegaTextStyles.caption.copyWith(
-                      color: _c.bodySubtle,
+                    subtitle: Text(
+                      'timer_ui.break_session_duration'
+                          .tr(args: [_viewModel.formatDuration(breakDuration)]),
+                      style: SegaTextStyles.caption.copyWith(
+                        color: _c.bodySubtle,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          );
+            );
           }
           return Column(children: tiles);
         }
@@ -1650,8 +1537,7 @@ class _TimerScreenState extends State<TimerScreen> {
                             Text(
                               _viewModel.currentStatus == StudyStatus.studying
                                   ? _getPresetLabels()['studyTitle'] as String
-                                  : _getPresetLabels()['breakTitle']
-                                      as String,
+                                  : _getPresetLabels()['breakTitle'] as String,
                               style: SegaTextStyles.pixelH4.copyWith(
                                 color: _c.heading,
                               ),
@@ -1731,8 +1617,8 @@ class _TimerScreenState extends State<TimerScreen> {
                                   painter: CircularTimerPainter(
                                     progress: _viewModel.currentPhase ==
                                             TimerPhase.focusing
-                                        ? (_viewModel.targetStudyTime
-                                                    .inSeconds >
+                                        ? (_viewModel
+                                                    .targetStudyTime.inSeconds >
                                                 0
                                             ? (1.0 -
                                                 (_viewModel.time.inSeconds /
@@ -1752,7 +1638,8 @@ class _TimerScreenState extends State<TimerScreen> {
                                                             .inSeconds))
                                                 : 0.0)
                                             : 0.0,
-                                    baseColor: _c.borderDefault.withValues(alpha: 0.08),
+                                    baseColor: _c.borderDefault
+                                        .withValues(alpha: 0.08),
                                     progressColors: _viewModel.currentPhase ==
                                                 TimerPhase.focusing ||
                                             _viewModel.currentPhase ==
@@ -1842,9 +1729,8 @@ class _TimerScreenState extends State<TimerScreen> {
                                   size: 14, color: _c.brand),
                               const SizedBox(width: 4),
                               Text(
-                                'timer_ui.goal_achievement_rate'.tr(args: [
-                                  goalAchievement.toStringAsFixed(1)
-                                ]),
+                                'timer_ui.goal_achievement_rate'.tr(
+                                    args: [goalAchievement.toStringAsFixed(1)]),
                                 style: SegaTextStyles.caption.copyWith(
                                   color: _c.bodySubtle,
                                   fontWeight: FontWeight.bold,
@@ -1858,8 +1744,7 @@ class _TimerScreenState extends State<TimerScreen> {
                   ),
                   const SizedBox(height: 28),
 
-                  _buildActionButtons(
-                      _viewModel.currentPhase, goalAchievement),
+                  _buildActionButtons(_viewModel.currentPhase, goalAchievement),
 
                   const SizedBox(height: 32),
 
@@ -2180,7 +2065,6 @@ class _BreakTimeRouletteWidgetState extends State<BreakTimeRouletteWidget> {
   }
 }
 
-
 class _PresetChip extends StatelessWidget {
   final String label;
   final int seconds;
@@ -2279,7 +2163,9 @@ class TimerSettingPanel extends StatelessWidget {
   }
 
   Widget _testPresetCard(
-      {required bool selected, required bool disabled, required SegaColorTokens c}) {
+      {required bool selected,
+      required bool disabled,
+      required SegaColorTokens c}) {
     return Opacity(
       opacity: disabled ? 0.55 : 1,
       child: InkWell(
@@ -2291,9 +2177,7 @@ class TimerSettingPanel extends StatelessWidget {
             color: c.neutralPrimaryMedium,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: selected
-                  ? c.secondaryBrand
-                  : c.borderDefault,
+              color: selected ? c.secondaryBrand : c.borderDefault,
               width: 1.2,
             ),
           ),
@@ -2362,8 +2246,7 @@ class TimerSettingPanel extends StatelessWidget {
                     Expanded(
                       child: Row(
                         children: [
-                          Icon(Icons.group_rounded,
-                              color: c.brand, size: 18),
+                          Icon(Icons.group_rounded, color: c.brand, size: 18),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -2380,7 +2263,7 @@ class TimerSettingPanel extends StatelessWidget {
                     ),
                     Switch(
                       value: viewModel.isGroupRuleApplied,
-                      activeColor: c.brand,
+                      activeThumbColor: c.brand,
                       activeTrackColor: c.brandSoft,
                       inactiveThumbColor: c.bodySubtle,
                       inactiveTrackColor: c.neutralPrimarySoft,
@@ -2400,9 +2283,8 @@ class TimerSettingPanel extends StatelessWidget {
                       ? '• 모임은 오늘 총 목표만 적용합니다. 한 사이클 집중 시간은 개인 설정을 유지해요.'
                       : '• 모임 목표를 끄면 개인 목표로 진행합니다. 세션 완료 시 모임 보스를 타격하지 않습니다.',
                   style: SegaTextStyles.caption.copyWith(
-                    color: viewModel.isGroupRuleApplied
-                        ? c.heading
-                        : c.bodySubtle,
+                    color:
+                        viewModel.isGroupRuleApplied ? c.heading : c.bodySubtle,
                     height: 1.4,
                   ),
                 ),
@@ -2540,7 +2422,8 @@ class TimerSettingPanel extends StatelessWidget {
                   activeTrackColor: c.brand,
                   inactiveTrackColor: c.borderDefault.withValues(alpha: 0.1),
                   disabledActiveTrackColor: c.brand.withValues(alpha: 0.28),
-                  disabledInactiveTrackColor: c.borderDefault.withValues(alpha: 0.05),
+                  disabledInactiveTrackColor:
+                      c.borderDefault.withValues(alpha: 0.05),
                   trackHeight: 6.0,
                   thumbColor: c.brand,
                   disabledThumbColor: c.bodySubtle,
@@ -2699,8 +2582,7 @@ class TimerSettingPanel extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              Icon(Icons.autorenew_rounded,
-                  color: c.brand, size: 18),
+              Icon(Icons.autorenew_rounded, color: c.brand, size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(

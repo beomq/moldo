@@ -199,7 +199,9 @@ class _SegaButtonState extends State<SegaButton> {
       curve: Curves.easeOut,
       transform: Matrix4.translationValues(
         0,
-        disabled || isGhost ? 0 : (_pressed ? SegaSpacing.buttonPressOffset : 0),
+        disabled || isGhost
+            ? 0
+            : (_pressed ? SegaSpacing.buttonPressOffset : 0),
         0,
       ),
       padding: EdgeInsets.symmetric(

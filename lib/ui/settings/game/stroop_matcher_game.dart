@@ -80,7 +80,8 @@ class _StroopMatcherScreenState extends State<StroopMatcherScreen> {
                               children: [
                                 Text(
                                   '점수: $score',
-                                  style: SegaTextStyles.pixelNumberSmall.copyWith(
+                                  style:
+                                      SegaTextStyles.pixelNumberSmall.copyWith(
                                     color: c.cyan,
                                   ),
                                 ),
@@ -343,8 +344,7 @@ class TimerBarComponent extends PositionComponent {
     );
 
     // 현재 남은 시간 바
-    final barPaint = Paint()
-      ..color = progress > 0.4 ? _c.cyan : _c.danger;
+    final barPaint = Paint()..color = progress > 0.4 ? _c.cyan : _c.danger;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromLTWH(0, 0, barWidth * progress, size.y),

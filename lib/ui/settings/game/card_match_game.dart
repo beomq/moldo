@@ -256,9 +256,8 @@ class _CardMatchScreenState extends State<CardMatchScreen> {
                             ? '🎉 MISSION COMPLETE!'
                             : '👻 MISSION FAILED',
                         style: SegaTextStyles.pixelLabel.copyWith(
-                          color: _engine.isGameCleared
-                              ? c.fgSuccess
-                              : c.fgDanger,
+                          color:
+                              _engine.isGameCleared ? c.fgSuccess : c.fgDanger,
                         ),
                       ),
                       const SizedBox(height: SegaSpacing.xs),
@@ -331,7 +330,10 @@ class _CardItemWidget extends StatelessWidget {
                 ? Container(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        colors: [c.neutralPrimaryStrong, c.neutralPrimaryMedium],
+                        colors: [
+                          c.neutralPrimaryStrong,
+                          c.neutralPrimaryMedium
+                        ],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),

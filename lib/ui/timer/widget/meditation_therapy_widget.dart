@@ -10,7 +10,8 @@ class MeditationTherapyWidget extends StatefulWidget {
   const MeditationTherapyWidget({super.key});
 
   @override
-  State<MeditationTherapyWidget> createState() => _MeditationTherapyWidgetState();
+  State<MeditationTherapyWidget> createState() =>
+      _MeditationTherapyWidgetState();
 }
 
 class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
@@ -21,7 +22,8 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
   late AnimationController _breathingController;
   late Animation<double> _bubbleSizeAnimation;
   late Animation<double> _glowAnimation;
-  int _breathStage = 0; // 0: 들이쉬기(Inhale), 1: 멈추기(Hold), 2: 내쉬기(Exhale), 3: 멈추기(Hold)
+  int _breathStage =
+      0; // 0: 들이쉬기(Inhale), 1: 멈추기(Hold), 2: 내쉬기(Exhale), 3: 멈추기(Hold)
   bool _isBreathingActive = false;
   Timer? _countdownTimer;
   int _secondsLeftInStage = 4;
@@ -53,7 +55,8 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
     );
 
     _breathingController.addStatusListener((status) {
-      if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
+      if (status == AnimationStatus.completed ||
+          status == AnimationStatus.dismissed) {
         if (_isBreathingActive) {
           _advanceBreathStage();
         }
@@ -190,7 +193,8 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
           topLeft: Radius.circular(30),
           topRight: Radius.circular(30),
         ),
-        border: Border.all(color: _c.borderDefault.withValues(alpha: 0.12), width: 1.5),
+        border: Border.all(
+            color: _c.borderDefault.withValues(alpha: 0.12), width: 1.5),
         boxShadow: [
           BoxShadow(
             color: _c.black.withValues(alpha: 0.5),
@@ -354,7 +358,8 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
                     spreadRadius: glowRadius * 0.2,
                   ),
                 ],
-                border: Border.all(color: color.withValues(alpha: 0.5), width: 2),
+                border:
+                    Border.all(color: color.withValues(alpha: 0.5), width: 2),
               ),
               child: Center(
                 child: FittedBox(
@@ -394,7 +399,9 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
           label: _isBreathingActive
               ? context.tr('therapy.breath_stop')
               : context.tr('therapy.breath_start'),
-          variant: _isBreathingActive ? SegaButtonVariant.danger : SegaButtonVariant.brand,
+          variant: _isBreathingActive
+              ? SegaButtonVariant.danger
+              : SegaButtonVariant.brand,
           size: SegaButtonSize.base,
           icon: Icon(
             _isBreathingActive ? Icons.pause_rounded : Icons.play_arrow_rounded,
@@ -410,10 +417,22 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
   Widget _buildSoundGuideTab() {
     final soundPresets = [
       {'key': 'rain', 'icon': '🌧️', 'label': context.tr('therapy.sound_rain')},
-      {'key': 'forest', 'icon': '🌲', 'label': context.tr('therapy.sound_forest')},
+      {
+        'key': 'forest',
+        'icon': '🌲',
+        'label': context.tr('therapy.sound_forest')
+      },
       {'key': 'cafe', 'icon': '☕', 'label': context.tr('therapy.sound_cafe')},
-      {'key': 'bowl', 'icon': '🥣', 'label': context.tr('therapy.sound_singing_bowl')},
-      {'key': 'ocean', 'icon': '🌊', 'label': context.tr('therapy.sound_ocean')},
+      {
+        'key': 'bowl',
+        'icon': '🥣',
+        'label': context.tr('therapy.sound_singing_bowl')
+      },
+      {
+        'key': 'ocean',
+        'icon': '🌊',
+        'label': context.tr('therapy.sound_ocean')
+      },
     ];
 
     return Column(
@@ -441,19 +460,23 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
                     });
                   },
                   child: SegaCard(
-                    backgroundColor: isPlaying ? _c.secondaryBrandSoft : _c.neutralPrimarySoft,
+                    backgroundColor: isPlaying
+                        ? _c.secondaryBrandSoft
+                        : _c.neutralPrimarySoft,
                     padding: const EdgeInsets.all(12),
                     width: 90,
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(preset['icon']!, style: const TextStyle(fontSize: 22)),
+                        Text(preset['icon']!,
+                            style: const TextStyle(fontSize: 22)),
                         const SizedBox(height: 6),
                         Text(
                           preset['label']!,
                           style: SegaTextStyles.caption.copyWith(
                             color: isPlaying ? _c.white : _c.bodySubtle,
-                            fontWeight: isPlaying ? FontWeight.bold : FontWeight.normal,
+                            fontWeight:
+                                isPlaying ? FontWeight.bold : FontWeight.normal,
                           ),
                           textAlign: TextAlign.center,
                           maxLines: 1,
@@ -477,7 +500,9 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
           child: Row(
             children: [
               Icon(
-                _playingSoundKey != null ? Icons.music_note_rounded : Icons.music_off_rounded,
+                _playingSoundKey != null
+                    ? Icons.music_note_rounded
+                    : Icons.music_off_rounded,
                 color: _playingSoundKey != null ? _c.brand : _c.bodySubtle,
               ),
               const SizedBox(width: 12),
@@ -488,7 +513,8 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
                     Text(
                       _playingSoundKey != null
                           ? context.tr('therapy.sound_playing', args: [
-                              soundPresets.firstWhere((p) => p['key'] == _playingSoundKey)['label']!
+                              soundPresets.firstWhere(
+                                  (p) => p['key'] == _playingSoundKey)['label']!
                             ])
                           : context.tr('therapy.sound_stopped'),
                       style: SegaTextStyles.caption.copyWith(
@@ -501,7 +527,8 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
                       _playingSoundKey != null
                           ? '집중 주파수가 뇌파를 안정화하는 중입니다.'
                           : '원하는 백색소음을 선택하여 집중력을 높이세요.',
-                      style: SegaTextStyles.caption.copyWith(color: _c.bodySubtle),
+                      style:
+                          SegaTextStyles.caption.copyWith(color: _c.bodySubtle),
                     ),
                   ],
                 ),
@@ -550,7 +577,8 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
                   inactiveTrackColor: _c.borderDefault.withValues(alpha: 0.12),
                   thumbColor: _c.brand,
                   trackHeight: 3.0,
-                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                  thumbShape:
+                      const RoundSliderThumbShape(enabledThumbRadius: 6),
                 ),
                 child: Slider(
                   value: _volume,

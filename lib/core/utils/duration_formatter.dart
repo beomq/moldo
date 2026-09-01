@@ -5,8 +5,8 @@ String formatDurationShort(int totalSeconds) {
   final m = (totalSeconds % 3600) ~/ 60;
   final s = totalSeconds % 60;
   final parts = <String>[];
-  if (h > 0) parts.add('${h}시간');
-  if (m > 0) parts.add('${m}분');
-  if (s > 0) parts.add('${s}초');
+  if (h > 0) parts.add('$h시간');
+  if (m > 0) parts.add('$m분');
+  if (s > 0) parts.add('$s초');
   return parts.isEmpty ? '0분' : parts.join(' ');
 }

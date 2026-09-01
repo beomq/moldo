@@ -1,9 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:moldo/data/model/study_data.dart';
-import 'package:intl/intl.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:moldo/garden/garden_engine.dart';
+import 'package:moldo/core/current_user.dart';
 
 class MyPageViewModel {
   void logout() async {
@@ -31,28 +30,16 @@ class MyPageViewModel {
   }
 
   String getNickname() {
-    try {
-      return FirebaseAuth.instance.currentUser?.displayName ?? '테스트 유저';
-    } catch (_) {
-      return '테스트 유저';
-    }
+    return currentUserDisplayName;
   }
 
   String getProfileImageUrl() {
-    try {
-      return FirebaseAuth.instance.currentUser?.photoURL ??
-          'https://cdn.pixabay.com/photo/2023/06/03/17/11/giraffe-8038107_1280.jpg';
-    } catch (_) {
-      return 'https://cdn.pixabay.com/photo/2023/06/03/17/11/giraffe-8038107_1280.jpg';
-    }
+    return currentUserPhotoUrl ??
+        'https://cdn.pixabay.com/photo/2023/06/03/17/11/giraffe-8038107_1280.jpg';
   }
 
   String getUserUid() {
-    try {
-      return FirebaseAuth.instance.currentUser?.uid ?? 'local_test_user';
-    } catch (_) {
-      return 'local_test_user';
-    }
+    return currentUserUid;
   }
 
   String formatDate(String date) {
@@ -67,19 +54,28 @@ class MyPageViewModel {
     double seconds = double.parse(timeParts[2]);
 
     List<String> formattedParts = [];
-    if (hours > 0) formattedParts.add('${hours.toInt()}${'common.hour'.tr()}');
-    if (minutes > 0) formattedParts.add('${minutes.toInt()}${'common.minute'.tr()}');
-    if (seconds > 0) formattedParts.add('${seconds.toInt()}${'common.second'.tr()}');
+    if (hours > 0) {
+      formattedParts.add('${hours.toInt()}${'common.hour'.tr()}');
+    }
+    if (minutes > 0) {
+      formattedParts.add('${minutes.toInt()}${'common.minute'.tr()}');
+    }
+    if (seconds > 0) {
+      formattedParts.add('${seconds.toInt()}${'common.second'.tr()}');
+    }
 
     return formattedParts.join(' ');
   }
 
   String formatDuration(Duration duration) {
-    String hours = duration.inHours > 0 ? '${duration.inHours}${'common.hour'.tr()} ' : '';
-    String minutes =
-        duration.inMinutes % 60 > 0 ? '${duration.inMinutes % 60}${'common.minute'.tr()} ' : '';
-    String seconds =
-        duration.inSeconds % 60 > 0 ? '${duration.inSeconds % 60}${'common.second'.tr()}' : '0${'common.second'.tr()}';
+    String hours =
+        duration.inHours > 0 ? '${duration.inHours}${'common.hour'.tr()} ' : '';
+    String minutes = duration.inMinutes % 60 > 0
+        ? '${duration.inMinutes % 60}${'common.minute'.tr()} '
+        : '';
+    String seconds = duration.inSeconds % 60 > 0
+        ? '${duration.inSeconds % 60}${'common.second'.tr()}'
+        : '0${'common.second'.tr()}';
     return '$hours$minutes$seconds'.trim();
   }
 
@@ -91,24 +87,18 @@ class MyPageViewModel {
     return Duration(hours: hours, minutes: minutes, seconds: seconds);
   }
 
-
   Map<String, dynamic> getGoldilocksAnalysis(List<StudyData> list) {
     if (list.isEmpty) {
-      return {
-        'message': 'main.goldilocks_no_data',
-        'hasEnoughData': false
-      };
+      return {'message': 'main.goldilocks_no_data', 'hasEnoughData': false};
     }
 
     // focusScore가 4점(좋음) 또는 5점(최고)인 세션만 필터
-    final highFocusSessions =
-        list.where((data) => data.focusScore != null && data.focusScore! >= 4).toList();
+    final highFocusSessions = list
+        .where((data) => data.focusScore != null && data.focusScore! >= 4)
+        .toList();
 
     if (highFocusSessions.length < 2) {
-      return {
-        'message': 'main.goldilocks_not_enough',
-        'hasEnoughData': false
-      };
+      return {'message': 'main.goldilocks_not_enough', 'hasEnoughData': false};
     }
 
     double totalRatio = 0.0;
@@ -129,10 +119,7 @@ class MyPageViewModel {
     }
 
     if (validCount == 0) {
-      return {
-        'message': 'main.goldilocks_invalid',
-        'hasEnoughData': false
-      };
+      return {'message': 'main.goldilocks_invalid', 'hasEnoughData': false};
     }
 
     avgStudySeconds /= validCount;
@@ -156,7 +143,8 @@ class MyPageViewModel {
     final box = await Hive.openBox('settings_${getUserUid()}');
     final seconds = box.get('user_target_goal_seconds') as int?;
     if (seconds != null) return seconds;
-    final minutes = box.get('user_target_goal_minutes', defaultValue: 120) as int;
+    final minutes =
+        box.get('user_target_goal_minutes', defaultValue: 120) as int;
     return minutes * 60;
   }
 
@@ -172,7 +160,8 @@ class MyPageViewModel {
     final String? lastSuccess = box.get('last_success_date') as String?;
     if (lastSuccess != null) {
       final lastDate = DateTime.parse(lastSuccess);
-      final todayDate = DateTime.parse(DateFormat('yyyy-MM-dd').format(DateTime.now()));
+      final todayDate =
+          DateTime.parse(DateFormat('yyyy-MM-dd').format(DateTime.now()));
       final difference = todayDate.difference(lastDate).inDays;
       if (difference > 1) {
         await box.put('current_streak', 0);

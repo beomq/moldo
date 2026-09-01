@@ -67,8 +67,7 @@ class FocusScheduleList extends StatelessWidget {
                   label: Text(time,
                       style: SegaTextStyles.caption.copyWith(
                           color: c.fgBrandStrong, fontWeight: FontWeight.bold)),
-                  deleteIcon:
-                      Icon(Icons.close, color: c.heading, size: 16),
+                  deleteIcon: Icon(Icons.close, color: c.heading, size: 16),
                   onDeleted: () => _remove(time),
                 )),
             ActionChip(

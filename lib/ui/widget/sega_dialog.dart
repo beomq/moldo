@@ -28,11 +28,11 @@ class SegaDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final _c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     final maxHeight = MediaQuery.of(context).size.height * 0.85;
 
     return Dialog(
-      backgroundColor: _c.neutralPrimary,
+      backgroundColor: c.neutralPrimary,
       elevation: 0,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       insetPadding: const EdgeInsets.symmetric(
@@ -46,12 +46,12 @@ class SegaDialog extends StatelessWidget {
         ),
         child: Container(
           decoration: BoxDecoration(
-            color: _c.neutralPrimary,
+            color: c.neutralPrimary,
             border: Border.all(
-              color: _c.borderDefault.withValues(alpha: 0.55),
+              color: c.borderDefault.withValues(alpha: 0.55),
               width: SegaSpacing.borderEmphasis,
             ),
-            boxShadow: SegaShadows.softRing(_c),
+            boxShadow: SegaShadows.softRing(c),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -68,7 +68,7 @@ class SegaDialog extends StatelessWidget {
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: _c.borderDefault.withValues(alpha: 0.45),
+                      color: c.borderDefault.withValues(alpha: 0.45),
                       width: SegaSpacing.borderEmphasis,
                     ),
                   ),
@@ -81,11 +81,12 @@ class SegaDialog extends StatelessWidget {
                         children: [
                           if (kicker != null)
                             Padding(
-                              padding: const EdgeInsets.only(bottom: SegaSpacing.xxs),
+                              padding: const EdgeInsets.only(
+                                  bottom: SegaSpacing.xxs),
                               child: Text(
                                 kicker!.toUpperCase(),
                                 style: SegaTextStyles.kicker.copyWith(
-                                  color: _c.bodySubtle,
+                                  color: c.bodySubtle,
                                   fontSize: 12,
                                 ),
                               ),
@@ -93,7 +94,7 @@ class SegaDialog extends StatelessWidget {
                           Text(
                             title,
                             style: SegaTextStyles.pixelH4.copyWith(
-                              color: _c.heading,
+                              color: c.heading,
                             ),
                             overflow: TextOverflow.ellipsis,
                             maxLines: 1,
@@ -106,7 +107,7 @@ class SegaDialog extends StatelessWidget {
                         label: '',
                         variant: SegaButtonVariant.ghost,
                         size: SegaButtonSize.xs,
-                        icon: Icon(Icons.close, color: _c.heading),
+                        icon: Icon(Icons.close, color: c.heading),
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                   ],
@@ -118,7 +119,7 @@ class SegaDialog extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(SegaSpacing.md),
                     child: DefaultTextStyle(
-                      style: SegaTextStyles.body.copyWith(color: _c.body),
+                      style: SegaTextStyles.body.copyWith(color: c.body),
                       child: body,
                     ),
                   ),
@@ -131,7 +132,7 @@ class SegaDialog extends StatelessWidget {
                   decoration: BoxDecoration(
                     border: Border(
                       top: BorderSide(
-                        color: _c.borderDefault.withValues(alpha: 0.45),
+                        color: c.borderDefault.withValues(alpha: 0.45),
                         width: SegaSpacing.borderEmphasis,
                       ),
                     ),
@@ -188,7 +189,8 @@ class SegaConfirmDialog extends StatelessWidget {
         ),
         SegaButton(
           label: confirmText,
-          variant: isDangerous ? SegaButtonVariant.danger : SegaButtonVariant.brand,
+          variant:
+              isDangerous ? SegaButtonVariant.danger : SegaButtonVariant.brand,
           onPressed: () {
             Navigator.of(context).pop();
             onConfirm?.call();
@@ -210,7 +212,9 @@ class SegaConfirmDialog extends StatelessWidget {
   }) {
     return showDialog(
       context: context,
-      barrierColor: SegaColorTokens.forBrightness(Theme.of(context).brightness).dark.withValues(alpha: 0.6),
+      barrierColor: SegaColorTokens.forBrightness(Theme.of(context).brightness)
+          .dark
+          .withValues(alpha: 0.6),
       builder: (_) => SegaConfirmDialog(
         title: title,
         content: content,

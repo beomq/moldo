@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
@@ -68,8 +68,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
     _games = [
       _StroopGameInfo(
         title: '잡념 브레이커 ⚔️',
-        description:
-            '화면에서 떨어지는 잡념 단어를 탭하여 격파하고, 유익한 단어는 아래로 통과시키세요!',
+        description: '화면에서 떨어지는 잡념 단어를 탭하여 격파하고, 유익한 단어는 아래로 통과시키세요!',
         focusArea: '순발력 · 잡념 억제',
         difficulty: '쉬움',
         icon: Icons.flash_on,
@@ -81,8 +80,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
       ),
       _StroopGameInfo(
         title: '스트루프 컬러 매처 🧠',
-        description:
-            '단어가 나타내는 한글 의미와 실제 글자 색상이 일치하는지 O/X를 판단해 보세요!',
+        description: '단어가 나타내는 한글 의미와 실제 글자 색상이 일치하는지 O/X를 판단해 보세요!',
         focusArea: '뇌 가소성 · 인지 제어',
         difficulty: '보통',
         icon: Icons.psychology,
@@ -94,8 +92,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
       ),
       _StroopGameInfo(
         title: '집중 짝맞추기 🧩',
-        description:
-            '뒤집힌 카드들을 차례로 눌러 똑같은 아이콘의 짝을 맞추고, 단시간 집중력을 한계까지 끌어올리세요!',
+        description: '뒤집힌 카드들을 차례로 눌러 똑같은 아이콘의 짝을 맞추고, 단시간 집중력을 한계까지 끌어올리세요!',
         focusArea: '집중기억력 · 시각 대조',
         difficulty: '보통',
         icon: Icons.grid_view_rounded,
@@ -107,8 +104,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
       ),
       _StroopGameInfo(
         title: '평온 호흡 플로우 🧘',
-        description:
-            '일정한 팽창 주기를 갖는 명상 구체가 가장 커져서 가이드 점선에 닿았을 때 정확히 탭하세요!',
+        description: '일정한 팽창 주기를 갖는 명상 구체가 가장 커져서 가이드 점선에 닿았을 때 정확히 탭하세요!',
         focusArea: '알파파 유도 · 심신 안정',
         difficulty: '어려움 (리듬감)',
         icon: Icons.spa,
@@ -123,8 +119,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
   }
 
   Future<void> _loadUserDataAndScores() async {
-    final user = FirebaseAuth.instance.currentUser;
-    _myUid = user?.uid ?? 'local_test_user';
+    _myUid = currentUserUid;
 
     _socialService = SocialServiceFactory.create();
 
@@ -151,8 +146,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
       if (damage > 0) {
         await _socialService.attackBoss(_activeGroupId!, damage, _myUid);
         if (mounted) {
-          AppToast.show(context,
-              '💥 두뇌 훈련으로 보스에게 $damage 데미지를 입혔습니다!',
+          AppToast.show(context, '💥 두뇌 훈련으로 보스에게 $damage 데미지를 입혔습니다!',
               type: AppToastType.success);
         }
       }
@@ -182,8 +176,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
     } else {
       if (mounted) {
         AppToast.show(
-            context,
-            '🎮 게임 종료! 획득 점수: $newScore점 (최고 기록: $currentBest점)',
+            context, '🎮 게임 종료! 획득 점수: $newScore점 (최고 기록: $currentBest점)',
             type: AppToastType.info);
       }
     }
@@ -225,8 +218,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
                 );
                 if (!mounted) return;
 
-                AppToast.show(context,
-                    '📣 모임방 방명록 피드에 점수를 자랑했습니다!',
+                AppToast.show(context, '📣 모임방 방명록 피드에 점수를 자랑했습니다!',
                     type: AppToastType.success);
               },
             ),
@@ -347,14 +339,16 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: _games.length,
-              separatorBuilder: (_, __) => const SizedBox(height: SegaSpacing.sm),
+              separatorBuilder: (_, __) =>
+                  const SizedBox(height: SegaSpacing.sm),
               itemBuilder: (context, index) {
                 final game = _games[index];
                 final bestScore = _getBestScore(game.localKey);
                 final cardBg = _cardBackgroundColor(index, c);
                 return SegaCard(
                   backgroundColor: cardBg,
-                  border: Border.all(color: game.themeColor.withValues(alpha: 0.5), width: 1),
+                  border: Border.all(
+                      color: game.themeColor.withValues(alpha: 0.5), width: 1),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [

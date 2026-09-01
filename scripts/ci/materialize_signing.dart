@@ -125,29 +125,28 @@ void main(List<String> arguments) {
     required String teamId,
     required String certificateName,
   }) {
-    final contents =
-        StringBuffer()
-          ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
-          ..writeln(
-            '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
-            '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
-          )
-          ..writeln('<plist version="1.0">')
-          ..writeln('<dict>')
-          ..writeln('\t<key>method</key>')
-          ..writeln('\t<string>$method</string>')
-          ..writeln('\t<key>teamID</key>')
-          ..writeln('\t<string>$teamId</string>')
-          ..writeln('\t<key>signingStyle</key>')
-          ..writeln('\t<string>automatic</string>')
-          ..writeln('\t<key>signingCertificate</key>')
-          ..writeln('\t<string>$certificateName</string>')
-          ..writeln('\t<key>destination</key>')
-          ..writeln('\t<string>export</string>')
-          ..writeln('\t<key>stripSwiftSymbols</key>')
-          ..writeln('\t<true/>')
-          ..writeln('</dict>')
-          ..writeln('</plist>');
+    final contents = StringBuffer()
+      ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
+      ..writeln(
+        '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+        '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+      )
+      ..writeln('<plist version="1.0">')
+      ..writeln('<dict>')
+      ..writeln('\t<key>method</key>')
+      ..writeln('\t<string>$method</string>')
+      ..writeln('\t<key>teamID</key>')
+      ..writeln('\t<string>$teamId</string>')
+      ..writeln('\t<key>signingStyle</key>')
+      ..writeln('\t<string>automatic</string>')
+      ..writeln('\t<key>signingCertificate</key>')
+      ..writeln('\t<string>$certificateName</string>')
+      ..writeln('\t<key>destination</key>')
+      ..writeln('\t<string>export</string>')
+      ..writeln('\t<key>stripSwiftSymbols</key>')
+      ..writeln('\t<true/>')
+      ..writeln('</dict>')
+      ..writeln('</plist>');
     _writePrivateText(file, contents.toString());
   }
 

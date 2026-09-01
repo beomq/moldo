@@ -22,12 +22,14 @@ class FocusGoalTimeSelector extends StatelessWidget {
     onChanged(h * 3600 + m * 60 + s);
   }
 
-  Widget _buildDropdown(String label, int value, int max, ValueChanged<int> onChanged, SegaColorTokens c) {
+  Widget _buildDropdown(String label, int value, int max,
+      ValueChanged<int> onChanged, SegaColorTokens c) {
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: SegaTextStyles.caption.copyWith(color: c.bodySubtle)),
+          Text(label,
+              style: SegaTextStyles.caption.copyWith(color: c.bodySubtle)),
           const SizedBox(height: 4),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -44,13 +46,15 @@ class FocusGoalTimeSelector extends StatelessWidget {
                 value: value,
                 dropdownColor: c.neutralPrimaryStrong,
                 style: SegaTextStyles.body.copyWith(color: c.heading),
-                icon: Icon(Icons.keyboard_arrow_down, color: c.bodySubtle, size: 18),
+                icon: Icon(Icons.keyboard_arrow_down,
+                    color: c.bodySubtle, size: 18),
                 items: List.generate(max + 1, (i) => i)
                     .map((v) => DropdownMenuItem(
                           value: v,
                           child: Text(
                             v.toString().padLeft(2, '0'),
-                            style: SegaTextStyles.body.copyWith(color: c.heading),
+                            style:
+                                SegaTextStyles.body.copyWith(color: c.heading),
                           ),
                         ))
                     .toList(),
@@ -70,17 +74,20 @@ class FocusGoalTimeSelector extends StatelessWidget {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     return Row(
       children: [
-        _buildDropdown('시간', _hours, 12, (v) => _update(v, _minutes, _seconds), c),
+        _buildDropdown(
+            '시간', _hours, 12, (v) => _update(v, _minutes, _seconds), c),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 20),
           child: Text(':', style: SegaTextStyles.body.copyWith(color: c.body)),
         ),
-        _buildDropdown('분', _minutes, 59, (v) => _update(_hours, v, _seconds), c),
+        _buildDropdown(
+            '분', _minutes, 59, (v) => _update(_hours, v, _seconds), c),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 20),
           child: Text(':', style: SegaTextStyles.body.copyWith(color: c.body)),
         ),
-        _buildDropdown('초', _seconds, 59, (v) => _update(_hours, _minutes, v), c),
+        _buildDropdown(
+            '초', _seconds, 59, (v) => _update(_hours, _minutes, v), c),
       ],
     );
   }
