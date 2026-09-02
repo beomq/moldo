@@ -1,19 +1,42 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldo/ui/auth/auth_gate.dart';
-import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 void main() {
-  testWidgets('Apple 로그인은 공식 네이티브 버튼을 사용한다',
-      (WidgetTester tester) async {
+  testWidgets('소셜 로그인 원형 마크는 각 제공자별 진입점을 제공한다', (WidgetTester tester) async {
+    var taps = 0;
+
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: OfficialAppleSignInButton(onPressed: () {}),
+          body: Column(
+            children: [
+              SocialLoginIconButton(
+                provider: SocialLoginProvider.google,
+                onPressed: () => taps++,
+              ),
+              SocialLoginIconButton(
+                provider: SocialLoginProvider.kakao,
+                onPressed: () => taps++,
+              ),
+              SocialLoginIconButton(
+                provider: SocialLoginProvider.naver,
+                onPressed: () => taps++,
+              ),
+              SocialLoginIconButton(
+                provider: SocialLoginProvider.apple,
+                onPressed: () => taps++,
+              ),
+            ],
+          ),
         ),
       ),
     );
 
-    expect(find.byType(SignInWithAppleButton), findsOneWidget);
+    for (final provider in SocialLoginProvider.values) {
+      await tester.tap(find.byKey(Key('social-login-icon-${provider.name}')));
+    }
+
+    expect(taps, SocialLoginProvider.values.length);
   });
 }

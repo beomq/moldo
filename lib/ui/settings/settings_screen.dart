@@ -18,16 +18,12 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _viewModel = SettingsViewModel();
-  bool _isBioEnabled = false;
-  bool _isDeviceSupported = false;
   bool _isRealtimeNotiEnabled = true;
   ThemeMode _themeMode = ThemeMode.system;
 
   @override
   void initState() {
     super.initState();
-    _isBioEnabled = _viewModel.isBiometricEnabled();
-    _checkDeviceBiometrics();
     _loadRealtimeNoti();
     _themeMode = _viewModel.currentThemeMode;
   }
@@ -44,17 +40,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) {
       setState(() => _themeMode = mode);
     }
-  }
-
-  Future<void> _checkDeviceBiometrics() async {
-    final isSupported = await _viewModel.isBiometricSupported();
-    if (mounted) {
-      setState(() => _isDeviceSupported = isSupported);
-    }
-  }
-
-  void _showErrorSnackBar(String message) {
-    AppToast.show(context, message, type: AppToastType.error);
   }
 
   @override
@@ -230,102 +215,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         : 'Dark',
                                   ),
                                 ],
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: SegaSpacing.sm),
-
-                        // 생체 인증 카드
-                        _buildSettingCard(
-                          backgroundColor: c.neutralPrimaryMedium,
-                          border: Border.all(color: c.borderBrand, width: 1),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.face_unlock_rounded,
-                                        color: c.cyan, size: 22),
-                                    const SizedBox(width: SegaSpacing.sm),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            context
-                                                .tr('settings.biometric_label'),
-                                            style: SegaTextStyles.bodySmall
-                                                .copyWith(
-                                              color: c.heading,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          const SizedBox(
-                                              height: SegaSpacing.xxs),
-                                          Text(
-                                            context
-                                                .tr('settings.biometric_desc'),
-                                            style: SegaTextStyles.caption
-                                                .copyWith(color: c.bodySubtle),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: SegaSpacing.xs),
-                              Switch(
-                                value: _isBioEnabled,
-                                activeThumbColor: c.tertiaryBrand,
-                                activeTrackColor: c.brandSoft,
-                                inactiveThumbColor: c.gray,
-                                inactiveTrackColor: c.neutralPrimaryMedium,
-                                onChanged: (bool value) async {
-                                  if (value && !_isDeviceSupported) {
-                                    _showErrorSnackBar(
-                                      context.locale.languageCode == 'ko'
-                                          ? '기기가 Face ID 또는 생체 인증 기능을 지원하지 않거나 설정되어 있지 않습니다.'
-                                          : 'Device does not support biometrics or it is not configured.',
-                                    );
-                                    return;
-                                  }
-                                  final isKo =
-                                      context.locale.languageCode == 'ko';
-                                  final didUpdate = await _viewModel
-                                      .setBiometricsEnabled(value);
-                                  if (!context.mounted) return;
-                                  if (!didUpdate) {
-                                    _showErrorSnackBar(
-                                      isKo
-                                          ? '생체 인증을 완료하지 않아 Face ID 로그인을 켤 수 없습니다.'
-                                          : 'Complete biometric authentication to enable Face ID login.',
-                                    );
-                                    return;
-                                  }
-                                  setState(() {
-                                    _isBioEnabled = value;
-                                  });
-                                  if (!context.mounted) return;
-                                  AppToast.show(
-                                    context,
-                                    value
-                                        ? (isKo
-                                            ? 'Face ID 생체 인증 로그인이 활성화되었습니다.'
-                                            : 'Biometric login has been enabled.')
-                                        : (isKo
-                                            ? 'Face ID 생체 인증 로그인이 비활성화되었습니다.'
-                                            : 'Biometric login has been disabled.'),
-                                    type: AppToastType.success,
-                                  );
-                                },
                               ),
                             ],
                           ),

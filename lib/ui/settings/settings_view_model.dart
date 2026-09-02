@@ -1,7 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:moldo/core/biometric_authenticator.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/mock_auth_session.dart';
@@ -9,16 +8,7 @@ import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
 
 class SettingsViewModel {
-  static const _biometricSettingsBox = 'moldo_bio_settings';
-  static const _isBiometricEnabledKey = 'is_bio_enabled';
-  static const _biometricEnrollmentPromptSeenKey =
-      'biometric_enrollment_prompt_seen';
-
-  SettingsViewModel({BiometricAuthenticator? biometricAuthenticator})
-      : _biometricAuthenticator =
-            biometricAuthenticator ?? LocalBiometricAuthenticator();
-
-  final BiometricAuthenticator _biometricAuthenticator;
+  SettingsViewModel();
 
   String _uid() {
     return currentUserUid;
@@ -65,51 +55,5 @@ class SettingsViewModel {
     try {
       await FirebaseAuth.instance.currentUser?.delete();
     } catch (_) {}
-  }
-
-  // 현재 생체인증(Face ID) 활성화 여부
-  bool isBiometricEnabled() {
-    final box = Hive.box(_biometricSettingsBox);
-    return box.get(_isBiometricEnabledKey, defaultValue: false) as bool;
-  }
-
-  Future<bool> isBiometricSupported() {
-    return _biometricAuthenticator.isSupported();
-  }
-
-  Future<bool> shouldPromptBiometricEnrollment() async {
-    try {
-      final box = Hive.box(_biometricSettingsBox);
-      final hasSeenPrompt =
-          box.get(_biometricEnrollmentPromptSeenKey, defaultValue: false)
-              as bool;
-      return !isBiometricEnabled() && !hasSeenPrompt;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<void> dismissBiometricEnrollmentPrompt() async {
-    final box = Hive.box(_biometricSettingsBox);
-    await box.put(_biometricEnrollmentPromptSeenKey, true);
-  }
-
-  // 생체 인증 토글 처리. 활성화 전 실제 Face ID/생체 인증을 완료한다.
-  Future<bool> setBiometricsEnabled(bool enabled) async {
-    final box = Hive.box(_biometricSettingsBox);
-    if (!enabled) {
-      await box.put(_isBiometricEnabledKey, false);
-      return true;
-    }
-
-    if (!await _biometricAuthenticator.isSupported()) {
-      return false;
-    }
-    if (!await _biometricAuthenticator.authenticate()) {
-      return false;
-    }
-
-    await box.put(_isBiometricEnabledKey, true);
-    return true;
   }
 }

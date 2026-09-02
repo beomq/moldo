@@ -26,7 +26,7 @@ void main() async {
     await SentryService.init(
       dsn: sentryDsn,
       environment: env,
-      release: 'moldo@1.0.4+5',
+      release: 'moldo@1.0.5+8',
     );
   }
 

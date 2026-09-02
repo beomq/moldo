@@ -14,9 +14,8 @@ void main() {
         .expand((client) => (client['oauth_client'] as List<dynamic>)
             .cast<Map<String, dynamic>>())
         .toList();
-    final configuredWebClientId = oauthClients
-        .singleWhere((client) => client['client_type'] == 3)['client_id']
-        as String;
+    final configuredWebClientId = oauthClients.singleWhere(
+        (client) => client['client_type'] == 3)['client_id'] as String;
 
     final authGate = await File('lib/ui/auth/auth_gate.dart').readAsString();
     expect(

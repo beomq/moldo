@@ -380,7 +380,7 @@ tasks:
   "27":
     existing:
       - path: lib/ui/auth/auth_gate.dart
-        ast_symbols: [AuthGate, _AuthGateLoadingScreen, GlassmorphicLoginScreen, _GlassmorphicLoginScreenState, _SegaSocialButton, _SegaSocialButtonState]
+        ast_symbols: [AuthGate, _AuthGateLoadingScreen, GlassmorphicLoginScreen, _GlassmorphicLoginScreenState, SocialLoginIconButton, SocialLoginProgress]
       - path: lib/ui/tab_page.dart
         ast_symbols: [TabPage, _TabPageState]
       - path: lib/ui/widget/sega_bottom_nav.dart
