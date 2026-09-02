@@ -14,8 +14,7 @@ class BiometricEnrollmentGate extends StatefulWidget {
     Future<void> Function()? dismiss,
   })  : _shouldPrompt =
             shouldPrompt ?? SettingsViewModel().shouldPromptBiometricEnrollment,
-        _isSupported =
-            isSupported ?? SettingsViewModel().isBiometricSupported,
+        _isSupported = isSupported ?? SettingsViewModel().isBiometricSupported,
         _enable =
             enable ?? (() => SettingsViewModel().setBiometricsEnabled(true)),
         _dismiss = dismiss ??

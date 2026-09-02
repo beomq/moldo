@@ -3,8 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moldo/ui/auth/biometric_enrollment_gate.dart';
 
 void main() {
-  testWidgets('첫 로그인 뒤 다음 로그인 생체인식을 제안한다',
-      (WidgetTester tester) async {
+  testWidgets('첫 로그인 뒤 다음 로그인 생체인식을 제안한다', (WidgetTester tester) async {
     var enabled = false;
     var dismissed = false;
 
@@ -36,8 +35,7 @@ void main() {
     expect(find.text('보호된 앱'), findsOneWidget);
   });
 
-  testWidgets('나중에를 선택하면 같은 로그인에서 안내를 닫는다',
-      (WidgetTester tester) async {
+  testWidgets('나중에를 선택하면 같은 로그인에서 안내를 닫는다', (WidgetTester tester) async {
     var dismissed = false;
 
     await tester.pumpWidget(

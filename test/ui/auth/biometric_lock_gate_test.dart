@@ -12,8 +12,7 @@ class _SuccessfulAuthenticator implements BiometricAuthenticator {
 }
 
 void main() {
-  testWidgets('활성화된 생체인식은 인증 전까지 앱을 잠근다',
-      (WidgetTester tester) async {
+  testWidgets('활성화된 생체인식은 인증 전까지 앱을 잠근다', (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: BiometricLockGate(

@@ -80,9 +80,8 @@ class SettingsViewModel {
   Future<bool> shouldPromptBiometricEnrollment() async {
     try {
       final box = Hive.box(_biometricSettingsBox);
-      final hasSeenPrompt =
-          box.get(_biometricEnrollmentPromptSeenKey, defaultValue: false)
-              as bool;
+      final hasSeenPrompt = box.get(_biometricEnrollmentPromptSeenKey,
+          defaultValue: false) as bool;
       return !isBiometricEnabled() && !hasSeenPrompt;
     } catch (_) {
       return false;

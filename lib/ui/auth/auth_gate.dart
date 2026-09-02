@@ -312,8 +312,7 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         ],
       );
 
-      final firebaseCredential =
-          OAuthProvider('apple.com').credential(
+      final firebaseCredential = OAuthProvider('apple.com').credential(
         idToken: credential.identityToken,
         rawNonce: null,
       );
@@ -504,7 +503,6 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
       ),
     );
   }
-
 }
 
 class SocialLoginProgress extends StatelessWidget {

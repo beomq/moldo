@@ -9,8 +9,7 @@ import 'package:moldo/ui/settings/settings_view_model.dart';
 void main() {
   setUp(MockAuthSession.reset);
 
-  testWidgets('mock 로그아웃은 테스트 데이터 대신 세션만 종료한다',
-      (WidgetTester tester) async {
+  testWidgets('mock 로그아웃은 테스트 데이터 대신 세션만 종료한다', (WidgetTester tester) async {
     expect(appEnvironment, AppEnvironment.mock);
 
     await SettingsViewModel().logout();

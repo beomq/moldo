@@ -49,8 +49,7 @@ void main() {
       supported: true,
       authenticationResult: true,
     );
-    final viewModel =
-        SettingsViewModel(biometricAuthenticator: authenticator);
+    final viewModel = SettingsViewModel(biometricAuthenticator: authenticator);
 
     final result = await viewModel.setBiometricsEnabled(true);
 
@@ -64,8 +63,7 @@ void main() {
       supported: true,
       authenticationResult: false,
     );
-    final viewModel =
-        SettingsViewModel(biometricAuthenticator: authenticator);
+    final viewModel = SettingsViewModel(biometricAuthenticator: authenticator);
 
     final result = await viewModel.setBiometricsEnabled(true);
 
