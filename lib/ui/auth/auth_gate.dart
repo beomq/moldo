@@ -8,7 +8,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:moldo/core/constants.dart';
+import 'package:moldo/core/apple_sign_in_credential.dart';
 import 'package:moldo/core/mock_auth_session.dart';
+import 'package:moldo/core/social_login_profile.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
@@ -196,31 +198,42 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
     required String providerName,
     required String socialUid,
     required String email,
+    SocialLoginProfile profile = const SocialLoginProfile(),
     AuthCredential? credential,
   }) async {
+    UserCredential result;
     if (credential != null) {
-      await _auth.signInWithCredential(credential);
-      return;
-    }
-
-    final virtualEmail = "${providerName.toLowerCase()}_$socialUid@moldo.login";
-    final virtualPassword = "moldo_social_pass_$socialUid";
-    try {
-      await _auth.signInWithEmailAndPassword(
-        email: virtualEmail,
-        password: virtualPassword,
-      );
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'user-not-found' ||
-          e.code == 'invalid-credential' ||
-          e.code == 'invalid-email') {
-        await _auth.createUserWithEmailAndPassword(
+      result = await _auth.signInWithCredential(credential);
+    } else {
+      final virtualEmail =
+          "${providerName.toLowerCase()}_$socialUid@moldo.login";
+      final virtualPassword = "moldo_social_pass_$socialUid";
+      try {
+        result = await _auth.signInWithEmailAndPassword(
           email: virtualEmail,
           password: virtualPassword,
         );
-      } else {
-        rethrow;
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'user-not-found' ||
+            e.code == 'invalid-credential' ||
+            e.code == 'invalid-email') {
+          result = await _auth.createUserWithEmailAndPassword(
+            email: virtualEmail,
+            password: virtualPassword,
+          );
+        } else {
+          rethrow;
+        }
       }
+    }
+
+    final user = result.user;
+    if (user != null) {
+      await syncSocialLoginProfile(
+        profile: profile,
+        updateDisplayName: user.updateDisplayName,
+        updatePhotoUrl: user.updatePhotoURL,
+      );
     }
   }
 
@@ -318,6 +331,10 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         providerName: 'Kakao',
         socialUid: user.id.toString(),
         email: user.kakaoAccount?.email ?? '',
+        profile: SocialLoginProfile(
+          displayName: user.kakaoAccount?.profile?.nickname,
+          photoUrl: user.kakaoAccount?.profile?.profileImageUrl,
+        ),
       );
     } catch (e, stackTrace) {
       _reportSocialLoginError('Kakao', e, stackTrace);
@@ -340,17 +357,35 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         nonce: sha256.convert(utf8.encode(rawNonce)).toString(),
       );
 
-      final firebaseCredential = OAuthProvider('apple.com').credential(
-        idToken: credential.identityToken,
+      final identityToken = credential.identityToken;
+      if (identityToken == null) {
+        throw FirebaseAuthException(
+          code: 'missing-identity-token',
+          message: 'Apple에서 ID 토큰을 받지 못했습니다.',
+        );
+      }
+      final firebaseCredential = createAppleFirebaseCredential(
+        idToken: identityToken,
         rawNonce: rawNonce,
+        givenName: credential.givenName,
+        familyName: credential.familyName,
       );
 
       await _signInWithSocial(
         providerName: 'Apple',
         socialUid: credential.userIdentifier ?? 'apple_user',
         email: credential.email ?? '',
+        profile: SocialLoginProfile(
+          displayName: [
+            credential.givenName,
+            credential.familyName,
+          ].whereType<String>().join(' '),
+        ),
         credential: firebaseCredential,
       );
+    } on FirebaseAuthException catch (e, stackTrace) {
+      _reportSocialLoginError('Apple', e, stackTrace);
+      _showErrorSnackBar('Apple 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.');
     } catch (e, stackTrace) {
       _reportSocialLoginError('Apple', e, stackTrace);
       _showSocialLoginFailure('Apple');
@@ -372,6 +407,10 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         providerName: 'Naver',
         socialUid: result.account?.id ?? 'naver_user',
         email: result.account?.email ?? '',
+        profile: SocialLoginProfile(
+          displayName: result.account?.nickname ?? result.account?.name,
+          photoUrl: result.account?.profileImage,
+        ),
       );
     } catch (e, stackTrace) {
       _reportSocialLoginError('Naver', e, stackTrace);

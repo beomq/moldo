@@ -7,6 +7,6 @@ User? get currentFirebaseUser =>
 String get currentUserUid => currentFirebaseUser?.uid ?? 'local_test_user';
 
 String get currentUserDisplayName =>
-    currentFirebaseUser?.displayName ?? '테스트 유저';
+    currentFirebaseUser?.displayName ?? '몰두 사용자';
 
 String? get currentUserPhotoUrl => currentFirebaseUser?.photoURL;
