@@ -122,8 +122,10 @@ Future<void> _verifyProject(
   );
 
   final runnerInfoXml = runnerInfo.readAsStringSync();
+  final naverClientSecret =
+      _stringForKey(runnerInfoXml, 'NidClientSecret') ?? '';
   _require(
-    (_stringForKey(runnerInfoXml, 'NidClientSecret') ?? '').isEmpty,
+    naverClientSecret.isEmpty || naverClientSecret == r'$(NAVER_CLIENT_SECRET)',
     'provider_secret_value',
   );
   _require(
