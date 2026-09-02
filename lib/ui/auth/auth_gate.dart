@@ -2,6 +2,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/mock_auth_session.dart';
 import 'package:moldo/core/theme/app_colors.dart';
@@ -467,65 +469,27 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                           SocialLoginProgress(provider: provider)
                         else ...[
                           // Google 로그인
-                          _buildSocialButton(
-                            text: 'auth.social_google'.tr(),
-                            iconPath: 'assets/google_logo.png',
-                            backupIcon: Text('G',
-                                style: TextStyle(
-                                    color: Colors.red,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: context.rSp(16))),
-                            bgColor: Colors.white,
-                            textColor: Colors.black87,
+                          _SegaSocialButton(
+                            provider: SocialLoginProvider.google,
                             onPressed: _loginWithGoogle,
-                            c: c,
                           ),
                           SizedBox(height: context.rHeight(12)),
 
-                          // 2. Kakao 로그인
-                          _buildSocialButton(
-                            text: 'auth.social_kakao'.tr(),
-                            iconPath: 'assets/kakao_logo.png',
-                            backupIcon: Text('K',
-                                style: TextStyle(
-                                    color: Colors.black87,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: context.rSp(16))),
-                            bgColor: const Color(0xFFFEE500),
-                            textColor: Colors.black87,
+                          _SegaSocialButton(
+                            provider: SocialLoginProvider.kakao,
                             onPressed: _loginWithKakao,
-                            c: c,
                           ),
                           SizedBox(height: context.rHeight(12)),
 
-                          // 3. Naver 로그인
-                          _buildSocialButton(
-                            text: 'auth.social_naver'.tr(),
-                            iconPath: 'assets/naver_logo.png',
-                            backupIcon: Text('N',
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: context.rSp(16))),
-                            bgColor: const Color(0xFF03C75A),
-                            textColor: Colors.white,
+                          _SegaSocialButton(
+                            provider: SocialLoginProvider.naver,
                             onPressed: _loginWithNaver,
-                            c: c,
                           ),
 
                           if (isAppleAvailable) ...[
                             SizedBox(height: context.rHeight(12)),
-                            // 4. Apple 로그인
-                            _buildSocialButton(
-                              text: 'auth.social_apple'.tr(),
-                              backupIcon: Icon(Icons.apple,
-                                  color: Colors.white,
-                                  size: context.rWidth(20)),
-                              bgColor: Colors.black,
-                              textColor: Colors.white,
+                            OfficialAppleSignInButton(
                               onPressed: _loginWithApple,
-                              borderColor: c.borderDefault,
-                              c: c,
                             ),
                           ],
                         ],
@@ -541,28 +505,6 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
     );
   }
 
-  Widget _buildSocialButton({
-    required String text,
-    String? iconPath,
-    required Widget backupIcon,
-    required Color bgColor,
-    required Color textColor,
-    required VoidCallback onPressed,
-    required SegaColorTokens c,
-    Color? borderColor,
-  }) {
-    final shadowColor = c.darkStrong;
-    return _SegaSocialButton(
-      text: text,
-      iconPath: iconPath,
-      backupIcon: backupIcon,
-      bgColor: bgColor,
-      textColor: textColor,
-      borderColor: borderColor ?? c.borderDefault,
-      shadowColor: shadowColor,
-      onPressed: onPressed,
-    );
-  }
 }
 
 class SocialLoginProgress extends StatelessWidget {
@@ -622,107 +564,152 @@ class SocialLoginProgress extends StatelessWidget {
   }
 }
 
-/// 소셜 브랜드 컬러를 유지하면서 Sega pill/shadow 스타일을 적용한 로그인 버튼.
 class _SegaSocialButton extends StatefulWidget {
-  final String text;
-  final String? iconPath;
-  final Widget backupIcon;
-  final Color bgColor;
-  final Color textColor;
-  final Color borderColor;
-  final Color shadowColor;
-  final VoidCallback onPressed;
-
   const _SegaSocialButton({
-    required this.text,
-    this.iconPath,
-    required this.backupIcon,
-    required this.bgColor,
-    required this.textColor,
-    required this.borderColor,
-    required this.shadowColor,
+    required this.provider,
     required this.onPressed,
-  });
+  }) : assert(provider != SocialLoginProvider.apple);
+
+  final SocialLoginProvider provider;
+  final VoidCallback onPressed;
 
   @override
   State<_SegaSocialButton> createState() => _SegaSocialButtonState();
 }
 
 class _SegaSocialButtonState extends State<_SegaSocialButton> {
-  bool _pressed = false;
+  @override
+  Widget build(BuildContext context) {
+    return _OfficialSocialLoginButton(
+      provider: widget.provider,
+      onPressed: widget.onPressed,
+    );
+  }
+}
+
+class _OfficialSocialLoginButton extends StatelessWidget {
+  const _OfficialSocialLoginButton({
+    required this.provider,
+    required this.onPressed,
+  });
+
+  final SocialLoginProvider provider;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final fontSize = context.rSp(14);
-    final content = Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (widget.iconPath != null) ...[
-          Image.asset(
-            widget.iconPath!,
-            width: context.rWidth(18),
-            height: context.rWidth(18),
-            fit: BoxFit.contain,
-            errorBuilder: (context, error, stackTrace) => widget.backupIcon,
-          ),
-        ] else ...[
-          widget.backupIcon,
-        ],
-        SizedBox(width: context.rWidth(12)),
-        Text(
-          widget.text,
-          style: TextStyle(
-            fontFamily: 'NeoDunggeunmoPro',
-            fontSize: fontSize,
-            color: widget.textColor,
-            letterSpacing: 0.8,
-            height: 1.0,
+    final presentation = switch (provider) {
+      SocialLoginProvider.google => _SocialButtonPresentation(
+          backgroundColor: Colors.white,
+          foregroundColor: const Color(0xFF1F1F1F),
+          borderColor: const Color(0xFF747775),
+          label: 'Google로 로그인',
+          icon: Image.asset(
+            'assets/logos/google_light.png',
+            package: 'flutter_signin_button',
+            width: 18,
+            height: 18,
           ),
         ),
-      ],
-    );
-
-    final body = AnimatedContainer(
-      duration: const Duration(milliseconds: 100),
-      curve: Curves.easeOut,
-      transform: Matrix4.translationValues(
-        0,
-        _pressed ? SegaSpacing.buttonPressOffset : 0,
-        0,
-      ),
-      padding: EdgeInsets.symmetric(vertical: context.rHeight(14)),
-      decoration: BoxDecoration(
-        color: widget.bgColor,
-        borderRadius: BorderRadius.circular(SegaSpacing.radiusFull),
-        border: Border.all(
-          color: widget.borderColor,
-          width: SegaSpacing.borderButton,
+      SocialLoginProvider.kakao => _SocialButtonPresentation(
+          backgroundColor: const Color(0xFFFEE500),
+          foregroundColor: const Color(0xFF191919),
+          borderColor: const Color(0xFFFEE500),
+          label: '카카오 로그인',
+          icon: SvgPicture.asset(
+            'assets/images/logo_light.svg',
+            package: 'kakao_flutter_sdk_user',
+            width: 28,
+            height: 18,
+            colorFilter: const ColorFilter.mode(
+              Color(0xFF191919),
+              BlendMode.srcIn,
+            ),
+          ),
         ),
-      ),
-      child: content,
-    );
-
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        widget.onPressed();
-      },
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 100),
-        curve: Curves.easeOut,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(SegaSpacing.radiusFull),
-          boxShadow: _pressed
-              ? null
-              : SegaShadows.solid(
-                  color: widget.shadowColor,
-                  offset: SegaSpacing.buttonPressOffset,
-                ),
+      SocialLoginProvider.naver => const _SocialButtonPresentation(
+          backgroundColor: Color(0xFF03C75A),
+          foregroundColor: Colors.white,
+          borderColor: Color(0xFF03C75A),
+          label: '네이버 로그인',
+          icon: Text(
+            'N',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              height: 1,
+            ),
+          ),
         ),
-        child: body,
+      SocialLoginProvider.apple => throw StateError('Apple uses native button'),
+    };
+
+    return SizedBox(
+      key: Key('social-login-button-${provider.name}'),
+      width: double.infinity,
+      height: 44,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: presentation.backgroundColor,
+          foregroundColor: presentation.foregroundColor,
+          side: BorderSide(color: presentation.borderColor),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(width: 28, child: Center(child: presentation.icon)),
+            const SizedBox(width: 12),
+            Text(
+              presentation.label,
+              style: GoogleFonts.roboto(
+                color: presentation.foregroundColor,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+class OfficialAppleSignInButton extends StatelessWidget {
+  const OfficialAppleSignInButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      key: const Key('social-login-button-apple'),
+      width: double.infinity,
+      height: 44,
+      child: SignInWithAppleButton(
+        onPressed: onPressed,
+        style: SignInWithAppleButtonStyle.black,
+        borderRadius: const BorderRadius.all(Radius.circular(6)),
+      ),
+    );
+  }
+}
+
+class _SocialButtonPresentation {
+  const _SocialButtonPresentation({
+    required this.backgroundColor,
+    required this.foregroundColor,
+    required this.borderColor,
+    required this.label,
+    required this.icon,
+  });
+
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final Color borderColor;
+  final String label;
+  final Widget icon;
 }
