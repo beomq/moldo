@@ -8,7 +8,7 @@ class CustomBottomNavigationBar extends StatefulWidget {
       {super.key, required this.pages, this.initialIndex = 0});
 
   @override
-  _CustomBottomNavigationBarState createState() =>
+  State<CustomBottomNavigationBar> createState() =>
       _CustomBottomNavigationBarState();
 }
 

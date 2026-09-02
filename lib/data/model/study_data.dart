@@ -18,11 +18,15 @@ class StudyData extends HiveObject {
   @HiveField(4)
   List<Duration> studyAndBreakTime;
 
+  @HiveField(5)
+  int? focusScore; // 주관적 집중 점수 (1 ~ 5점)
+
   StudyData({
     required this.date,
     required this.totalStudyTime,
     required this.targetedStudyTime,
     required this.totalBreakTime,
     required this.studyAndBreakTime,
+    this.focusScore,
   });
 }

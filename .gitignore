@@ -5,9 +5,11 @@
 *.swp
 .DS_Store
 .atom/
+.build/
 .buildlog/
 .history
 .svn/
+.swiftpm/
 migrate_working_dir/
 
 # IntelliJ related
@@ -25,6 +27,7 @@ migrate_working_dir/
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
+.fvm/
 .flutter-plugins
 .flutter-plugins-dependencies
 .packages
@@ -43,10 +46,20 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-/lib/firebase_options.dart
-/android/app/google-services.json
-/ios/Runner/GoogleService-Info.plist
-/ios/Runner/info.plist
+/lib/firebase_options.dart/
+/ios/Runner/info.plist/
 
 .env
 
+# Local release-audit and build artifacts
+.omc/
+.omo/boulder.json
+.omo/evidence/
+.omo/senpi-task/
+.omo/start-work/
+cmux-remote/
+analyze_out.txt
+test_out.txt
+null.o
+android/app/.cxx/
+android/app/src/main/res/values/strings.xml

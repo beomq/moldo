@@ -1,0 +1,8 @@
+# Shorebird Code Push Configuration
+# app_id는 shorebird.dev 콘솔에서 생성 후 하단에 입력하세요.
+# flutter:
+#   assets:
+#     - shorebird.yaml
+
+# TODO: 실제 app_id로 교체 필요
+# app_id: YOUR_SHOREBIRD_APP_ID

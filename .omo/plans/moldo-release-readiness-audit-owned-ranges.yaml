@@ -1,0 +1,517 @@
+schema_version: 1
+plan: .omo/plans/moldo-release-readiness-audit.md
+policy:
+  forbid_globs: true
+  forbid_ellipsis: true
+  existing_selector_types: [ast_symbols, yaml_keys, json_pointers, plist_keys, anchors]
+  new_path_types: [new_files, new_files_under, prior_task_files]
+  anchors:
+    BOF: byte_offset_0
+    EOF: byte_length_at_capture
+tasks:
+  "1":
+    new_files:
+      - scripts/qa/source_snapshot.dart
+      - test/scripts/source_snapshot_test.dart
+    existing:
+      - path: .omo/plans/moldo-release-readiness-audit-owned-ranges.yaml
+        anchors: {start: BOF, end: EOF}
+  "2":
+    existing:
+      - path: .gitignore
+        anchors: {start: /lib/firebase_options.dart, end: /ios/Runner/info.plist}
+      - path: lib/firebase_options.dart
+        ast_symbols: [DefaultFirebaseOptions]
+      - path: lib/core/constants.dart
+        anchors: {start: BOF, end: EOF}
+      - path: lib/main.dart
+        ast_symbols: [main, MyApp, _MyAppState]
+      - path: lib/ui/auth/auth_gate.dart
+        ast_symbols: [AuthGate]
+      - path: android/app/google-services.json
+        json_pointers: [""]
+      - path: ios/Runner/GoogleService-Info.plist
+        plist_keys: [ROOT]
+    new_files:
+      - lib/core/app_environment.dart
+      - scripts/ci/validate_mobile_config.dart
+      - test/core/app_environment_test.dart
+      - test/auth/firebase_bootstrap_test.dart
+  "3":
+    existing:
+      - path: pubspec.yaml
+        yaml_keys: [dependencies, dev_dependencies]
+      - path: pubspec.lock
+        yaml_keys: [packages]
+      - path: .github/workflows/pr-check.yaml
+        yaml_keys: [name, on, jobs]
+      - path: .github/workflows/nightly-e2e.yaml
+        yaml_keys: [name, on, jobs]
+      - path: .github/workflows/build-staging.yaml
+        yaml_keys: [name, on, jobs]
+      - path: .github/workflows/deploy-prod.yaml
+        yaml_keys: [name, on, jobs]
+      - path: docs/TESTING.md
+        anchors: {start: BOF, end: EOF}
+      - path: integration_test/timer_flow_test.dart
+        ast_symbols: [main]
+    new_files:
+      - scripts/ci/verify_workflow_contract.dart
+      - integration_test/release_readiness_test.dart
+  "4":
+    existing:
+      - path: android/app/build.gradle
+        anchors: {start: "android {", end: "flutter {"}
+    new_files:
+      - config/release-signing.schema.json
+      - scripts/ci/materialize_signing.dart
+      - scripts/ci/verify_android_artifact.dart
+      - test/scripts/android_signing_test.dart
+  "5":
+    existing:
+      - path: ios/Runner.xcodeproj/project.pbxproj
+        anchors: {start: BOF, end: EOF}
+      - path: ios/Runner/Info.plist
+        plist_keys: [CFBundleURLTypes, LSApplicationQueriesSchemes, NSSupportsLiveActivities, NidClientID, NidClientSecret, NidUrlScheme]
+      - path: ios/TimerWidget/TimerWidget.swift
+        ast_symbols: [TimerWidget]
+      - path: ios/TimerWidget/TimerWidgetBundle.swift
+        ast_symbols: [TimerWidgetBundle]
+    prior_task_files:
+      - {path: config/release-signing.schema.json, from_task: "4", json_pointers: [""]}
+      - {path: scripts/ci/materialize_signing.dart, from_task: "4", ast_symbols: [main]}
+    new_files:
+      - ios/Runner/Runner.entitlements
+      - ios/TimerWidget/TimerWidget.entitlements
+      - ios/TimerWidget/Info.plist
+      - scripts/ci/verify_ios_capabilities.dart
+      - test/scripts/ios_capabilities_test.dart
+  "6":
+    new_files:
+      - docs/contracts/release_commands.md
+      - functions/src/contracts/common.ts
+      - functions/src/contracts/auth.ts
+      - functions/src/contracts/groups.ts
+      - functions/src/contracts/timer.ts
+      - functions/src/contracts/games.ts
+      - functions/src/contracts/account.ts
+      - functions/test/contracts.test.ts
+      - lib/data/contracts/common.dart
+      - lib/data/contracts/auth_commands.dart
+      - lib/data/contracts/group_commands.dart
+      - lib/data/contracts/timer_commands.dart
+      - lib/data/contracts/game_commands.dart
+      - lib/data/contracts/account_commands.dart
+      - test/data/contracts/command_contract_test.dart
+    new_files_under:
+      - test/fixtures/contracts/
+  "7":
+    existing:
+      - path: firebase.json
+        json_pointers: [""]
+      - path: pubspec.yaml
+        yaml_keys: [dependencies]
+      - path: pubspec.lock
+        yaml_keys: [packages]
+    new_files:
+      - functions/package.json
+      - functions/package-lock.json
+      - functions/tsconfig.json
+      - functions/src/index.ts
+      - functions/src/core/app.ts
+      - functions/src/core/auth-context.ts
+      - functions/src/core/errors.ts
+      - functions/src/core/idempotency.ts
+      - functions/src/core/logging.ts
+      - functions/test/backend-authority.test.ts
+      - firestore.rules
+      - firestore.indexes.json
+      - test/integration/backend_authority_test.dart
+  "8":
+    existing:
+      - path: lib/main.dart
+        ast_symbols: [main, MyApp, _MyAppState]
+      - path: lib/core/constants.dart
+        anchors: {start: BOF, end: EOF}
+      - path: lib/core/analytics_service.dart
+        ast_symbols: [AnalyticsService]
+      - path: lib/di/service_locator.dart
+        anchors: {start: BOF, end: EOF}
+      - path: lib/ui/auth/auth_gate.dart
+        ast_symbols: [AuthGate]
+      - path: lib/data/service/social_service.dart
+        ast_symbols: [SocialServiceFactory]
+    new_files:
+      - test/auth/bootstrap_fail_closed_test.dart
+      - scripts/ci/verify_production_bundle.dart
+    prior_task_files:
+      - {path: lib/core/app_environment.dart, from_task: "2", anchors: {start: BOF, end: EOF}}
+    new_files_under:
+      - test/support/
+  "9":
+    existing:
+      - path: lib/ui/auth/auth_gate.dart
+        ast_symbols: [_GlassmorphicLoginScreenState]
+      - path: android/app/src/main/AndroidManifest.xml
+        anchors: {start: '<meta-data android:name="com.naver.sdk.clientId"', end: '<meta-data android:name="com.naver.sdk.clientName"'}
+      - path: android/app/src/main/res/values/strings.xml
+        anchors: {start: BOF, end: EOF}
+    new_files:
+      - lib/data/service/auth_service.dart
+      - functions/src/auth/verify-social-token.ts
+      - functions/src/auth/providers.ts
+      - functions/test/auth/verify-social-token.test.ts
+      - test/auth/provider_identity_test.dart
+    new_files_under:
+      - test/fixtures/auth/
+  "10":
+    existing:
+      - path: lib/main.dart
+        ast_symbols: [main, _MyAppState]
+      - path: lib/ui/auth/auth_gate.dart
+        ast_symbols: [AuthGate, _GlassmorphicLoginScreenState]
+      - path: lib/ui/settings/settings_view_model.dart
+        ast_symbols: [SettingsViewModel]
+      - path: lib/ui/settings/settings_screen.dart
+        ast_symbols: [_SettingsScreenState]
+    new_files:
+      - lib/data/repository/user_data_session.dart
+      - functions/src/auth/delete-account.ts
+      - functions/test/auth/account-deletion.test.ts
+      - test/auth/account_lifecycle_test.dart
+      - scripts/qa/verify_account_cleanup.dart
+  "11":
+    existing:
+      - path: lib/data/model/moldo_group.dart
+        ast_symbols: [MoldoGroup]
+      - path: lib/core/utils/meet_day_helper.dart
+        anchors: {start: BOF, end: EOF}
+      - path: lib/data/service/social_service.dart
+        ast_symbols: [SocialService.checkInGroup, FirebaseSocialService.checkInGroup, MockSocialService.checkInGroup]
+      - path: lib/ui/social/social_feed_screen.dart
+        ast_symbols: [_GroupDetailBoardScreenState]
+    new_files:
+      - functions/src/groups/attendance.ts
+      - functions/test/groups/attendance.test.ts
+      - test/social/attendance_engine_test.dart
+  "12":
+    existing:
+      - path: lib/data/service/social_service.dart
+        ast_symbols: [SocialService, FirebaseSocialService, MockSocialService]
+      - path: lib/ui/social/social_feed_screen.dart
+        ast_symbols: [_SocialFeedScreenState, _GroupDetailBoardScreenState]
+      - path: lib/ui/settings/game_zone_screen.dart
+        ast_symbols: [GameZoneScreen, _GameZoneScreenState]
+      - path: lib/ui/timer/timer_screen.dart
+        ast_symbols: [_TimerScreenState]
+    new_files:
+      - functions/src/groups/membership.ts
+      - functions/test/groups/membership.test.ts
+      - test/social/membership_flow_test.dart
+  "13":
+    existing:
+      - path: lib/data/service/social_service.dart
+        ast_symbols: [SocialService.attackBoss, SocialService.resetBoss, SocialService.rewardGroupMembers, FirebaseSocialService.attackBoss, FirebaseSocialService.resetBoss, FirebaseSocialService.rewardGroupMembers, MockSocialService.attackBoss, MockSocialService.resetBoss, MockSocialService.rewardGroupMembers]
+    new_files:
+      - functions/src/groups/raids.ts
+      - functions/test/groups/raid-settlement.test.ts
+      - test/social/raid_result_test.dart
+  "14":
+    existing:
+      - path: lib/data/model/moldo_group.dart
+        ast_symbols: [MoldoGroup]
+      - path: lib/data/service/social_service.dart
+        ast_symbols: [SocialService, FirebaseSocialService, MockSocialService]
+      - path: lib/ui/social/social_feed_screen.dart
+        ast_symbols: [_GroupDetailBoardScreenState]
+      - path: lib/ui/social/widget/group_create_dialog.dart
+        ast_symbols: [GroupCreateDialog, _GroupCreateDialogState]
+      - path: lib/ui/social/widget/mate_profile_dialog.dart
+        ast_symbols: [MateProfileDialog]
+      - path: lib/ui/social/widget/group_form/focus_goal_selector.dart
+        ast_symbols: [FocusGoalSelector]
+      - path: lib/ui/social/widget/group_form/focus_goal_time_selector.dart
+        ast_symbols: [FocusGoalTimeSelector]
+      - path: lib/ui/social/widget/group_form/focus_schedule_list.dart
+        ast_symbols: [FocusScheduleList]
+      - path: lib/ui/social/widget/group_form/meet_time_selector.dart
+        ast_symbols: [MeetTimeSelector]
+      - path: lib/ui/social/widget/group_form/weekday_selector.dart
+        ast_symbols: [WeekdaySelector]
+    new_files:
+      - functions/src/groups/feed.ts
+      - functions/src/groups/queries.ts
+      - functions/test/groups/feed-query.test.ts
+      - test/social/social_query_state_test.dart
+  "15":
+    prior_task_files:
+      - {path: firestore.rules, from_task: "7", anchors: {start: BOF, end: EOF}}
+      - {path: firestore.indexes.json, from_task: "7", json_pointers: [""]}
+    new_files:
+      - functions/test/groups/groups-adversarial.test.ts
+      - test/integration/group_concurrency_test.dart
+      - scripts/qa/group_invariant_scan.dart
+    new_files_under:
+      - test/fixtures/rules/
+  "16":
+    existing:
+      - path: lib/timer/timer_engine.dart
+        ast_symbols: [TimerEngine, RewardCalculator, RewardResult]
+      - path: lib/data/model/session_config.dart
+        anchors: {start: BOF, end: EOF}
+      - path: lib/ui/timer/timer_view_model.dart
+        ast_symbols: [TimerViewModel]
+    new_files:
+      - lib/timer/timer_session_state.dart
+      - lib/timer/timer_session_snapshot.dart
+      - test/timer/timer_session_engine_test.dart
+  "17":
+    existing:
+      - path: lib/ui/timer/timer_view_model.dart
+        ast_symbols: [TimerViewModel.didChangeAppLifecycleState, TimerViewModel.pause, TimerViewModel.resume, TimerViewModel.startStudy, TimerViewModel.startBreakTime]
+      - path: lib/core/notification_manager.dart
+        ast_symbols: [NotificationManager]
+      - path: lib/core/live_activity_manager.dart
+        ast_symbols: [LiveActivityManager]
+    new_files:
+      - test/timer/timer_background_recovery_test.dart
+      - integration_test/timer_background_test.dart
+  "18":
+    existing:
+      - path: lib/ui/timer/timer_view_model.dart
+        ast_symbols: [TimerViewModel.finishSession]
+    prior_task_files:
+      - {path: scripts/ci/verify_production_bundle.dart, from_task: "8", ast_symbols: [main]}
+    new_files:
+      - functions/src/timer/session.ts
+      - functions/src/timer/transitions.ts
+      - functions/src/timer/complete-session.ts
+      - functions/test/timer/complete-session.test.ts
+      - lib/data/repository/timer_command_repository.dart
+      - test/timer/timer_completion_outbox_test.dart
+    new_files_under:
+      - functions/test/support/
+      - test/support/
+  "19":
+    existing:
+      - path: lib/main.dart
+        ast_symbols: [main]
+      - path: lib/data/model/study_data.dart
+        ast_symbols: [StudyData]
+      - path: lib/ui/timer/timer_view_model.dart
+        ast_symbols: [TimerViewModel.finishSession, TimerViewModel.saveStudyData, TimerViewModel.getTodayTotalStudyMinutes]
+      - path: lib/ui/my_page/my_page_screen.dart
+        ast_symbols: [_MyPageScreenState]
+      - path: lib/ui/my_page/my_page_view_model.dart
+        ast_symbols: [MyPageViewModel]
+    new_files:
+      - lib/data/repository/study_history_repository.dart
+      - test/timer/timer_history_repository_test.dart
+  "20":
+    existing:
+      - path: lib/ui/timer/timer_screen.dart
+        ast_symbols: [_TimerScreenState, TimerSettingPanel, BreakTimeRouletteWidget, _BreakTimeRouletteWidgetState]
+      - path: lib/ui/input/study_time_input_screen.dart
+        ast_symbols: [StudyTimeInputScreen, _StudyTimeInputScreenState]
+      - path: integration_test/timer_flow_test.dart
+        ast_symbols: [main]
+    new_files:
+      - test/timer/timer_screen_flow_test.dart
+  "21":
+    existing:
+      - path: lib/game/game_engine.dart
+        ast_symbols: [DistractionSlasherEngine, StroopMatcherEngine, BreatheSyncEngine, CardMatchEngine]
+    new_files_under:
+      - functions/src/games/
+      - functions/test/games/
+      - test/fixtures/games/
+    new_files:
+      - test/game/game_replay_vectors_test.dart
+      - scripts/qa/compare_game_vectors.dart
+  "22":
+    existing:
+      - path: lib/ui/settings/game_zone_screen.dart
+        ast_symbols: [GameZoneScreen, _GameZoneScreenState]
+      - path: lib/ui/social/social_feed_screen.dart
+        ast_symbols: [_GroupDetailBoardScreenState]
+      - path: lib/ui/tab_page.dart
+        ast_symbols: [TabPage, _TabPageState]
+      - path: lib/ui/timer/timer_screen.dart
+        ast_symbols: [_TimerScreenState]
+    new_files:
+      - lib/data/repository/game_result_outbox.dart
+      - test/game/game_zone_routing_test.dart
+  "23":
+    existing:
+      - path: lib/game/game_engine.dart
+        ast_symbols: [DistractionSlasherEngine, StroopMatcherEngine]
+      - path: lib/ui/settings/game/distraction_slasher_game.dart
+        ast_symbols: [DistractionSlasherScreen, DistractionSlasherGame, FallWordComponent]
+      - path: lib/ui/settings/game/stroop_matcher_game.dart
+        ast_symbols: [StroopMatcherScreen, _StroopMatcherScreenState, StroopMatcherGame, TimerBarComponent]
+    new_files:
+      - test/game/slasher_stroop_lifecycle_test.dart
+  "24":
+    existing:
+      - path: lib/game/game_engine.dart
+        ast_symbols: [CardMatchCard, CardMatchResult, CardMatchEngine]
+      - path: lib/ui/settings/game/card_match_game.dart
+        ast_symbols: [CardMatchScreen, _CardMatchScreenState, _CardItemWidget]
+      - path: test/game/game_engine_test.dart
+        ast_symbols: [main]
+    new_files:
+      - test/game/card_match_lifecycle_test.dart
+  "25":
+    existing:
+      - path: lib/game/game_engine.dart
+        ast_symbols: [BreatheResult, BreatheSyncEngine]
+      - path: lib/ui/settings/game/breathe_sync_game.dart
+        ast_symbols: [BreatheSyncScreen, _BreatheSyncScreenState, BreatheSyncGame, BreatheSphereComponent, GuideCircleComponent]
+    new_files:
+      - test/game/breathe_lifecycle_test.dart
+  "26":
+    new_files:
+      - test/ui/release_state_manifest.dart
+      - test/ui/release_matrix_test.dart
+      - test/ui/release_fixture_registry.dart
+    new_files_under:
+      - test/support/
+      - test/goldens/release/
+  "27":
+    existing:
+      - path: lib/ui/auth/auth_gate.dart
+        ast_symbols: [AuthGate, _AuthGateLoadingScreen, GlassmorphicLoginScreen, _GlassmorphicLoginScreenState, _SegaSocialButton, _SegaSocialButtonState]
+      - path: lib/ui/tab_page.dart
+        ast_symbols: [TabPage, _TabPageState]
+      - path: lib/ui/widget/sega_bottom_nav.dart
+        ast_symbols: [SegaBottomNav, SegaBottomNavItem]
+      - path: lib/core/utils/responsive.dart
+        anchors: {start: BOF, end: EOF}
+      - path: assets/translations/ko.json
+        json_pointers: [""]
+      - path: assets/translations/en.json
+        json_pointers: [""]
+    prior_task_files:
+      - {path: integration_test/release_readiness_test.dart, from_task: "3", ast_symbols: [authShellJourney]}
+    new_files_under:
+      - test/goldens/release/
+  "28":
+    existing:
+      - path: lib/ui/timer/timer_screen.dart
+        ast_symbols: [TimerScreen, _TimerScreenState, CircularTimerPainter, BreakTimeRouletteWidget, _BreakTimeRouletteWidgetState, _PresetChip, _RewardChip, TimerSettingPanel]
+      - path: lib/ui/input/study_time_input_screen.dart
+        ast_symbols: [StudyTimeInputScreen, _StudyTimeInputScreenState]
+      - path: lib/ui/timer/widget/meditation_therapy_widget.dart
+        ast_symbols: [MeditationTherapyWidget, _MeditationTherapyWidgetState]
+    prior_task_files:
+      - {path: integration_test/release_readiness_test.dart, from_task: "3", ast_symbols: [timerJourney]}
+    new_files_under:
+      - test/goldens/release/
+  "29":
+    existing:
+      - path: lib/ui/social/social_feed_screen.dart
+        ast_symbols: [SocialFeedScreen, _SocialFeedScreenState, _GroupCard, GroupDetailBoardScreen, _GroupDetailBoardScreenState, _StickyTabBarDelegate, _MeteGridItem, _MeteGridItemState]
+      - path: lib/ui/social/widget/group_create_dialog.dart
+        ast_symbols: [GroupCreateDialog, _GroupCreateDialogState]
+      - path: lib/ui/social/widget/mate_profile_dialog.dart
+        ast_symbols: [MateProfileDialog]
+      - path: lib/ui/social/widget/group_form/focus_goal_selector.dart
+        ast_symbols: [FocusGoalSelector]
+      - path: lib/ui/social/widget/group_form/focus_goal_time_selector.dart
+        ast_symbols: [FocusGoalTimeSelector]
+      - path: lib/ui/social/widget/group_form/focus_schedule_list.dart
+        ast_symbols: [FocusScheduleList]
+      - path: lib/ui/social/widget/group_form/meet_time_selector.dart
+        ast_symbols: [MeetTimeSelector]
+      - path: lib/ui/social/widget/group_form/weekday_selector.dart
+        ast_symbols: [WeekdaySelector]
+      - path: lib/ui/widget/sega_dialog.dart
+        ast_symbols: [SegaDialog, SegaConfirmDialog]
+      - path: lib/ui/widget/sega_badge.dart
+        ast_symbols: [SegaBadge]
+    prior_task_files:
+      - {path: integration_test/release_readiness_test.dart, from_task: "3", ast_symbols: [groupJourney]}
+    new_files_under:
+      - test/goldens/release/
+  "30":
+    existing:
+      - path: lib/ui/settings/game_zone_screen.dart
+        ast_symbols: [GameZoneScreen, _GameZoneScreenState]
+      - path: lib/ui/settings/game/distraction_slasher_game.dart
+        ast_symbols: [DistractionSlasherScreen, DistractionSlasherGame, FallWordComponent]
+      - path: lib/ui/settings/game/stroop_matcher_game.dart
+        ast_symbols: [StroopMatcherScreen, _StroopMatcherScreenState, StroopMatcherGame, TimerBarComponent]
+      - path: lib/ui/settings/game/card_match_game.dart
+        ast_symbols: [CardMatchScreen, _CardMatchScreenState, _CardItemWidget]
+      - path: lib/ui/settings/game/breathe_sync_game.dart
+        ast_symbols: [BreatheSyncScreen, _BreatheSyncScreenState, BreatheSyncGame, BreatheSphereComponent, GuideCircleComponent]
+      - path: lib/ui/my_page/my_page_screen.dart
+        ast_symbols: [MyPageScreen, _MyPageScreenState]
+      - path: lib/ui/my_page/my_page_view_model.dart
+        ast_symbols: [MyPageViewModel]
+      - path: lib/ui/my_page/widget/focus_garden_widget.dart
+        ast_symbols: [FocusGardenWidget, _FocusGardenWidgetState]
+      - path: lib/ui/garden/garden_screen.dart
+        ast_symbols: [GardenScreen]
+      - path: lib/ui/settings/settings_screen.dart
+        ast_symbols: [SettingsScreen, _SettingsScreenState]
+      - path: lib/ui/widget/sega_button.dart
+        ast_symbols: [SegaButton, _SegaButtonState]
+      - path: assets/translations/ko.json
+        json_pointers: [""]
+      - path: assets/translations/en.json
+        json_pointers: [""]
+    prior_task_files:
+      - {path: integration_test/release_readiness_test.dart, from_task: "3", ast_symbols: [gameAccountJourney]}
+    new_files_under:
+      - test/goldens/release/
+  "31":
+    new_files:
+      - scripts/qa/run_release_gates.dart
+    new_files_under:
+      - test/fixtures/gates/
+  "32":
+    existing:
+      - path: lib/ui/settings/settings_screen.dart
+        ast_symbols: [_SettingsScreenState]
+    new_files:
+      - scripts/ci/verify_installed_release.dart
+    prior_task_files:
+      - {path: scripts/ci/verify_android_artifact.dart, from_task: "4", ast_symbols: [main]}
+      - {path: scripts/ci/verify_ios_capabilities.dart, from_task: "5", ast_symbols: [main]}
+  "33":
+    existing:
+      - path: ios/Runner.xcodeproj/project.pbxproj
+        anchors: {start: BOF, end: EOF}
+    prior_task_files:
+      - {path: scripts/ci/verify_installed_release.dart, from_task: "32", ast_symbols: [main]}
+    new_files:
+      - android/app/src/androidTest/kotlin/com/beomseok/moldo/ReleaseReadinessTest.kt
+      - ios/RunnerUITests/ReleaseReadinessTests.swift
+      - ios/RunnerUITests/Info.plist
+      - ios/Runner.xcodeproj/xcshareddata/xcschemes/RunnerUITests.xcscheme
+      - scripts/ci/resolve_xctestrun.dart
+  "34":
+    existing:
+      - path: README.md
+        anchors: {start: BOF, end: EOF}
+      - path: docs/ARCHITECTURE.md
+        anchors: {start: BOF, end: EOF}
+      - path: docs/TESTING.md
+        anchors: {start: BOF, end: EOF}
+      - path: docs/DEPLOYMENT.md
+        anchors: {start: BOF, end: EOF}
+      - path: lib/core/sentry_service.dart
+        ast_symbols: [SentryService]
+      - path: lib/core/analytics_service.dart
+        ast_symbols: [AnalyticsService]
+      - path: shorebird.yaml
+        yaml_keys: [app_id]
+    new_files:
+      - docs/runbooks/release-readiness.md
+      - docs/runbooks/rollback.md
+      - docs/privacy/privacy-policy.md
+      - docs/privacy/store-disclosures.md
+      - scripts/qa/verify_docs_commands.dart
+      - scripts/qa/verify_evidence_index.dart
+      - test/core/observability_redaction_test.dart

@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>moldo — App Store 등록 과정 가이드</title>
+<style>
+  :root {
+    --brand: #4f46e5;
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --line: #e2e8f0;
+    --text: #1e293b;
+    --muted: #64748b;
+    --ok: #059669;
+    --warn: #d97706;
+    --code-bg: #0f172a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.65;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; }
+  header.hero {
+    background: linear-gradient(135deg, #4f46e5, #7c3aed);
+    color: #fff; border-radius: 16px; padding: 32px 28px; margin-bottom: 28px;
+  }
+  header.hero h1 { font-size: 24px; margin-bottom: 6px; }
+  header.hero p { opacity: .9; font-size: 14px; }
+  .toc {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 22px; margin-bottom: 32px; font-size: 14px;
+  }
+  .toc strong { display: block; margin-bottom: 8px; }
+  .toc ol { margin-left: 20px; columns: 2; }
+  .toc a { color: var(--brand); text-decoration: none; }
+  section.step {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 24px 26px; margin-bottom: 20px;
+  }
+  section.step h2 {
+    font-size: 18px; display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+  }
+  .num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--brand); color: #fff; font-size: 14px; flex: none;
+  }
+  h3 { font-size: 15px; margin: 18px 0 8px; color: var(--brand); }
+  ul, ol { margin: 6px 0 6px 22px; font-size: 14px; }
+  li { margin-bottom: 5px; }
+  p { font-size: 14px; margin-bottom: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f1f5f9; }
+  code {
+    background: #eef2ff; color: #3730a3; padding: 1px 6px; border-radius: 5px;
+    font-family: "SF Mono", Menlo, monospace; font-size: 12.5px;
+  }
+  pre {
+    background: var(--code-bg); color: #e2e8f0; border-radius: 10px;
+    padding: 14px 16px; font-size: 12.5px; overflow-x: auto; margin: 10px 0;
+    font-family: "SF Mono", Menlo, monospace; line-height: 1.5;
+  }
+  pre code { background: none; color: inherit; padding: 0; }
+  .note, .warn, .tip {
+    border-radius: 10px; padding: 12px 16px; font-size: 13.5px; margin: 12px 0;
+  }
+  .note { background: #eff6ff; border: 1px solid #bfdbfe; }
+  .warn { background: #fffbeb; border: 1px solid #fde68a; }
+  .tip  { background: #ecfdf5; border: 1px solid #a7f3d0; }
+  .note::before { content: "ℹ️ "; }
+  .warn::before { content: "⚠️ "; }
+  .tip::before  { content: "✅ "; }
+  .badge {
+    display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px;
+    border-radius: 999px; margin-left: 6px; vertical-align: middle;
+  }
+  .badge.req { background: #fee2e2; color: #b91c1c; }
+  .badge.opt { background: #e0e7ff; color: #4338ca; }
+  .checklist li { list-style: none; margin-left: -18px; }
+  .checklist li::before { content: "☐ "; color: var(--brand); font-weight: 700; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 40px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>moldo — App Store 등록 과정</h1>
+  <p>개발자 계정 가입부터 심사 제출까지, 개인(Individual) 계정 기준 · 번들 ID <code style="background:rgba(255,255,255,.2);color:#fff">com.beomseok.moldo</code></p>
+</header>
+
+<nav class="toc">
+  <strong>전체 흐름</strong>
+  <ol>
+    <li><a href="#s1">Apple Developer Program 가입</a></li>
+    <li><a href="#s2">인증서 만들기 (2종)</a></li>
+    <li><a href="#s3">Identifiers 등록 (App ID · App Group)</a></li>
+    <li><a href="#s4">프로비저닝 프로파일 (2종)</a></li>
+    <li><a href="#s5">App Store Connect 앱 레코드</a></li>
+    <li><a href="#s6">서명 IPA 빌드 &amp; 업로드</a></li>
+    <li><a href="#s7">심사 제출</a></li>
+    <li><a href="#s8">불필요한 것 / moldo 메모</a></li>
+  </ol>
+</nav>
+
+<section class="step" id="s1">
+  <h2><span class="num">1</span>Apple Developer Program 가입</h2>
+  <ol>
+    <li><a href="https://developer.apple.com">developer.apple.com</a> → Account → <b>Apple Developer Program 등록</b></li>
+    <li>계정 유형 <b>Individual</b> 선택 · 연 <b>$99</b></li>
+    <li>법적 실명으로 가입 — App Store 판매자명으로 그대로 노출됨</li>
+    <li>신원 확인(신분증) 후 승인: 보통 수 시간 ~ 48시간</li>
+  </ol>
+  <div class="tip">개인 계정도 Sign in with Apple, App Groups, Live Activities 전부 사용 가능. 팀원 추가만 불가.</div>
+</section>
+
+<section class="step" id="s2">
+  <h2><span class="num">2</span>인증서 만들기 (키체인 접근 + 포털)</h2>
+  <h3>2-1. CSR 생성 (Mac에서 한 번)</h3>
+  <ol>
+    <li>키체인 접근 → 메뉴 <b>키체인 접근 → 인증서 지원 → 인증 기관에서 인증서 요청…</b></li>
+    <li>이메일 입력, "디스크에 저장됨" 선택 → <code>.certSigningRequest</code> 생성</li>
+  </ol>
+  <h3>2-2. 포털에서 인증서 2종 발급</h3>
+  <table>
+    <tr><th>인증서</th><th>용도</th><th>비고</th></tr>
+    <tr><td><b>Apple Development</b></td><td>개발·실기기 테스트</td><td>개발용 p12로 교출</td></tr>
+    <tr><td><b>Apple Distribution</b></td><td>App Store 제출</td><td>배포용 p12로 교출</td></tr>
+  </table>
+  <ol>
+    <li>developer.apple.com → <b>Certificates, Identifiers &amp; Profiles → Certificates → +</b></li>
+    <li>유형 선택 → CSR 업로드 → <code>.cer</code> 다운로드 → 더블클릭해 키체인 설치</li>
+    <li>키체인에서 인증서(개인키 포함) 우클릭 → <b>교출(Export)</b> → <code>.p12</code>, 비밀번호 설정</li>
+  </ol>
+  <pre><code>base64 -i distribution.p12 | tr -d '\n'   # → MOLDO_IOS_DISTRIBUTION_P12_B64
+base64 -i development.p12 | tr -d '\n'   # → MOLDO_IOS_DEVELOPMENT_P12_B64</code></pre>
+  <div class="warn">p12 파일과 비밀번호는 키스토어처럼 안전한 곳에 백업. 계정당 개수 제한이 있어 분실/재발급이 번거로움.</div>
+</section>
+
+<section class="step" id="s3">
+  <h2><span class="num">3</span>Identifiers 등록</h2>
+  <h3>3-1. App Group 먼저 등록</h3>
+  <ul>
+    <li>Identifiers → <b>App Groups → +</b> → <code>group.com.beomseok.moldo.shared</code></li>
+  </ul>
+  <h3>3-2. App ID 2개 등록</h3>
+  <table>
+    <tr><th>App ID (Bundle ID)</th><th>Capabilities</th><th>대상</th></tr>
+    <tr>
+      <td><code>com.beomseok.moldo</code></td>
+      <td><b>Sign in with Apple</b> · <b>App Groups</b> (위 group 연결)</td>
+      <td>Runner (앱 본체)</td>
+    </tr>
+    <tr>
+      <td><code>com.beomseok.moldo.TimerWidget</code></td>
+      <td><b>App Groups</b> (같은 group 연결)</td>
+      <td>TimerWidget 익스텐션</td>
+    </tr>
+  </table>
+  <div class="note">이 값들은 이미 적용된 <code>ios/Runner/Runner.entitlements</code>, <code>ios/TimerWidget/TimerWidget.entitlements</code>와 정확히 일치해야 빌드가 됩니다.</div>
+  <h3>3-3. 테스트 기기 등록 (Development용)</h3>
+  <ul>
+    <li><b>Devices → +</b> → 테스트할 iPhone의 UDID 등록 (기기를 Mac에 연결하면 Xcode에서 확인 가능)</li>
+  </ul>
+</section>
+
+<section class="step" id="s4">
+  <h2><span class="num">4</span>프로비저닝 프로파일 (2종)</h2>
+  <table>
+    <tr><th>프로파일</th><th>구성</th><th>env 매핑</th></tr>
+    <tr>
+      <td><b>Development</b></td>
+      <td>Development 인증서 + Runner App ID + 등록한 기기들</td>
+      <td><code>MOLDO_IOS_DEVELOPMENT_PROFILE_B64</code></td>
+    </tr>
+    <tr>
+      <td><b>App Store</b> (App Store Connect)</td>
+      <td>Distribution 인증서 + Runner App ID</td>
+      <td><code>MOLDO_IOS_APPSTORE_PROFILE_B64</code></td>
+    </tr>
+  </table>
+  <ol>
+    <li>Profiles → + → 유형 선택 → App ID/인증서/(기기) 선택 → <code>.mobileprovision</code> 다운로드</li>
+    <li>base64로 변환해 env에 보관: <code>base64 -i xxx.mobileprovision | tr -d '\n'</code></li>
+  </ol>
+  <div class="note">TimerWidget은 별도 App ID라 엄밀히는 위젯용 프로파일도 필요합니다. IPA 서명 단계(Todo 5 잔여분)에서 ExportOptions의 <code>provisioningProfiles</code> 딕셔너리에 두 번들을 함께 매핑하는 방식으로 처리합니다.</div>
+</section>
+
+<section class="step" id="s5">
+  <h2><span class="num">5</span>App Store Connect 앱 레코드 만들기</h2>
+  <ol>
+    <li><a href="https://appstoreconnect.apple.com">appstoreconnect.apple.com</a> → 나의 앱 → <b>+ → 신규 앱</b></li>
+    <li>플랫폼 iOS · 이름 <b>moldo</b> · 기본 언어 한국어 · 번들 ID <code>com.beomseok.moldo</code> 선택 · SKU 임의값(예: moldo-ios)</li>
+  </ol>
+  <h3>미리 채워둘 정보</h3>
+  <ul class="checklist">
+    <li>앱 아이콘 1024×1024 (알파 채널 없이)</li>
+    <li>스크린샷 — 6.7"(iPhone Pro Max) 필수, 6.5"/5.5" 및 iPad(지원 시)</li>
+    <li>홍보 문구 / 설명 / 키워드 / 지원 URL / 마케팅 URL(선택)</li>
+    <li>개인정보처리방침 URL (필수)</li>
+    <li>연령 등급 설문</li>
+    <li><b>앱 개인정보 보호</b>: 수집 데이터 선언 (Firebase Auth/Analytics/Firestore 사용 항목 기준)</li>
+  </ul>
+</section>
+
+<section class="step" id="s6">
+  <h2><span class="num">6</span>서명 IPA 빌드 &amp; 업로드</h2>
+  <h3>6-1. env 준비 (Todo 5 잔여분)</h3>
+  <pre><code>MOLDO_IOS_TEAM_ID=...                 # developer.apple.com → Membership details
+MOLDO_IOS_APP_BUNDLE_ID=com.beomseok.moldo
+MOLDO_IOS_WIDGET_BUNDLE_ID=com.beomseok.moldo.TimerWidget
+MOLDO_IOS_DISTRIBUTION_P12_B64=...    # 2단계 p12
+MOLDO_IOS_DISTRIBUTION_P12_PASSWORD=...
+MOLDO_IOS_APPSTORE_PROFILE_B64=...    # 4단계 App Store 프로파일
+MOLDO_IOS_DEVELOPMENT_P12_B64=...
+MOLDO_IOS_DEVELOPMENT_P12_PASSWORD=...
+MOLDO_IOS_DEVELOPMENT_PROFILE_B64=...</code></pre>
+  <h3>6-2. 빌드</h3>
+  <pre><code>dart run scripts/ci/materialize_signing.dart ios \
+  --schema config/release-signing.schema.json --output "$SIGNING_TMP"
+
+flutter build ipa --release \
+  --export-options-plist "$SIGNING_TMP/ExportOptions.app-store-connect.plist"</code></pre>
+  <div class="note">materializer iOS 브랜치(임시 키체인 + 프로파일 설치 + ExportOptions 생성)는 Todo 5 잔여 작업으로 구현 예정입니다.</div>
+  <h3>6-3. 업로드</h3>
+  <ul>
+    <li><b>Transporter</b> 앱(묵거나 Xcode → Organizer → Distribute App)으로 <code>Runner.ipa</code> 업로드</li>
+    <li>처리(Processing) 완료까지 수 분 ~ 수십 분 → App Store Connect → TestFlight에 빌드 표시</li>
+    <li>TestFlight 납부 테스트로 먼저 검증 후 심사 제출 권장</li>
+  </ul>
+</section>
+
+<section class="step" id="s7">
+  <h2><span class="num">7</span>심사 제출</h2>
+  <ol>
+    <li>App Store Connect → 앱 → <b>1.0 심사 제출</b> 화면에서 빌드 선택</li>
+    <li>심사 정보: 로그인 필요 앱이므로 <b>데모 계정 또는 로그인 방법</b>을 메모에 제공 (소셜 로그인만 있으면 심사원용 안내 필수)</li>
+    <li>연령 등급 / 앱 개인정보 / 콘텐츠 권한 최종 확인 → <b>심사에 제출</b></li>
+    <li>심사 기간 보통 24~48시간 · 거절 시 Resolution Center에서 사유 확인 후 수정 재제출</li>
+  </ol>
+  <div class="warn">Sign in with Apple을 쓰는 앱은 <b>계정 삭제 기능</b>이 앱 내에 있어야 합니다(애플 심사 지침 5.1.1). moldo는 회원 탈퇴 경로가 심사 대상이 됩니다.</div>
+</section>
+
+<section class="step" id="s8">
+  <h2><span class="num">8</span>불필요한 것 / moldo 메모</h2>
+  <table>
+    <tr><th>항목</th><th>필요 여부</th><th>이유</th></tr>
+    <tr>
+      <td>APNs 인증키(.p8) / Push capability</td>
+      <td><span class="badge opt">불필요</span></td>
+      <td>원격 푸시 미사용. 로컬 알림(flutter_local_notifications) + 로컬 Live Activity만 사용</td>
+    </tr>
+    <tr>
+      <td>Sign in with Apple Services ID</td>
+      <td><span class="badge opt">불필요</span></td>
+      <td>웹 로그인용 식별자라 네이티브만 쓰면 필요 없음</td>
+    </tr>
+    <tr>
+      <td>위젯 별도 APNs</td>
+      <td><span class="badge opt">불필요</span></td>
+      <td>Live Activity를 앱에서 로컬로 시작/갱신/종료</td>
+    </tr>
+    <tr>
+      <td>계정 삭제 기능</td>
+      <td><span class="badge req">필수</span></td>
+      <td>소셜 로그인 앱 심사 요건 — 회원 탈퇴 동작을 심사 전에 확인</td>
+    </tr>
+    <tr>
+      <td>개인정보처리방침 URL</td>
+      <td><span class="badge req">필수</span></td>
+      <td>App Store Connect 필수 항목</td>
+    </tr>
+  </table>
+  <div class="tip">Android는 이미 완료: 업로드 키 <code>~/.keystores/beomq.jks</code>, 서명 AAB 빌드 검증 완료 (<code>42:EE:47:D0:…</code>). Play Console 첫 AAB 업로드 시 업로드 키 자동 등록.</div>
+</section>
+
+<footer>moldo release guide · 생성일 2026-07-17 · 프로젝트 루트 docs/ 기준</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<style>
+  @font-face {
+    font-family: 'NeoDunggeunmoPro';
+    src: url('../../assets/fonts/NeoDunggeunmoPro-Regular.ttf') format('truetype');
+  }
+  @font-face {
+    font-family: 'SUIT';
+    src: url('../../assets/fonts/SUIT-Bold.ttf') format('truetype');
+    font-weight: 700;
+  }
+  @font-face {
+    font-family: 'SUIT';
+    src: url('../../assets/fonts/SUIT-Medium.ttf') format('truetype');
+    font-weight: 500;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1024px; height: 500px; overflow: hidden; }
+  body {
+    font-family: 'SUIT', sans-serif;
+    background: linear-gradient(115deg, #F4F1EA 0%, #FBE9E3 50%, #F9DDD4 100%);
+    display: flex; align-items: center; position: relative;
+  }
+  .deco { position: absolute; border-radius: 50%; opacity: .35; }
+  .deco.a { width: 300px; height: 300px; background: #E8A28D; top: -120px; right: 220px; }
+  .deco.b { width: 220px; height: 220px; background: #E08E8E; bottom: -110px; left: 420px; }
+  .icon {
+    width: 300px; height: 300px; border-radius: 68px; margin-left: 88px;
+    box-shadow: 0 18px 44px rgba(200,95,61,.35); position: relative; z-index: 1;
+  }
+  .text { margin-left: 64px; position: relative; z-index: 1; }
+  .wordmark { font-family: 'NeoDunggeunmoPro', monospace; font-size: 96px; color: #2B241C; line-height: 1; }
+  .wordmark .o { color: #C24B4B; }
+  .tagline { margin-top: 20px; font-size: 34px; font-weight: 700; color: #A34D30; }
+  .subtitle { margin-top: 10px; font-size: 24px; font-weight: 500; color: #6B6154; }
+  .chips { display: flex; gap: 12px; margin-top: 26px; }
+  .chip {
+    font-size: 19px; font-weight: 700; color: #A34D30;
+    background: rgba(255,255,255,.7); border: 2px solid #C85F3D; border-radius: 999px;
+    padding: 8px 18px;
+  }
+</style>
+</head>
+<body>
+  <div class="deco a"></div>
+  <div class="deco b"></div>
+  <img class="icon" src="../../AppIcons/appstore.png" alt="moldo">
+  <div class="text">
+    <div class="wordmark">mold<span class="o">o</span></div>
+    <div class="tagline">나만의 몰두 리듬</div>
+    <div class="subtitle">집중과 휴식의 균형을 설계하는 성장형 타이머</div>
+    <div class="chips">
+      <div class="chip">집중 타이머</div>
+      <div class="chip">성장 정원</div>
+      <div class="chip">보스 레이드</div>
+    </div>
+  </div>
+</body>
+</html>

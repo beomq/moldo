@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<style>
+  @font-face {
+    font-family: 'NeoDunggeunmoPro';
+    src: url('../../assets/fonts/NeoDunggeunmoPro-Regular.ttf') format('truetype');
+  }
+  @font-face {
+    font-family: 'SUIT';
+    src: url('../../assets/fonts/SUIT-Bold.ttf') format('truetype');
+    font-weight: 700;
+  }
+  @font-face {
+    font-family: 'SUIT';
+    src: url('../../assets/fonts/SUIT-Medium.ttf') format('truetype');
+    font-weight: 500;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: 'SUIT', sans-serif;
+    background: linear-gradient(160deg, #F4F1EA 0%, #FBE9E3 55%, #F9DDD4 100%);
+    color: #2B241C;
+    display: flex; flex-direction: column; align-items: center;
+    position: relative;
+  }
+  .deco {
+    position: absolute; border-radius: 50%; opacity: .35;
+  }
+  .deco.a { width: 42vw; height: 42vw; background: #E8A28D; top: -12vw; left: -14vw; }
+  .deco.b { width: 36vw; height: 36vw; background: #E08E8E; bottom: -10vw; right: -12vw; }
+
+  .slide { display: none; width: 100%; height: 100%; flex-direction: column; align-items: center; position: relative; z-index: 1; }
+  .slide.active { display: flex; }
+
+  .caption { text-align: center; padding: 12vh 8vw 0; }
+  .caption h1 {
+    font-family: 'NeoDunggeunmoPro', monospace;
+    font-size: 6.2vw; letter-spacing: .02em; line-height: 1.35; color: #2B241C;
+  }
+  .caption h1 .accent { color: #C85F3D; }
+  .caption p { margin-top: 2.6vh; font-size: 3vw; font-weight: 500; color: #6B6154; line-height: 1.6; }
+
+  .hero-icon { width: 22vw; height: 22vw; border-radius: 24%; box-shadow: 0 2.5vh 6vh rgba(200,95,61,.35); margin-bottom: 4vh; }
+
+  /* --- CSS 목업 영역 --- */
+  .mock {
+    margin-top: 6vh; width: 74vw; border-radius: 5vw;
+    background: #FAF8F5; border: .45vw solid #2B241C;
+    box-shadow: 0 1.2vh 0 #2B241C;
+    padding: 5vh 6vw 6vh; display: flex; flex-direction: column; align-items: center; gap: 3.2vh;
+  }
+  .timer-ring {
+    width: 34vw; height: 34vw; border-radius: 50%;
+    border: 2.2vw solid #C85F3D; border-bottom-color: #F3C4B6; border-left-color: #F3C4B6;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'NeoDunggeunmoPro', monospace; font-size: 7vw; color: #2B241C;
+    transform: rotate(45deg);
+  }
+  .timer-ring span { transform: rotate(-45deg); }
+  .chip-row { display: flex; gap: 2vw; }
+  .chip {
+    font-size: 2.6vw; font-weight: 700; color: #A34D30;
+    background: #F9DDD4; border: .3vw solid #C85F3D; border-radius: 999px;
+    padding: 1.2vh 3vw;
+  }
+  .bar { width: 100%; height: 2.6vh; border-radius: 999px; background: #EFECE4; overflow: hidden; }
+  .bar > div { height: 100%; background: linear-gradient(90deg, #D96B4A, #C85F3D); border-radius: 999px; }
+  .bar-label { width: 100%; display: flex; justify-content: space-between; font-size: 2.4vw; color: #6B6154; font-weight: 700; }
+
+  .garden-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3vw; }
+  .sprout {
+    width: 18vw; height: 18vw; border-radius: 4vw; background: #F4F1EA;
+    border: .35vw solid #2B241C; display: flex; align-items: center; justify-content: center;
+    font-size: 8vw;
+  }
+  .level-badge {
+    font-family: 'NeoDunggeunmoPro', monospace; font-size: 4.2vw; color: #FAF8F5;
+    background: #C85F3D; border: .35vw solid #2B241C; border-radius: 999px; padding: 1.4vh 5vw;
+    box-shadow: 0 .8vh 0 #2B241C;
+  }
+
+  .boss-card { width: 100%; background: #F4F1EA; border: .35vw solid #2B241C; border-radius: 4vw; padding: 3vh 4vw; }
+  .boss-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 3vw; }
+  .boss-hp { color: #C24B4B; font-family: 'NeoDunggeunmoPro', monospace; }
+  .boss-bar { margin-top: 1.6vh; width: 100%; height: 2.4vh; background: #EFECE4; border-radius: 999px; overflow: hidden; }
+  .boss-bar > div { height: 100%; width: 38%; background: #C24B4B; border-radius: 999px; }
+  .mate-row { display: flex; gap: 2.4vw; margin-top: .6vh; }
+  .mate {
+    width: 11vw; height: 11vw; border-radius: 50%; background: #F3C4B6;
+    border: .3vw solid #2B241C; display: flex; align-items: center; justify-content: center; font-size: 5vw;
+  }
+
+  .game-cards { display: flex; flex-direction: column; gap: 2.4vh; width: 100%; }
+  .game-card {
+    display: flex; align-items: center; gap: 4vw; background: #F4F1EA;
+    border: .35vw solid #2B241C; border-radius: 4vw; padding: 2.4vh 5vw;
+  }
+  .game-card .emoji { font-size: 7vw; }
+  .game-card .name { font-weight: 700; font-size: 3.2vw; }
+  .game-card .desc { font-size: 2.5vw; color: #6B6154; }
+
+  .wordmark { font-family: 'NeoDunggeunmoPro', monospace; font-size: 11vw; letter-spacing: .01em; }
+  .wordmark .o { color: #C24B4B; }
+  .tagline { margin-top: 2vh; font-size: 3.4vw; font-weight: 700; color: #A34D30; }
+  .subtitle { margin-top: 1.4vh; font-size: 2.8vw; font-weight: 500; color: #6B6154; }
+</style>
+</head>
+<body>
+  <div class="deco a"></div>
+  <div class="deco b"></div>
+
+  <!-- 0: 타이틀 -->
+  <section class="slide" id="s0">
+    <div class="caption" style="padding-top:16vh; display:flex; flex-direction:column; align-items:center;">
+      <img class="hero-icon" src="../../AppIcons/appstore.png" alt="moldo">
+      <div class="wordmark">mold<span class="o">o</span></div>
+      <div class="tagline">나만의 몰두 리듬</div>
+      <div class="subtitle">집중과 휴식의 균형을 설계하는 성장형 타이머</div>
+    </div>
+  </section>
+
+  <!-- 1: 집중 타이머 -->
+  <section class="slide" id="s1">
+    <div class="caption">
+      <h1>몰입 시간을 기록하고<br><span class="accent">랜덤 휴식</span>으로<br>리듬을 만들어요</h1>
+      <p>목표 시간을 설정하면 집중 타이머가 시작되고,<br>끝날 때마다 랜덤한 휴식이 찾아옵니다</p>
+    </div>
+    <div class="mock">
+      <div class="timer-ring"><span>24:51</span></div>
+      <div class="chip-row"><div class="chip">집중 50분</div><div class="chip">휴식 10분</div></div>
+    </div>
+  </section>
+
+  <!-- 2: 성장 시스템 -->
+  <section class="slide" id="s2">
+    <div class="caption">
+      <h1>집중할수록 자라나는<br><span class="accent">나만의 정원</span></h1>
+      <p>EXP · 젬 · 레벨 · 스트릭<br>꾸준함이 그대로 성장으로 쌓입니다</p>
+    </div>
+    <div class="mock">
+      <div class="garden-grid">
+        <div class="sprout">🌱</div><div class="sprout">🌿</div><div class="sprout">🪴</div>
+        <div class="sprout">🌷</div><div class="sprout">🌳</div><div class="sprout">🍀</div>
+      </div>
+      <div class="level-badge">Lv. 12 · 7일 연속</div>
+    </div>
+  </section>
+
+  <!-- 3: 소셜 / 보스레이드 -->
+  <section class="slide" id="s3">
+    <div class="caption">
+      <h1>함께하면 더 오래가는<br><span class="accent">몰두 모임</span></h1>
+      <p>출석 체크부터 보스 레이드까지,<br>친구들과 집중 습관을 함께 만들어요</p>
+    </div>
+    <div class="mock">
+      <div class="boss-card">
+        <div class="boss-head"><span>👾 주간 보스</span><span class="boss-hp">HP 38%</span></div>
+        <div class="boss-bar"><div></div></div>
+      </div>
+      <div class="mate-row">
+        <div class="mate">🦊</div><div class="mate">🐰</div><div class="mate">🐻</div><div class="mate">🐥</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4: 게임존 -->
+  <section class="slide" id="s4">
+    <div class="caption">
+      <h1>쉬는 시간도<br><span class="accent">집중력 훈련</span></h1>
+      <p>휴식이 끝나기 전, 가볍게 즐기는<br>집중력 미니게임 3종</p>
+    </div>
+    <div class="mock">
+      <div class="game-cards">
+        <div class="game-card"><div class="emoji">💥</div><div><div class="name">잡념 브레이커</div><div class="desc">떠오르는 잡념을 터뜨리기</div></div></div>
+        <div class="game-card"><div class="emoji">🎨</div><div><div class="name">스트루프 챌린지</div><div class="desc">색과 글자 사이의 순발력</div></div></div>
+        <div class="game-card"><div class="emoji">🌊</div><div><div class="name">호흡 플로우</div><div class="desc">호흡에 맞춰 흐름 유지하기</div></div></div>
+      </div>
+    </div>
+  </section>
+
+<script>
+  const index = parseInt((location.hash || '#0').slice(1), 10);
+  document.getElementById('s' + index).classList.add('active');
+</script>
+</body>
+</html>
