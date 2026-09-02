@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +22,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/utils/responsive.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 enum SocialLoginProvider { google, kakao, naver, apple }
 
@@ -224,6 +230,34 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
     );
   }
 
+  /// Apple 로그인 재생 공격을 막기 위한 일회용 난수.
+  String _generateNonce([int length = 32]) {
+    const charset =
+        '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
+    final random = Random.secure();
+    return List.generate(
+      length,
+      (_) => charset[random.nextInt(charset.length)],
+    ).join();
+  }
+
+  /// 소셜 로그인 실패 원인을 Sentry와 콘솔에 남긴다.
+  void _reportSocialLoginError(
+    String providerName,
+    Object error,
+    StackTrace stackTrace,
+  ) {
+    debugPrint('[$providerName] 소셜 로그인 실패: $error');
+    unawaited(
+      Sentry.captureException(
+        error,
+        stackTrace: stackTrace,
+        withScope: (scope) =>
+            scope.setTag('social_login_provider', providerName),
+      ),
+    );
+  }
+
   // 1. Google 로그인
   Future<void> _loginWithGoogle() async {
     _beginLogin(SocialLoginProvider.google);
@@ -250,9 +284,11 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         email: googleUser.email,
         credential: credential,
       );
-    } on PlatformException catch (e) {
+    } on PlatformException catch (e, stackTrace) {
+      _reportSocialLoginError('Google', e, stackTrace);
       _showErrorSnackBar(_describeGoogleSignInError(e));
-    } catch (_) {
+    } catch (e, stackTrace) {
+      _reportSocialLoginError('Google', e, stackTrace);
       _showSocialLoginFailure('Google');
     } finally {
       _finishLogin();
@@ -283,7 +319,8 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         socialUid: user.id.toString(),
         email: user.kakaoAccount?.email ?? '',
       );
-    } catch (_) {
+    } catch (e, stackTrace) {
+      _reportSocialLoginError('Kakao', e, stackTrace);
       _showSocialLoginFailure('카카오');
     } finally {
       _finishLogin();
@@ -294,16 +331,18 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
   Future<void> _loginWithApple() async {
     _beginLogin(SocialLoginProvider.apple);
     try {
+      final rawNonce = _generateNonce();
       final credential = await SignInWithApple.getAppleIDCredential(
         scopes: [
           AppleIDAuthorizationScopes.email,
           AppleIDAuthorizationScopes.fullName,
         ],
+        nonce: sha256.convert(utf8.encode(rawNonce)).toString(),
       );
 
       final firebaseCredential = OAuthProvider('apple.com').credential(
         idToken: credential.identityToken,
-        rawNonce: null,
+        rawNonce: rawNonce,
       );
 
       await _signInWithSocial(
@@ -312,7 +351,8 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         email: credential.email ?? '',
         credential: firebaseCredential,
       );
-    } catch (_) {
+    } catch (e, stackTrace) {
+      _reportSocialLoginError('Apple', e, stackTrace);
       _showSocialLoginFailure('Apple');
     } finally {
       _finishLogin();
@@ -333,7 +373,8 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         socialUid: result.account?.id ?? 'naver_user',
         email: result.account?.email ?? '',
       );
-    } catch (_) {
+    } catch (e, stackTrace) {
+      _reportSocialLoginError('Naver', e, stackTrace);
       _showSocialLoginFailure('네이버');
     } finally {
       _finishLogin();
