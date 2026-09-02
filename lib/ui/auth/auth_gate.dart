@@ -3,24 +3,25 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:moldo/core/constants.dart';
+import 'package:moldo/core/mock_auth_session.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/ui/tab_page.dart';
+import 'package:moldo/ui/auth/biometric_enrollment_gate.dart';
+import 'package:moldo/ui/auth/biometric_lock_gate.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart' as kakao;
 import 'package:flutter_naver_login/flutter_naver_login.dart';
-import 'package:flutter_naver_login/interface/types/naver_login_result.dart';
 import 'package:flutter_naver_login/interface/types/naver_login_status.dart';
-import 'package:local_auth/local_auth.dart';
-import 'package:hive/hive.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/utils/responsive.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
-import 'package:moldo/ui/widget/sega_dialog.dart';
+
+enum SocialLoginProvider { google, kakao, naver, apple }
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key, this.onRetry});
@@ -29,11 +30,20 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!isFirebaseInitialized) {
-      if (isMockMode) {
-        return const TabPage();
-      }
+    if (isMockMode) {
+      return ValueListenableBuilder<bool>(
+        valueListenable: MockAuthSession.isSignedIn,
+        builder: (context, isSignedIn, _) {
+          return isSignedIn
+              ? BiometricEnrollmentGate(
+                  child: BiometricLockGate(child: const TabPage()),
+                )
+              : const _MockLoginScreen();
+        },
+      );
+    }
 
+    if (!isFirebaseInitialized) {
       return Scaffold(
         key: const Key('firebase-bootstrap-blocked'),
         body: Center(
@@ -72,7 +82,9 @@ class AuthGate extends StatelessWidget {
       initialData: cachedUser,
       builder: (context, snapshot) {
         if (snapshot.hasData) {
-          return const TabPage();
+          return BiometricEnrollmentGate(
+            child: BiometricLockGate(child: const TabPage()),
+          );
         }
 
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -81,6 +93,40 @@ class AuthGate extends StatelessWidget {
 
         return const GlassmorphicLoginScreen();
       },
+    );
+  }
+}
+
+class _MockLoginScreen extends StatelessWidget {
+  const _MockLoginScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    return Scaffold(
+      backgroundColor: c.neutralPrimary,
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(SegaSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('테스트 세션', style: SegaTextStyles.pixelH3),
+              const SizedBox(height: SegaSpacing.sm),
+              Text(
+                '저장된 테스트 데이터는 유지됩니다.',
+                style: SegaTextStyles.bodySmall.copyWith(color: c.bodySubtle),
+              ),
+              const SizedBox(height: SegaSpacing.lg),
+              const SegaButton(
+                key: Key('mock-login'),
+                label: '테스트 데이터로 로그인',
+                onPressed: MockAuthSession.signIn,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -130,31 +176,17 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
   static const String _googleWebClientId = String.fromEnvironment(
     'GOOGLE_WEB_CLIENT_ID',
     defaultValue:
-        '885231111892-lfucq2ki00rlda8jbo24r25jp2ig2a2.apps.googleusercontent.com',
+        '885231111892-lfucq2ki00rlda8jbfbfor8atn2qglmr.apps.googleusercontent.com',
   );
-  bool _isLoading = false;
-  bool _isBioEnabled = false;
-  String _lastProvider = '';
-  String _lastUid = '';
-  String _lastEmail = '';
+  SocialLoginProvider? _activeProvider;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadBioSettings();
+  void _beginLogin(SocialLoginProvider provider) {
+    setState(() => _activeProvider = provider);
   }
 
-  Future<void> _loadBioSettings() async {
-    try {
-      final box = await Hive.openBox('moldo_bio_settings');
-      setState(() {
-        _isBioEnabled = box.get('is_bio_enabled', defaultValue: false);
-        _lastProvider = box.get('last_provider', defaultValue: '');
-        _lastUid = box.get('last_uid', defaultValue: '');
-        _lastEmail = box.get('last_email', defaultValue: '');
-      });
-    } catch (e) {
-      if (kDebugMode) print("생체 연동 정보 로딩 실패: $e");
+  void _finishLogin() {
+    if (mounted) {
+      setState(() => _activeProvider = null);
     }
   }
 
@@ -162,60 +194,48 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
     AppToast.show(context, message, type: AppToastType.error);
   }
 
-  // 소셜 로그인 처리 성공 후 Firebase 통합 연동 (가상 계정 매핑 및 Credential 연동)
+  // 소셜 로그인 처리 성공 후 Firebase 통합 연동
   Future<void> _signInWithSocial({
     required String providerName,
     required String socialUid,
     required String email,
     AuthCredential? credential,
   }) async {
-    try {
-      if (credential != null) {
-        // 구글/애플 등 Firebase 공식 Credential 로그인
-        await _auth.signInWithCredential(credential);
-      } else {
-        // 카카오/네이버 등 가상 계정 매핑 로그인 (이메일 형태로 우회)
-        final virtualEmail =
-            "${providerName.toLowerCase()}_$socialUid@moldo.login";
-        final virtualPassword = "moldo_social_pass_$socialUid";
-
-        try {
-          // 기존 유저 로그인 시도
-          await _auth.signInWithEmailAndPassword(
-            email: virtualEmail,
-            password: virtualPassword,
-          );
-        } on FirebaseAuthException catch (e) {
-          if (e.code == 'user-not-found' ||
-              e.code == 'invalid-credential' ||
-              e.code == 'invalid-email') {
-            // 유저가 없거나 크레덴셜이 없으면 회원가입 후 로그인
-            await _auth.createUserWithEmailAndPassword(
-              email: virtualEmail,
-              password: virtualPassword,
-            );
-          } else {
-            rethrow;
-          }
-        }
-      }
-
-      // [핵심 추가] 로그인 성공 직후 생체인증 지원 여부를 확인하고 연동 동의 여부 피드백을 획득합니다.
-      if (providerName != "Biometrics" && providerName != "Apple") {
-        await _promptBiometricRegistration(
-          providerName: providerName,
-          socialUid: socialUid,
-          email: email,
-        );
-      }
-    } catch (e) {
-      _showErrorSnackBar("$providerName 로그인 연동 중 오류가 발생했습니다: $e");
+    if (credential != null) {
+      await _auth.signInWithCredential(credential);
+      return;
     }
+
+    final virtualEmail = "${providerName.toLowerCase()}_$socialUid@moldo.login";
+    final virtualPassword = "moldo_social_pass_$socialUid";
+    try {
+      await _auth.signInWithEmailAndPassword(
+        email: virtualEmail,
+        password: virtualPassword,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'user-not-found' ||
+          e.code == 'invalid-credential' ||
+          e.code == 'invalid-email') {
+        await _auth.createUserWithEmailAndPassword(
+          email: virtualEmail,
+          password: virtualPassword,
+        );
+      } else {
+        rethrow;
+      }
+    }
+  }
+
+  void _showSocialLoginFailure(String providerName) {
+    _showErrorSnackBar(
+      '$providerName 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+    );
   }
 
   // 1. Google 로그인
   Future<void> _loginWithGoogle() async {
-    setState(() => _isLoading = true);
+    _beginLogin(SocialLoginProvider.google);
     try {
       final googleSignIn = GoogleSignIn(
         scopes: const ['email', 'profile'],
@@ -223,8 +243,7 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
       );
       final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
       if (googleUser == null) {
-        setState(() => _isLoading = false);
-        return; // 사용자 취소
+        return;
       }
 
       final GoogleSignInAuthentication googleAuth =
@@ -235,64 +254,54 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
       );
 
       await _signInWithSocial(
-        providerName: "Google",
+        providerName: 'Google',
         socialUid: googleUser.id,
         email: googleUser.email,
         credential: credential,
       );
     } on PlatformException catch (e) {
       _showErrorSnackBar(_describeGoogleSignInError(e));
-    } on FirebaseAuthException catch (e) {
-      _showErrorSnackBar('Google 로그인 실패: ${e.message ?? e.code}');
-    } catch (e) {
-      _showErrorSnackBar('Google 로그인 실패: $e');
+    } catch (_) {
+      _showSocialLoginFailure('Google');
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      _finishLogin();
     }
   }
 
   String _describeGoogleSignInError(PlatformException e) {
-    final message = e.message ?? e.details?.toString() ?? '';
-    final code = e.code;
-    if (code == 'sign_in_failed' &&
-        (message.contains('ApiException: 10') ||
-            message.toUpperCase().contains('DEVELOPER_ERROR'))) {
-      return 'Google 로그인 설정 오류입니다. Firebase Android 앱에 현재 디버그 SHA-1을 등록한 뒤 google-services.json을 갱신해야 합니다.';
+    if (e.code == 'network_error') {
+      return 'Google 로그인에 실패했습니다. 네트워크 연결을 확인해 주세요.';
     }
-    if (code == 'network_error') {
-      return 'Google 로그인 네트워크 연결을 확인해 주세요.';
-    }
-    return 'Google 로그인 실패: ${e.message ?? e.code}';
+    return 'Google 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.';
   }
 
   // 2. Kakao 로그인
   Future<void> _loginWithKakao() async {
-    setState(() => _isLoading = true);
+    _beginLogin(SocialLoginProvider.kakao);
     try {
-      bool isInstalled = await kakao.isKakaoTalkInstalled();
+      final isInstalled = await kakao.isKakaoTalkInstalled();
       if (isInstalled) {
         await kakao.UserApi.instance.loginWithKakaoTalk();
       } else {
         await kakao.UserApi.instance.loginWithKakaoAccount();
       }
 
-      kakao.User user = await kakao.UserApi.instance.me();
-
+      final user = await kakao.UserApi.instance.me();
       await _signInWithSocial(
-        providerName: "Kakao",
+        providerName: 'Kakao',
         socialUid: user.id.toString(),
-        email: user.kakaoAccount?.email ?? "",
+        email: user.kakaoAccount?.email ?? '',
       );
-    } catch (e) {
-      _showErrorSnackBar('Kakao 로그인 실패: $e');
+    } catch (_) {
+      _showSocialLoginFailure('카카오');
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      _finishLogin();
     }
   }
 
   // 3. Apple 로그인
   Future<void> _loginWithApple() async {
-    setState(() => _isLoading = true);
+    _beginLogin(SocialLoginProvider.apple);
     try {
       final credential = await SignInWithApple.getAppleIDCredential(
         scopes: [
@@ -301,135 +310,44 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
         ],
       );
 
-      final AuthCredential firebaseCredential =
-          OAuthProvider("apple.com").credential(
+      final firebaseCredential =
+          OAuthProvider('apple.com').credential(
         idToken: credential.identityToken,
         rawNonce: null,
       );
 
       await _signInWithSocial(
-        providerName: "Apple",
-        socialUid: credential.userIdentifier ?? "apple_user",
-        email: credential.email ?? "",
+        providerName: 'Apple',
+        socialUid: credential.userIdentifier ?? 'apple_user',
+        email: credential.email ?? '',
         credential: firebaseCredential,
       );
-    } catch (e) {
-      _showErrorSnackBar('Apple 로그인 실패: $e');
+    } catch (_) {
+      _showSocialLoginFailure('Apple');
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      _finishLogin();
     }
   }
 
   // 4. Naver 로그인
   Future<void> _loginWithNaver() async {
-    setState(() => _isLoading = true);
+    _beginLogin(SocialLoginProvider.naver);
     try {
-      final NaverLoginResult result = await FlutterNaverLogin.logIn();
+      final result = await FlutterNaverLogin.logIn();
       if (result.status != NaverLoginStatus.loggedIn) {
-        setState(() => _isLoading = false);
         return;
       }
 
       await _signInWithSocial(
-        providerName: "Naver",
-        socialUid: result.account?.id ?? "naver_user",
-        email: result.account?.email ?? "",
+        providerName: 'Naver',
+        socialUid: result.account?.id ?? 'naver_user',
+        email: result.account?.email ?? '',
       );
-    } catch (e) {
-      _showErrorSnackBar('Naver 로그인 실패: $e');
+    } catch (_) {
+      _showSocialLoginFailure('네이버');
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      _finishLogin();
     }
-  }
-
-  // 5. 생체인식 (Face ID / Touch ID) 로그인
-  Future<void> _loginWithBiometrics() async {
-    if (!_isBioEnabled || _lastProvider.isEmpty || _lastUid.isEmpty) {
-      _showErrorSnackBar(
-          "Face ID 연동 정보가 존재하지 않습니다. 먼저 다른 소셜 수단으로 최초 1회 로그인하여 연동해 주세요.");
-      return;
-    }
-
-    final LocalAuthentication auth = LocalAuthentication();
-    try {
-      final bool canAuthenticateWithBiometrics = await auth.canCheckBiometrics;
-      final bool canAuthenticate =
-          canAuthenticateWithBiometrics || await auth.isDeviceSupported();
-
-      if (!canAuthenticate) {
-        _showErrorSnackBar("기기에서 Face ID 또는 생체 인식을 지원하지 않거나 설정되어 있지 않습니다.");
-        return;
-      }
-
-      final bool didAuthenticate = await auth.authenticate(
-        localizedReason: '더 편리하고 안전한 몰두 타이머 이용을 위해 Face ID 생체 인증을 진행합니다.',
-        options: const AuthenticationOptions(
-          biometricOnly: true,
-          stickyAuth: true,
-        ),
-      );
-
-      if (didAuthenticate) {
-        setState(() => _isLoading = true);
-        // 이전에 등록 저장핑두 원본 소셜 식별자로 즉시 다이렉트 로그인 통과!
-        await _signInWithSocial(
-          providerName: _lastProvider,
-          socialUid: _lastUid,
-          email: _lastEmail,
-        );
-      }
-    } catch (e) {
-      _showErrorSnackBar("생체 인식 인증 과정 중 오류가 발생했습니다: $e");
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  // 6. 소셜 로그인 완료 후 Face ID 생체 연동 제안 팝업창 (Yes/No 사용자 명시 동의 획득)
-  Future<void> _promptBiometricRegistration({
-    required String providerName,
-    required String socialUid,
-    required String email,
-  }) async {
-    if (_isBioEnabled &&
-        _lastUid == socialUid &&
-        _lastProvider == providerName) {
-      return; // 이미 등록 연동 완료 상태라면 노출하지 않음
-    }
-
-    final LocalAuthentication auth = LocalAuthentication();
-    final bool canAuthenticateWithBiometrics = await auth.canCheckBiometrics;
-    final bool canAuthenticate =
-        canAuthenticateWithBiometrics || await auth.isDeviceSupported();
-
-    if (!canAuthenticate) return; // 기기 생체인식 불능 시 통과
-
-    if (!mounted) return;
-
-    await SegaConfirmDialog.show(
-      context: context,
-      title: 'auth.biometric_prompt_title'.tr(),
-      content: 'auth.biometric_prompt_desc'.tr(),
-      confirmText: 'auth.yes'.tr(),
-      cancelText: 'auth.no'.tr(),
-      onConfirm: () async {
-        try {
-          final box = await Hive.openBox('moldo_bio_settings');
-          await box.put('is_bio_enabled', true);
-          await box.put('last_provider', providerName);
-          await box.put('last_uid', socialUid);
-          await box.put('last_email', email);
-
-          if (mounted) {
-            AppToast.show(context, 'auth.biometric_success'.tr(),
-                type: AppToastType.success);
-            _loadBioSettings(); // 즉시 로컬 상태 갱신
-          }
-        } catch (e) {
-          _showErrorSnackBar("Face ID 연동 설정 저장 중 오류가 발생했습니다: $e");
-        }
-      },
-    );
   }
 
   @override
@@ -545,30 +463,10 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                           ),
                         ),
                         SizedBox(height: context.rHeight(24)),
-                        if (_isLoading)
-                          Center(
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                  vertical: context.rHeight(40.0)),
-                              child: CircularProgressIndicator(color: c.danger),
-                            ),
-                          )
+                        if (_activeProvider case final provider?)
+                          SocialLoginProgress(provider: provider)
                         else ...[
-                          // 0. Face ID 간편 로그인
-                          if (_isBioEnabled) ...[
-                            SegaButton(
-                              label: 'auth.biometric_btn'.tr(),
-                              variant: SegaButtonVariant.brand,
-                              size: SegaButtonSize.lg,
-                              fullWidth: true,
-                              icon: const Icon(
-                                  Icons.face_retouching_natural_rounded),
-                              onPressed: _loginWithBiometrics,
-                            ),
-                            SizedBox(height: context.rHeight(16)),
-                          ],
-
-                          // 1. Google 로그인
+                          // Google 로그인
                           _buildSocialButton(
                             text: 'auth.social_google'.tr(),
                             iconPath: 'assets/google_logo.png',
@@ -634,13 +532,6 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
                       ],
                     ),
                   ),
-                  SizedBox(height: context.rHeight(24)),
-
-                  Text(
-                    'auth.debug_bypass_hint'.tr(),
-                    style: SegaTextStyles.caption.copyWith(
-                        color: c.bodySubtle, fontSize: context.rSp(12)),
-                  ),
                 ],
               ),
             ),
@@ -670,6 +561,63 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
       borderColor: borderColor ?? c.borderDefault,
       shadowColor: shadowColor,
       onPressed: onPressed,
+    );
+  }
+}
+
+class SocialLoginProgress extends StatelessWidget {
+  const SocialLoginProgress({super.key, required this.provider});
+
+  final SocialLoginProvider provider;
+
+  ({Color color, String label}) get _presentation => switch (provider) {
+        SocialLoginProvider.google => (
+            color: const Color(0xFF4285F4),
+            label: 'Google 계정 선택 창을 여는 중...',
+          ),
+        SocialLoginProvider.kakao => (
+            color: const Color(0xFFFEE500),
+            label: '카카오 인증을 여는 중...',
+          ),
+        SocialLoginProvider.naver => (
+            color: const Color(0xFF03C75A),
+            label: '네이버 인증을 여는 중...',
+          ),
+        SocialLoginProvider.apple => (
+            color: Colors.black,
+            label: 'Apple ID 인증을 여는 중...',
+          ),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final presentation = _presentation;
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    return Semantics(
+      key: Key('social-login-progress-${provider.name}'),
+      label: presentation.label,
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: context.rHeight(40.0)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: context.rWidth(28),
+              height: context.rWidth(28),
+              child: CircularProgressIndicator(
+                color: presentation.color,
+                strokeWidth: SegaSpacing.borderDefault,
+              ),
+            ),
+            SizedBox(height: context.rHeight(16)),
+            Text(
+              presentation.label,
+              textAlign: TextAlign.center,
+              style: SegaTextStyles.bodySmall.copyWith(color: c.bodySubtle),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -1,11 +1,25 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:moldo/core/biometric_authenticator.dart';
 import 'package:moldo/core/current_user.dart';
+import 'package:moldo/core/constants.dart';
+import 'package:moldo/core/mock_auth_session.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
 
 class SettingsViewModel {
+  static const _biometricSettingsBox = 'moldo_bio_settings';
+  static const _isBiometricEnabledKey = 'is_bio_enabled';
+  static const _biometricEnrollmentPromptSeenKey =
+      'biometric_enrollment_prompt_seen';
+
+  SettingsViewModel({BiometricAuthenticator? biometricAuthenticator})
+      : _biometricAuthenticator =
+            biometricAuthenticator ?? LocalBiometricAuthenticator();
+
+  final BiometricAuthenticator _biometricAuthenticator;
+
   String _uid() {
     return currentUserUid;
   }
@@ -31,9 +45,12 @@ class SettingsViewModel {
 
   // 현재 로그아웃 처리
   Future<void> logout() async {
-    try {
-      await FirebaseAuth.instance.signOut();
-    } catch (_) {}
+    if (isMockMode) {
+      MockAuthSession.signOut();
+      return;
+    }
+
+    await FirebaseAuth.instance.signOut();
   }
 
   // 테마 모드 조회 및 변경
@@ -52,70 +69,47 @@ class SettingsViewModel {
 
   // 현재 생체인증(Face ID) 활성화 여부
   bool isBiometricEnabled() {
-    final box = Hive.box('moldo_bio_settings');
-    return box.get('is_bio_enabled', defaultValue: false) as bool;
+    final box = Hive.box(_biometricSettingsBox);
+    return box.get(_isBiometricEnabledKey, defaultValue: false) as bool;
   }
 
-  // 생체 인증 토글 처리
-  Future<void> toggleBiometrics(bool enabled) async {
-    final box = Hive.box('moldo_bio_settings');
-    if (enabled) {
-      final info = _getCurrentProviderInfo();
-      if (info != null) {
-        await box.put('is_bio_enabled', true);
-        await box.put('last_provider', info['provider']);
-        await box.put('last_uid', info['uid']);
-        await box.put('last_email', info['email']);
-      } else {
-        await box.put('is_bio_enabled', true);
-      }
-    } else {
-      await box.put('is_bio_enabled', false);
+  Future<bool> isBiometricSupported() {
+    return _biometricAuthenticator.isSupported();
+  }
+
+  Future<bool> shouldPromptBiometricEnrollment() async {
+    try {
+      final box = Hive.box(_biometricSettingsBox);
+      final hasSeenPrompt =
+          box.get(_biometricEnrollmentPromptSeenKey, defaultValue: false)
+              as bool;
+      return !isBiometricEnabled() && !hasSeenPrompt;
+    } catch (_) {
+      return false;
     }
   }
 
-  // 현재 사용자의 소셜 로그인 연동 정보 분석
-  Map<String, String>? _getCurrentProviderInfo() {
-    final user = currentFirebaseUser;
-    if (user == null) return null;
+  Future<void> dismissBiometricEnrollmentPrompt() async {
+    final box = Hive.box(_biometricSettingsBox);
+    await box.put(_biometricEnrollmentPromptSeenKey, true);
+  }
 
-    String provider = '';
-    String socialUid = user.uid;
-    String email = user.email ?? '';
-
-    // Firebase ProviderId 검사 (Google, Apple 등)
-    for (final info in user.providerData) {
-      if (info.providerId == 'google.com') {
-        provider = 'Google';
-        break;
-      } else if (info.providerId == 'apple.com') {
-        provider = 'Apple';
-        break;
-      }
+  // 생체 인증 토글 처리. 활성화 전 실제 Face ID/생체 인증을 완료한다.
+  Future<bool> setBiometricsEnabled(bool enabled) async {
+    final box = Hive.box(_biometricSettingsBox);
+    if (!enabled) {
+      await box.put(_isBiometricEnabledKey, false);
+      return true;
     }
 
-    // Provider 정보가 비어 있는 경우 카카오/네이버 가상 계정 매핑 역검출
-    if (provider.isEmpty) {
-      if (email.endsWith('@moldo.login')) {
-        final localPart = email.split('@')[0];
-        if (localPart.startsWith('kakao_')) {
-          provider = 'Kakao';
-          socialUid = localPart.replaceFirst('kakao_', '');
-        } else if (localPart.startsWith('naver_')) {
-          provider = 'Naver';
-          socialUid = localPart.replaceFirst('naver_', '');
-        }
-      }
+    if (!await _biometricAuthenticator.isSupported()) {
+      return false;
+    }
+    if (!await _biometricAuthenticator.authenticate()) {
+      return false;
     }
 
-    if (provider.isEmpty) {
-      provider = 'Google'; // 기본 대체값
-    }
-
-    return {
-      'provider': provider,
-      'uid': socialUid,
-      'email': email,
-    };
+    await box.put(_isBiometricEnabledKey, true);
+    return true;
   }
 }

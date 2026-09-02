@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:local_auth/local_auth.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
@@ -48,17 +47,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _checkDeviceBiometrics() async {
-    final auth = LocalAuthentication();
-    try {
-      final canCheck = await auth.canCheckBiometrics;
-      final isSupported = await auth.isDeviceSupported();
-      setState(() {
-        _isDeviceSupported = canCheck || isSupported;
-      });
-    } catch (_) {
-      setState(() {
-        _isDeviceSupported = false;
-      });
+    final isSupported = await _viewModel.isBiometricSupported();
+    if (mounted) {
+      setState(() => _isDeviceSupported = isSupported);
     }
   }
 
@@ -308,8 +299,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   }
                                   final isKo =
                                       context.locale.languageCode == 'ko';
-                                  await _viewModel.toggleBiometrics(value);
+                                  final didUpdate = await _viewModel
+                                      .setBiometricsEnabled(value);
                                   if (!context.mounted) return;
+                                  if (!didUpdate) {
+                                    _showErrorSnackBar(
+                                      isKo
+                                          ? '생체 인증을 완료하지 않아 Face ID 로그인을 켤 수 없습니다.'
+                                          : 'Complete biometric authentication to enable Face ID login.',
+                                    );
+                                    return;
+                                  }
                                   setState(() {
                                     _isBioEnabled = value;
                                   });
