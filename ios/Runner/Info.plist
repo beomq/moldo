@@ -69,7 +69,7 @@
 		<key>NidClientID</key>
 		<string>GGT_TctusqSx12k3K_kM</string>
 		<key>NidClientSecret</key>
-		<string>uySkKfH0up</string>
+		<string>$(NAVER_CLIENT_SECRET)</string>
 		<key>NidUrlScheme</key>
 		<string>moldo</string>
 		<key>UIApplicationSupportsIndirectInputEvents</key>
@@ -81,15 +81,10 @@
 		<key>UISupportedInterfaceOrientations</key>
 		<array>
 			<string>UIInterfaceOrientationPortrait</string>
-			<string>UIInterfaceOrientationLandscapeLeft</string>
-			<string>UIInterfaceOrientationLandscapeRight</string>
 		</array>
 		<key>UISupportedInterfaceOrientations~ipad</key>
 		<array>
 			<string>UIInterfaceOrientationPortrait</string>
-			<string>UIInterfaceOrientationPortraitUpsideDown</string>
-			<string>UIInterfaceOrientationLandscapeLeft</string>
-			<string>UIInterfaceOrientationLandscapeRight</string>
 		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>

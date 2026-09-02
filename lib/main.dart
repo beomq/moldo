@@ -21,6 +21,11 @@ late final Box<StudyData> datas;
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // 타이머 레이아웃은 세로 화면을 기준으로 만들어졌다.
+  await SystemChrome.setPreferredOrientations(const [
+    DeviceOrientation.portraitUp,
+  ]);
+
   const String sentryDsn = String.fromEnvironment('SENTRY_DSN');
   if (sentryDsn.isNotEmpty) {
     await SentryService.init(
