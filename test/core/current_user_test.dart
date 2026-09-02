@@ -8,7 +8,7 @@ void main() {
 
     expect(currentFirebaseUser, isNull);
     expect(currentUserUid, 'local_test_user');
-    expect(currentUserDisplayName, '테스트 유저');
+    expect(currentUserDisplayName, '몰두 사용자');
     expect(currentUserPhotoUrl, isNull);
   });
 }

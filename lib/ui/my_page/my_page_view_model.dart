@@ -33,10 +33,7 @@ class MyPageViewModel {
     return currentUserDisplayName;
   }
 
-  String getProfileImageUrl() {
-    return currentUserPhotoUrl ??
-        'https://cdn.pixabay.com/photo/2023/06/03/17/11/giraffe-8038107_1280.jpg';
-  }
+  String? getProfileImageUrl() => currentUserPhotoUrl;
 
   String getUserUid() {
     return currentUserUid;

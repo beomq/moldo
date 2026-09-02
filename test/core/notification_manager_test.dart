@@ -1,0 +1,71 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:moldo/core/notification_manager.dart';
+import 'package:moldo/core/notification_permission_flow.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+
+  test('알림 초기화만으로 OS 권한을 요청하지 않는다', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return true;
+    });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+
+    await NotificationManager().init();
+
+    expect(calls.map((call) => call.method),
+        isNot(contains('requestPermissions')));
+    final initialize = calls.singleWhere((call) => call.method == 'initialize');
+    final arguments = initialize.arguments as Map<Object?, Object?>;
+    expect(arguments['requestAlertPermission'], isFalse);
+    expect(arguments['requestBadgePermission'], isFalse);
+    expect(arguments['requestSoundPermission'], isFalse);
+  });
+
+  test('첫 타이머에서는 권한 요청, 이후 거부 상태에서는 경고를 선택한다', () {
+    expect(
+      notificationPermissionAction(
+        hasPrompted: false,
+        isGranted: false,
+        isAppEnabled: true,
+      ),
+      NotificationPermissionAction.request,
+    );
+    expect(
+      notificationPermissionAction(
+        hasPrompted: true,
+        isGranted: false,
+        isAppEnabled: true,
+      ),
+      NotificationPermissionAction.warnSystemDisabled,
+    );
+    expect(
+      notificationPermissionAction(
+        hasPrompted: true,
+        isGranted: true,
+        isAppEnabled: true,
+      ),
+      NotificationPermissionAction.proceed,
+    );
+    expect(
+      notificationPermissionAction(
+        hasPrompted: true,
+        isGranted: true,
+        isAppEnabled: false,
+      ),
+      NotificationPermissionAction.warnAppDisabled,
+    );
+  });
+}

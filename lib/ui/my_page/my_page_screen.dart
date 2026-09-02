@@ -190,6 +190,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
             : 0.0;
 
         final recentData = _getRecentData(allData, 7);
+        final profileImageUrl = model.getProfileImageUrl();
         final analysis = model.getGoldilocksAnalysis(allData);
         final roadmap = GardenEngine.getProgressRoadmap(
           currentLevel: gardenLevel,
@@ -221,8 +222,17 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           ),
                           child: CircleAvatar(
                             radius: 28,
-                            backgroundImage:
-                                NetworkImage(model.getProfileImageUrl()),
+                            backgroundImage: profileImageUrl == null
+                                ? null
+                                : NetworkImage(profileImageUrl),
+                            child: profileImageUrl == null
+                                ? Text(
+                                    model.getNickname().characters.first,
+                                    style: SegaTextStyles.pixelH4.copyWith(
+                                      color: c.heading,
+                                    ),
+                                  )
+                                : null,
                           ),
                         ),
                         const SizedBox(width: 14),

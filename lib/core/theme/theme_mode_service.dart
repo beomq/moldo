@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 /// 앱 테마 모드(시스템/라이트/다크) 저장 및 변경 알림 서비스.
@@ -10,6 +12,8 @@ class ThemeModeService {
 
   static const String _boxName = 'moldo_app_settings';
   static const String _key = 'theme_mode';
+  static const MethodChannel _platformChannel =
+      MethodChannel('com.beomseok.moldo/app_theme');
 
   static final ValueNotifier<ThemeMode> themeModeNotifier =
       ValueNotifier<ThemeMode>(ThemeMode.system);
@@ -18,7 +22,9 @@ class ThemeModeService {
   static Future<void> init() async {
     final box = await Hive.openBox<String>(_boxName);
     final value = box.get(_key, defaultValue: 'system') ?? 'system';
-    themeModeNotifier.value = _fromString(value);
+    final mode = _fromString(value);
+    await _syncAndroidNightMode(mode);
+    themeModeNotifier.value = mode;
   }
 
   /// 현재 테마 모드를 반환한다.
@@ -28,7 +34,18 @@ class ThemeModeService {
   static Future<void> set(ThemeMode mode) async {
     final box = await Hive.openBox<String>(_boxName);
     await box.put(_key, _toString(mode));
+    await _syncAndroidNightMode(mode);
     themeModeNotifier.value = mode;
+  }
+
+  static Future<void> _syncAndroidNightMode(ThemeMode mode) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    await _platformChannel.invokeMethod<void>(
+      'setApplicationNightMode',
+      {'mode': _toString(mode)},
+    );
   }
 
   static ThemeMode _fromString(String value) {

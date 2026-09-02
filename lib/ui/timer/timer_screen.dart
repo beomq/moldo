@@ -23,8 +23,11 @@ import 'package:moldo/data/model/moldo_group.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:moldo/main.dart';
 import 'package:moldo/core/current_user.dart';
+import 'package:moldo/core/notification_manager.dart';
+import 'package:moldo/core/notification_permission_flow.dart';
 import 'package:moldo/core/utils/content_filter.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
+import 'package:moldo/ui/widget/app_toast.dart';
 
 class TimerScreen extends StatefulWidget {
   final Function() onMyPage;
@@ -672,7 +675,7 @@ class _TimerScreenState extends State<TimerScreen> {
                 SegaButton(
                   label: '시작하기',
                   variant: SegaButtonVariant.brand,
-                  onPressed: () {
+                  onPressed: () async {
                     final subject = subjectController.text.trim();
                     final message = messageController.text.trim();
                     final focusSubject =
@@ -685,7 +688,7 @@ class _TimerScreenState extends State<TimerScreen> {
                       focusSubject: focusSubject,
                       statusMessage: statusMessage,
                     );
-                    _startStudySession(
+                    await _startStudySession(
                       category: selectedCategory,
                       focusSubject: focusSubject,
                       statusMessage: statusMessage,
@@ -700,11 +703,89 @@ class _TimerScreenState extends State<TimerScreen> {
     );
   }
 
-  void _startStudySession({
+  Future<void> _prepareNotificationPermission() async {
+    final manager = NotificationManager();
+    final isGranted = await manager.areNotificationsEnabled();
+    final box = await Hive.openBox('settings_$currentUserUid');
+    final isAppEnabled =
+        box.get('realtime_notification_enabled', defaultValue: true) as bool;
+    final hasPrompted = box.get('notification_permission_prompted',
+        defaultValue: false) as bool;
+    final action = notificationPermissionAction(
+      hasPrompted: hasPrompted,
+      isGranted: isGranted,
+      isAppEnabled: isAppEnabled,
+    );
+
+    if (action == NotificationPermissionAction.proceed || !mounted) {
+      return;
+    }
+
+    if (action == NotificationPermissionAction.warnAppDisabled) {
+      AppToast.show(
+        context,
+        '실시간 진행 알림이 꺼진 상태로 타이머를 시작합니다.',
+        type: AppToastType.info,
+      );
+      return;
+    }
+
+    if (action == NotificationPermissionAction.warnSystemDisabled) {
+      AppToast.show(
+        context,
+        '알림이 꺼져 있어 종료 알림 없이 타이머를 시작합니다.',
+        type: AppToastType.info,
+      );
+      return;
+    }
+
+    final shouldEnable = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => SegaDialog(
+            kicker: '집중 종료 알림',
+            title: '몰두가 끝나면 알려드릴게요',
+            body: const Text(
+              '화면을 꺼두거나 다른 앱을 사용해도 집중 시간과 휴식 종료를 놓치지 않도록 알림을 켜 주세요.',
+            ),
+            actions: [
+              SegaButton(
+                label: '알림 없이 시작',
+                variant: SegaButtonVariant.ghost,
+                onPressed: () => Navigator.pop(dialogContext, false),
+              ),
+              SegaButton(
+                label: '알림 켜기',
+                variant: SegaButtonVariant.brand,
+                onPressed: () => Navigator.pop(dialogContext, true),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    await box.put('notification_permission_prompted', true);
+    if (!shouldEnable) {
+      return;
+    }
+
+    final granted = await manager.requestPermissions();
+    if (!granted && mounted) {
+      AppToast.show(
+        context,
+        '알림이 꺼져 있어 종료 알림 없이 타이머를 시작합니다.',
+        type: AppToastType.info,
+      );
+    }
+  }
+
+  Future<void> _startStudySession({
     required String category,
     required String focusSubject,
     required String statusMessage,
-  }) {
+  }) async {
+    await _prepareNotificationPermission();
+    if (!mounted) return;
+
     _isLastSocialFocusing = true;
     _viewModel.startStudy();
 
@@ -732,7 +813,7 @@ class _TimerScreenState extends State<TimerScreen> {
         ? _lastStatusMessage.trim()
         : '화이팅!';
 
-    _startStudySession(
+    await _startStudySession(
       category: _currentCategory,
       focusSubject: focusSubject,
       statusMessage: statusMessage,

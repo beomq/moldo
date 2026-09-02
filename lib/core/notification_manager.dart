@@ -19,9 +19,9 @@ class NotificationManager {
 
     const DarwinInitializationSettings initializationSettingsDarwin =
         DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: true,
-      requestSoundPermission: true,
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
     );
 
     const InitializationSettings initializationSettings =
@@ -33,10 +33,6 @@ class NotificationManager {
     await _notificationsPlugin.initialize(
       initializationSettings,
     );
-
-    // 집중↔휴식 전환 알람이 토글과 무관하게 동작하도록 알림 권한을 선요청.
-    // (Android 13+ POST_NOTIFICATIONS, iOS 알림 허용)
-    await requestPermissions();
   }
 
   Future<void> showNotification({
@@ -247,6 +243,24 @@ class NotificationManager {
       await androidImpl.requestExactAlarmsPermission();
       await androidImpl.requestFullScreenIntentPermission();
       return granted ?? false;
+    }
+
+    return false;
+  }
+
+  Future<bool> areNotificationsEnabled() async {
+    final iosImpl = _notificationsPlugin.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+    if (iosImpl != null) {
+      final permissions = await iosImpl.checkPermissions();
+      return permissions?.isEnabled ?? false;
+    }
+
+    final androidImpl =
+        _notificationsPlugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    if (androidImpl != null) {
+      return await androidImpl.areNotificationsEnabled() ?? false;
     }
 
     return false;
