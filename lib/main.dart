@@ -14,6 +14,7 @@ import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart' as kakao;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/sentry_service.dart';
+import 'package:moldo/core/text_scale.dart';
 
 late final Box<StudyData> datas;
 
@@ -148,7 +149,7 @@ class _MyAppState extends State<MyApp> {
             );
             return AnnotatedRegion<SystemUiOverlayStyle>(
               value: style,
-              child: child!,
+              child: fixedTextScale(child!),
             );
           },
           home: AuthGate(
