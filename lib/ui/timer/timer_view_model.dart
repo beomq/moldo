@@ -274,7 +274,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   void reset() {
     _timer?.cancel();
     _liveActivityManager.stopLiveActivity();
-    _notificationManager.cancelAllNotifications();
+    _notificationManager.cancelActiveTimerNotifications();
     SentryService.addBreadcrumb(message: 'Timer reset', category: 'timer');
     _analytics.logTimerCancel(elapsedMinutes: getTotalStudyTime().inMinutes);
 
@@ -539,7 +539,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
         getTotalBreakTime() > Duration.zero;
 
     currentPhase = TimerPhase.idle;
-    _notificationManager.cancelAllNotifications();
+    _notificationManager.cancelActiveTimerNotifications();
 
     final data = StudyData(
       date: rewardDay,
@@ -762,7 +762,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   void clearRecoveredArtifacts() {
     _timer?.cancel();
-    _notificationManager.cancelAllNotifications();
+    _notificationManager.cancelActiveTimerNotifications();
     _liveActivityManager.stopLiveActivity();
     currentPhase = TimerPhase.idle;
     studyAndBreakTime.clear();
@@ -857,7 +857,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
           _suspendPhase == currentPhase) {
         final rawDifference = DateTime.now().difference(_suspendTime!);
         final difference = Duration(seconds: rawDifference.inSeconds);
-        _notificationManager.cancelAllNotifications(); // 백그라운드 예약 알림 취소
+        _notificationManager.cancelActiveTimerNotifications(); // 백그라운드 예약 알림 취소
 
         if (currentPhase == TimerPhase.focusing) {
           if (difference >= _suspendTimeLeft!) {

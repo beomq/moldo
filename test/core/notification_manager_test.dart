@@ -85,4 +85,17 @@ void main() {
       DateTime(2026, 9, 3, 8),
     );
   });
+
+  test('아침 알림과 타이머 알림 ID가 충돌하지 않는다', () {
+    expect(
+      NotificationManager.morningReminderId,
+      isNot(anyOf(
+        NotificationManager.focusCompleteId,
+        NotificationManager.backgroundFocusCompleteId,
+        NotificationManager.breakCompleteId,
+        NotificationManager.backgroundBreakCompleteId,
+        NotificationManager.ongoingTimerId,
+      )),
+    );
+  });
 }
