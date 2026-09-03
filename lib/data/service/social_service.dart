@@ -474,8 +474,11 @@ class FirebaseSocialService implements SocialService {
           message: '모임 멤버만 출석할 수 있습니다.',
         );
       }
-      final attendanceRef =
-          docRef.collection('attendanceLedger').doc('${today}_$uid');
+      final attendanceRef = docRef
+          .collection('attendanceUsers')
+          .doc(uid)
+          .collection('days')
+          .doc(today);
       final attendanceSnapshot = await transaction.get(attendanceRef);
       final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
       final userDocRef = _firestore.collection('users').doc(uid);
@@ -540,7 +543,9 @@ class FirebaseSocialService implements SocialService {
     });
 
     final attendanceLedger = await docRef
-        .collection('attendanceLedger')
+        .collection('attendanceUsers')
+        .doc(uid)
+        .collection('days')
         .orderBy('attendanceDay', descending: true)
         .limit(450)
         .get();
