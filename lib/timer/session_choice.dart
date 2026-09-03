@@ -104,15 +104,23 @@ class SessionStartResolver {
       throw ArgumentError.value(goals, 'goals', '목표가 하나 이상 필요합니다.');
     }
 
-    final goalIds = goals.map((goal) => goal.id).toSet();
     final groupIds =
         goals.map((goal) => goal.groupId).whereType<String>().toSet();
-    final fallback = goals
+    final savedGoal = goals
+        .where((goal) => goal.id == savedChoice?.selectedGoalId)
+        .firstOrNull;
+    final hasValidSavedGoal = savedGoal != null &&
+        (savedGoal.type != SessionGoalType.direct ||
+            savedChoice!.isOneTimeDirect);
+    final weeklyFallback = goals
+        .where((goal) => goal.type == SessionGoalType.weeklyPlan)
+        .firstOrNull;
+    final defaultFallback = goals
         .where((goal) => goal.type == SessionGoalType.defaultGoal)
         .firstOrNull;
-    final selectedGoalId = goalIds.contains(savedChoice?.selectedGoalId)
-        ? savedChoice!.selectedGoalId
-        : (fallback ?? goals.first).id;
+    final selectedGoalId = hasValidSavedGoal
+        ? savedGoal.id
+        : (weeklyFallback ?? defaultFallback ?? goals.first).id;
     final selectedGoal = goals.firstWhere((goal) => goal.id == selectedGoalId);
 
     final targetGroupIds =
@@ -124,6 +132,8 @@ class SessionStartResolver {
     return SessionStartChoice(
       selectedGoalId: selectedGoalId,
       targetGroupIds: targetGroupIds,
+      isOneTimeDirect: selectedGoal.type == SessionGoalType.direct &&
+          (savedChoice?.isOneTimeDirect ?? false),
     );
   }
 
@@ -144,6 +154,13 @@ class SessionStartResolver {
       targetGroups: targetGroups,
     );
   }
+}
+
+SessionStartChoice? rememberedChoiceAfterSession({
+  required SessionStartChoice? previous,
+  required SessionStartChoice current,
+}) {
+  return current.shouldPersist ? current : previous;
 }
 
 class SessionGoalOutcome {
@@ -208,6 +225,13 @@ int accumulatedFocusSecondsForGoal({
   return isOneTime
       ? currentSessionSeconds
       : todaySavedSeconds + currentSessionSeconds;
+}
+
+bool hasReachedGoal({
+  required Duration focused,
+  required int targetSeconds,
+}) {
+  return focused.inSeconds >= targetSeconds;
 }
 
 extension<T> on Iterable<T> {

@@ -23,6 +23,18 @@ void main() {
       targetSeconds: 5400,
       groupId: 'reading',
     );
+    const weeklyGoal = SessionGoal(
+      id: 'weekly',
+      type: SessionGoalType.weeklyPlan,
+      title: '이번 주 몰두 계획',
+      targetSeconds: 2700,
+    );
+    const directGoal = SessionGoal(
+      id: 'direct',
+      type: SessionGoalType.direct,
+      title: '이번만 직접',
+      targetSeconds: 1800,
+    );
 
     test('저장값이 없으면 기본 목표만 고르고 모임은 선택하지 않는다', () {
       final choice = SessionStartResolver.resolve(
@@ -69,6 +81,59 @@ void main() {
       expect(choice.shouldPersist, isFalse);
     });
 
+    test('직접 목표를 해석해도 일회성 상태를 유지한다', () {
+      final choice = SessionStartResolver.resolve(
+        goals: const [defaultGoal, directGoal],
+        savedChoice: const SessionStartChoice(
+          selectedGoalId: 'direct',
+          targetGroupIds: {},
+          isOneTimeDirect: true,
+        ),
+      );
+
+      expect(choice.selectedGoalId, 'direct');
+      expect(choice.isOneTimeDirect, isTrue);
+      expect(choice.shouldPersist, isFalse);
+    });
+
+    test('직접 목표는 이전 빠른 시작 선택을 덮어쓰지 않는다', () {
+      const previous = SessionStartChoice(
+        selectedGoalId: 'default',
+        targetGroupIds: {'study'},
+      );
+      const direct = SessionStartChoice(
+        selectedGoalId: 'direct',
+        targetGroupIds: {},
+        isOneTimeDirect: true,
+      );
+
+      expect(
+        rememberedChoiceAfterSession(previous: previous, current: direct),
+        same(previous),
+      );
+    });
+
+    test('저장 선택이 없으면 오늘의 주간 계획을 기본 목표보다 우선한다', () {
+      final choice = SessionStartResolver.resolve(
+        goals: const [defaultGoal, weeklyGoal, directGoal],
+      );
+
+      expect(choice.selectedGoalId, 'weekly');
+    });
+
+    test('과거에 잘못 저장된 직접 목표는 주간 계획으로 복구한다', () {
+      final choice = SessionStartResolver.resolve(
+        goals: const [defaultGoal, weeklyGoal, directGoal],
+        savedChoice: const SessionStartChoice(
+          selectedGoalId: 'direct',
+          targetGroupIds: {},
+        ),
+      );
+
+      expect(choice.selectedGoalId, 'weekly');
+      expect(choice.shouldPersist, isTrue);
+    });
+
     test('저장 맵에서 목표와 복수 모임 선택을 복원한다', () {
       const choice = SessionStartChoice(
         selectedGoalId: 'group-study',
@@ -97,6 +162,23 @@ void main() {
   });
 
   group('SessionOutcome', () {
+    test('오늘 누적 집중은 초 단위 경계에서 목표를 달성한다', () {
+      expect(
+        hasReachedGoal(
+          focused: const Duration(minutes: 59, seconds: 59),
+          targetSeconds: 3600,
+        ),
+        isFalse,
+      );
+      expect(
+        hasReachedGoal(
+          focused: const Duration(hours: 1),
+          targetSeconds: 3600,
+        ),
+        isTrue,
+      );
+    });
+
     test('이번만 직접 목표는 이전 오늘 기록을 포함하지 않는다', () {
       const direct = SessionGoal(
         id: 'direct',

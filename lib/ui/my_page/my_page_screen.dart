@@ -18,6 +18,7 @@ import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
 import 'package:moldo/ui/widget/sega_text_field.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
+import 'package:moldo/timer/personal_goal_store.dart';
 
 class MyPageScreen extends StatefulWidget {
   const MyPageScreen({super.key});
@@ -30,7 +31,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   final model = MyPageViewModel();
   ValueNotifier<Box<StudyData>?> studyDataNotifier =
       ValueNotifier<Box<StudyData>?>(null);
-  int userTargetGoal = 120;
+  int userTargetGoal = PersonalGoalStore.defaultSeconds;
   int currentStreak = 0;
   int gardenExp = 0;
   int gardenLevel = 1;
@@ -195,7 +196,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
         final roadmap = GardenEngine.getProgressRoadmap(
           currentLevel: gardenLevel,
           currentExp: gardenExp,
-          targetGoalMinutes: userTargetGoal,
+          targetGoalMinutes: userTargetGoal ~/ 60,
           currentStreak: currentStreak,
         );
 
@@ -845,7 +846,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
 
   void _showTargetGoalDialog(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    int tempGoal = userTargetGoal;
+    int tempGoal =
+        userTargetGoal.clamp(PersonalGoalStore.minimumSeconds, 14400).toInt();
     showDialog(
       context: context,
       builder: (context) {
@@ -889,9 +891,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     ),
                     child: Slider(
                       value: tempGoal.toDouble(),
-                      min: 60.0,
+                      min: PersonalGoalStore.minimumSeconds.toDouble(),
                       max: 14400.0,
-                      divisions: 239, // 1분 단위
+                      divisions: 225, // 15분부터 4시간까지 1분 단위
                       onChanged: (val) {
                         setModalState(() {
                           tempGoal = (val / 60).round() * 60;
@@ -1465,7 +1467,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     String selectedCategory = routine.category;
     final titleController = TextEditingController(text: routine.title);
-    int targetMinutes = routine.targetMinutes;
+    int targetMinutes = routine.targetMinutes < 15 ? 15 : routine.targetMinutes;
 
     final List<String> categories = ['개발', '공부', '독서', '디자인', '운동', '러닝', '기타'];
     final Map<String, String> categoryEmojis = {
@@ -1563,9 +1565,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       ),
                       child: Slider(
                         value: targetMinutes.toDouble(),
-                        min: 10.0,
+                        min: 15.0,
                         max: 180.0,
-                        divisions: 34, // 5분 단위
+                        divisions: 33, // 5분 단위
                         onChanged: (val) {
                           setModalState(() {
                             targetMinutes = val.toInt();

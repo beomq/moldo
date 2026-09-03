@@ -13,6 +13,7 @@ import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/data/model/session_config.dart';
 import 'package:moldo/timer/timer_engine.dart';
 import 'package:moldo/timer/session_choice.dart';
+import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/core/analytics_service.dart';
 import 'package:moldo/core/sentry_service.dart';
 
@@ -172,18 +173,13 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   // 최종 목표 가져오기 (초 단위, 기존 분 단위 데이터는 마이그레이션)
   Future<int> getUserTargetGoal() async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-    final seconds = box.get('user_target_goal_seconds') as int?;
-    if (seconds != null) return seconds;
-    // legacy fallback
-    final minutes =
-        box.get('user_target_goal_minutes', defaultValue: 120) as int;
-    return minutes * 60;
+    return personalGoalStore.read(box);
   }
 
   // 최종 목표 설정하기 (초 단위)
   Future<void> setUserTargetGoal(int seconds) async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-    await box.put('user_target_goal_seconds', seconds);
+    await personalGoalStore.write(box, seconds);
     await loadSettings();
   }
 
@@ -598,7 +594,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final data = StudyData(
       date: formatDate(DateTime.now()),
       totalStudyTime: getTotalStudyTime().toString(),
-      targetedStudyTime: targetStudyTime.toString(),
+      targetedStudyTime:
+          Duration(seconds: effectiveTargetGoalSeconds).toString(),
       totalBreakTime: getTotalBreakTime().toString(),
       studyAndBreakTime: List.from(studyAndBreakTime),
       focusScore: focusScore,
@@ -610,13 +607,11 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final todayStr = formatDate(DateTime.now());
     final bool isGoalRewarded = box.get('is_daily_goal_rewarded_$todayStr',
         defaultValue: false) as bool;
-    final int todayAccumulatedMinutes = await getTodayTotalStudyMinutes();
-
-    final int todayAccumulatedSeconds = todayAccumulatedMinutes * 60;
-    final rewardProgressSeconds = activeSessionGoalIsOneTime
-        ? getTotalStudyTime().inSeconds
-        : todayAccumulatedSeconds;
-    if (rewardProgressSeconds >= effectiveTargetGoalSeconds &&
+    final todayAccumulated = await getTodayTotalStudyDuration();
+    if (hasReachedGoal(
+          focused: todayAccumulated,
+          targetSeconds: targetGoalSeconds,
+        ) &&
         !isGoalRewarded) {
       await box.put('is_daily_goal_rewarded_$todayStr', true);
 
@@ -665,10 +660,10 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       if (routineMap != null) {
         final routine =
             WeeklyRoutine.fromMap(Map<String, dynamic>.from(routineMap));
-        final actualMinutes = getTotalStudyTime().inMinutes;
-
-        // 목표 집중 시간 달성 여부 체크
-        if (actualMinutes >= routine.targetMinutes) {
+        if (hasReachedGoal(
+          focused: todayAccumulated,
+          targetSeconds: routine.targetMinutes * 60,
+        )) {
           final updatedRoutine = routine.copyWith(
             isCompleted: true,
             lastUpdatedDate: todayStrForRoutine,
@@ -696,19 +691,22 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // 오늘 총 누적 집중분 계산
   Future<int> getTodayTotalStudyMinutes() async {
+    return (await getTodayTotalStudyDuration()).inMinutes;
+  }
+
+  Future<Duration> getTodayTotalStudyDuration() async {
     final todayStr = formatDate(DateTime.now());
     final box = await Hive.openBox<StudyData>(getUserUid());
     final existingData = box.values.where((item) => item.date == todayStr);
-    if (existingData.isEmpty) return 0;
-    return existingData.fold<int>(
-      0,
-      (sum, item) => sum + stringToDuration(item.totalStudyTime).inMinutes,
+    return existingData.fold<Duration>(
+      Duration.zero,
+      (sum, item) => sum + stringToDuration(item.totalStudyTime),
     );
   }
 
   Future<bool> _hasReachedDailyGoalInCurrentRun() async {
     if (effectiveTargetGoalSeconds <= 0) return false;
-    final todaySavedSeconds = (await getTodayTotalStudyMinutes()) * 60;
+    final todaySavedSeconds = (await getTodayTotalStudyDuration()).inSeconds;
     final currentSessionSeconds =
         getTotalStudyTime().inSeconds + elapsedStudyTime.inSeconds;
     final accumulatedSeconds = accumulatedFocusSecondsForGoal(
@@ -745,7 +743,6 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> applyTimerTestPreset() async {
     final current = lastSessionConfig ?? SessionConfig.defaultConfig();
-    await setUserTargetGoal(60);
     await saveSessionConfig(
       current.copyWith(
         focusSeconds: 15,
@@ -1009,8 +1006,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final box = await Hive.openBox('settings_$uid');
     final int currentLevel = box.get('garden_level', defaultValue: 1) as int;
     final int currentExp = box.get('garden_exp', defaultValue: 0) as int;
-    final int targetGoalSeconds =
-        box.get('user_target_goal_seconds', defaultValue: 120 * 60) as int;
+    final int targetGoalSeconds = await personalGoalStore.read(box);
     final int targetGoalMinutes = targetGoalSeconds ~/ 60;
 
     // 1. 스트릭 베네핏에 따른 가상 누적일 계산 (단, 레벨은 currentLevel 고정이고 progressPercent와 footerText만 경험치 기반으로)

@@ -30,6 +30,7 @@ import 'package:moldo/core/utils/content_filter.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/timer/session_choice.dart';
+import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/ui/timer/widget/session_start_sheet.dart';
 
 class TimerScreen extends StatefulWidget {
@@ -40,6 +41,7 @@ class TimerScreen extends StatefulWidget {
   final Duration minBreakTime;
   final Duration maxBreakTime;
   final String presetType;
+  final bool isActive;
   final Function(bool)? onStatusChanged;
 
   const TimerScreen({
@@ -51,6 +53,7 @@ class TimerScreen extends StatefulWidget {
     required this.onGarden,
     required this.onStudyStart,
     required this.presetType,
+    this.isActive = true,
     this.onStatusChanged,
   });
 
@@ -79,13 +82,9 @@ class _TimerScreenState extends State<TimerScreen> {
       maxBreak: const Duration(minutes: 10),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.totalStudyTime != Duration.zero ||
-          widget.minBreakTime != Duration.zero ||
+      if (widget.minBreakTime != Duration.zero ||
           widget.maxBreakTime != Duration.zero) {
         _applyTimerConfig(
-          dailyGoal: widget.totalStudyTime == Duration.zero
-              ? null
-              : widget.totalStudyTime,
           minBreak:
               widget.minBreakTime == Duration.zero ? null : widget.minBreakTime,
           maxBreak:
@@ -97,8 +96,13 @@ class _TimerScreenState extends State<TimerScreen> {
 
     _viewModel.addListener(_onViewModelChange);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadSessionChoices();
+      _refreshGoalState();
     });
+  }
+
+  Future<void> _refreshGoalState() async {
+    await _viewModel.loadSettings();
+    await _loadSessionChoices();
   }
 
   Future<void> _loadSessionChoices() async {
@@ -114,11 +118,7 @@ class _TimerScreenState extends State<TimerScreen> {
       'active_group_name',
       'is_group_rule_applied',
     ]);
-    final defaultSeconds =
-        settingsBox.get('user_target_goal_seconds') as int? ??
-            (settingsBox.get('user_target_goal_minutes', defaultValue: 120)
-                    as int) *
-                60;
+    final defaultSeconds = await personalGoalStore.read(settingsBox);
     final goals = <SessionGoal>[
       SessionGoal(
         id: 'default',
@@ -145,23 +145,35 @@ class _TimerScreenState extends State<TimerScreen> {
       }
     }
 
-    final groups = await SocialServiceFactory.create()
-        .getGroupsStream(category: '전체')
-        .first
-        .timeout(const Duration(seconds: 8), onTimeout: () => const []);
-    for (final group in groups.where(
-      (group) => group.members.contains(uid) && group.targetStudySeconds >= 900,
-    )) {
-      goals.add(
-        SessionGoal(
-          id: 'group:${group.groupId}',
-          type: SessionGoalType.group,
-          title: group.groupName,
-          targetSeconds: group.targetStudySeconds,
-          groupId: group.groupId,
-        ),
-      );
+    List<MoldoGroup>? groups;
+    try {
+      groups = await SocialServiceFactory.create()
+          .getGroupsStream(category: '전체')
+          .first
+          .timeout(const Duration(seconds: 8));
+    } on Object catch (error) {
+      debugPrint('[SessionGoal] 모임 목표 새로고침 실패: $error');
     }
+    final groupGoals = groups == null
+        ? _sessionGoals
+            .where((goal) => goal.type == SessionGoalType.group)
+            .toList(growable: false)
+        : groups
+            .where(
+              (group) =>
+                  group.members.contains(uid) &&
+                  group.targetStudySeconds >= 900,
+            )
+            .map(
+              (group) => SessionGoal(
+                id: 'group:${group.groupId}',
+                type: SessionGoalType.group,
+                title: group.groupName,
+                targetSeconds: group.targetStudySeconds,
+                groupId: group.groupId,
+              ),
+            );
+    goals.addAll(groupGoals);
     goals.add(
       SessionGoal(
         id: 'direct',
@@ -192,14 +204,10 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   Future<void> _applyTimerConfig({
-    Duration? dailyGoal,
     Duration? minBreak,
     Duration? maxBreak,
     String? preset,
   }) async {
-    if (dailyGoal != null && dailyGoal > Duration.zero) {
-      await _viewModel.setUserTargetGoal(dailyGoal.inSeconds);
-    }
     final current =
         _viewModel.lastSessionConfig ?? SessionConfig.defaultConfig();
     final config = current.copyWith(
@@ -213,13 +221,12 @@ class _TimerScreenState extends State<TimerScreen> {
   @override
   void didUpdateWidget(covariant TimerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.totalStudyTime != widget.totalStudyTime ||
-        oldWidget.minBreakTime != widget.minBreakTime ||
+    if (!oldWidget.isActive && widget.isActive) {
+      unawaited(_refreshGoalState());
+    }
+    if (oldWidget.minBreakTime != widget.minBreakTime ||
         oldWidget.maxBreakTime != widget.maxBreakTime) {
       _applyTimerConfig(
-        dailyGoal: widget.totalStudyTime == Duration.zero
-            ? null
-            : widget.totalStudyTime,
         minBreak:
             widget.minBreakTime == Duration.zero ? null : widget.minBreakTime,
         maxBreak:
@@ -665,9 +672,7 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   void _startStudyWithDialog() async {
-    if (_sessionGoals.isEmpty || _sessionChoice == null) {
-      await _loadSessionChoices();
-    }
+    await _refreshGoalState();
     if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) return;
 
     final result = await showDialog<SessionStartResult>(
@@ -695,11 +700,17 @@ class _TimerScreenState extends State<TimerScreen> {
       final box = await Hive.openBox('settings_$currentUserUid');
       await box.put('last_session_start_choice_v1', choice.toMap());
     }
+    final rememberedChoice = rememberedChoiceAfterSession(
+      previous: _sessionChoice,
+      current: choice,
+    );
     if (!mounted) return;
     setState(() {
-      _sessionGoals = result.goals;
       if (choice.shouldPersist) {
-        _sessionChoice = choice;
+        _sessionGoals = result.goals;
+      }
+      if (choice.shouldPersist) {
+        _sessionChoice = rememberedChoice;
       }
     });
     await _startStudySession(plan);
@@ -806,9 +817,7 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   Future<void> _quickStartStudy() async {
-    if (_sessionGoals.isEmpty || _sessionChoice == null) {
-      await _loadSessionChoices();
-    }
+    await _refreshGoalState();
     if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) return;
     final plan = SessionStartResolver.buildPlan(
       goals: _sessionGoals,
@@ -2348,7 +2357,7 @@ class TimerSettingPanel extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  disabled ? '모임 룰 해제 후 테스트 설정 사용 가능' : '한 사이클 15초 · 총 목표 1분',
+                  disabled ? '모임 룰 해제 후 테스트 설정 사용 가능' : '한 사이클 15초',
                   style: SegaTextStyles.caption.copyWith(
                     color: selected ? c.heading : c.bodySubtle,
                     fontWeight: FontWeight.w700,
@@ -2369,9 +2378,7 @@ class TimerSettingPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     final config = viewModel.lastSessionConfig ?? SessionConfig.defaultConfig();
-    final isTestPreset = config.focusSeconds == 15 &&
-        viewModel.targetGoalSeconds == 60 &&
-        config.preset == 'test';
+    final isTestPreset = config.focusSeconds == 15 && config.preset == 'test';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
