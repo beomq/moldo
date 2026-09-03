@@ -22,6 +22,7 @@ SessionRecoveryDecision decideSessionRecovery({
   required Duration elapsedFocusBeforePhase,
   required Duration phaseElapsedFocus,
   required Duration phaseRemaining,
+  required DateTime savedAt,
   required DateTime now,
 }) {
   if (phase == null) {
@@ -29,14 +30,18 @@ SessionRecoveryDecision decideSessionRecovery({
   }
 
   final wasFocusing = phase == 'focusing' || phase == 'pausedFocus';
-  if (!wasFocusing) {
+  if (!wasFocusing ||
+      elapsedFocusBeforePhase.isNegative ||
+      phaseElapsedFocus.isNegative ||
+      phaseRemaining.isNegative) {
     return const SessionRecoveryDecision(
       action: RecoveryAction.discardAndClose,
     );
   }
 
   final Duration credited;
-  if (phase == 'focusing' &&
+  if (!now.isBefore(savedAt) &&
+      phase == 'focusing' &&
       phaseDeadline != null &&
       !now.isBefore(phaseDeadline)) {
     credited = elapsedFocusBeforePhase + phaseElapsedFocus + phaseRemaining;

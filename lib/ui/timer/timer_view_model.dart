@@ -81,6 +81,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   Duration _phaseBaseElapsed = Duration.zero;
   Duration _phaseBaseRemaining = Duration.zero;
 
+  DateTime? get phaseDeadline => _phaseDeadline;
+
   // 실시간(진행 중) 알림 허용 여부 (사용자 토글). 기본 ON.
   bool realtimeNotificationEnabled = true;
 
@@ -506,6 +508,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   // 타이머 완전 종료 및 저장
   Future<RewardSettlementResult> finishSession({
     required String settlementId,
+    required String rewardDay,
     required List<GoalRewardInput> goals,
   }) async {
     pause();
@@ -524,7 +527,10 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     final box = await Hive.openBox('settings_${getUserUid()}');
-    await _checkDailyQuestReset(box);
+    final isCurrentDay = rewardDay == formatDate(DateTime.now());
+    if (isCurrentDay) {
+      await _checkDailyQuestReset(box);
+    }
 
     final int focusMinutes = getTotalStudyTime().inMinutes;
 
@@ -535,7 +541,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     _notificationManager.cancelAllNotifications();
 
     final data = StudyData(
-      date: formatDate(DateTime.now()),
+      date: rewardDay,
       totalStudyTime: getTotalStudyTime().toString(),
       targetedStudyTime:
           Duration(seconds: effectiveTargetGoalSeconds).toString(),
@@ -544,23 +550,13 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       focusScore: null,
     );
 
-    const studySettlementsKey = 'study_settlements_v1';
-    final studySettlements = Set<String>.from(
-      box.get(studySettlementsKey) as Iterable? ?? const [],
-    );
-    if (studySettlements.add(settlementId)) {
-      await box.put(
-        studySettlementsKey,
-        studySettlements.toList(growable: false),
-      );
-      await saveStudyData(data);
-    }
+    await saveStudyData(data, settlementId: settlementId);
 
     const questSettlementsKey = 'quest_settlements_v1';
     final questSettlements = Set<String>.from(
       box.get(questSettlementsKey) as Iterable? ?? const [],
     );
-    if (questSettlements.add(settlementId)) {
+    if (isCurrentDay && questSettlements.add(settlementId)) {
       final qProg1 = box.get('quest_progress_1', defaultValue: 0) as int;
       final qProg2 = box.get('quest_progress_2', defaultValue: 0) as int;
       final qProg3 = box.get('quest_progress_3', defaultValue: 0) as int;
@@ -572,12 +568,11 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       });
     }
 
-    final todayStr = formatDate(DateTime.now());
-    final todayAccumulated = await getTodayTotalStudyDuration();
+    final todayAccumulated = await getStudyDurationForDay(rewardDay);
     final reward = await rewardLedgerRepository.settle(
       box: box,
       input: RewardSettlementInput(
-        rewardDay: todayStr,
+        rewardDay: rewardDay,
         settlementId: settlementId,
         cumulativeUserFocusSeconds: todayAccumulated.inSeconds,
         goals: goals,
@@ -627,7 +622,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
       final routineBox = await Hive.openBox('weekly_routines_${getUserUid()}');
       final routineMap = routineBox.get(dayOfWeek);
-      if (routineMap != null) {
+      if (routineMap != null && rewardDay == todayStrForRoutine) {
         final routine =
             WeeklyRoutine.fromMap(Map<String, dynamic>.from(routineMap));
         if (hasReachedGoal(
@@ -646,7 +641,9 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       debugPrint('[WeeklyRoutine] 루틴 완료 업데이트 에러: $e');
     }
 
-    await updateStreakOnSuccess();
+    if (rewardDay == formatDate(DateTime.now())) {
+      await updateStreakOnSuccess();
+    }
     await loadSettings();
     await scheduleRetentionNotification();
     time = targetStudyTime;
@@ -672,9 +669,12 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<Duration> getTodayTotalStudyDuration() async {
-    final todayStr = formatDate(DateTime.now());
+    return getStudyDurationForDay(formatDate(DateTime.now()));
+  }
+
+  Future<Duration> getStudyDurationForDay(String day) async {
     final box = await Hive.openBox<StudyData>(getUserUid());
-    final existingData = box.values.where((item) => item.date == todayStr);
+    final existingData = box.values.where((item) => item.date == day);
     return existingData.fold<Duration>(
       Duration.zero,
       (sum, item) => sum + stringToDuration(item.totalStudyTime),
@@ -729,6 +729,36 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
         autoStartBreak: true,
       ),
     );
+  }
+
+  void stageRecoveredFocus({
+    required Duration focused,
+    required int targetGoalSeconds,
+    required bool isOneTime,
+  }) {
+    _timer?.cancel();
+    currentPhase = TimerPhase.pausedFocus;
+    studyAndBreakTime = [focused];
+    elapsedStudyTime = Duration.zero;
+    elapsedBreakTime = Duration.zero;
+    activeSessionGoalSeconds = targetGoalSeconds;
+    activeSessionGoalIsOneTime = isOneTime;
+  }
+
+  void clearRecoveredArtifacts() {
+    _timer?.cancel();
+    _notificationManager.cancelAllNotifications();
+    _liveActivityManager.stopLiveActivity();
+    currentPhase = TimerPhase.idle;
+    studyAndBreakTime.clear();
+    elapsedStudyTime = Duration.zero;
+    elapsedBreakTime = Duration.zero;
+    time = targetStudyTime;
+    breakTime = Duration.zero;
+    currentBreakDuration = Duration.zero;
+    activeSessionGoalSeconds = null;
+    activeSessionGoalIsOneTime = false;
+    notifyListeners();
   }
 
   // 앱 생명주기 이벤트 감지 (백그라운드 시간 동기화)
@@ -916,27 +946,114 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   String durationToString(Duration duration) =>
       TimerEngine.durationToString(duration);
 
-  Future<void> saveStudyData(StudyData data) async {
+  Future<void> saveStudyData(
+    StudyData data, {
+    required String settlementId,
+  }) async {
+    final settingsBox = await Hive.openBox('settings_${getUserUid()}');
+    final projectionKey = 'study_projection_v1_$settlementId';
+    final storedProjection = settingsBox.get(projectionKey);
+    if (storedProjection is Map && storedProjection['committed'] == true) {
+      return;
+    }
     final box = await Hive.openBox<StudyData>(getUserUid());
     final existingData = box.values.where((item) => item.date == data.date);
-
-    if (existingData.isEmpty) {
-      box.add(data);
-    } else {
-      final oldData = existingData.first;
-      final oldDataKey = box.keyAt(box.values.toList().indexOf(oldData));
-
-      oldData.targetedStudyTime = data.targetedStudyTime;
-      oldData.totalStudyTime = durationToString(
-          stringToDuration(oldData.totalStudyTime) +
-              stringToDuration(data.totalStudyTime));
-      oldData.totalBreakTime = durationToString(
-          stringToDuration(oldData.totalBreakTime) +
-              stringToDuration(data.totalBreakTime));
-
-      oldData.studyAndBreakTime.addAll(data.studyAndBreakTime);
-      box.put(oldDataKey, oldData);
+    final oldData = existingData.firstOrNull;
+    final oldDataKey = oldData == null
+        ? null
+        : box.keyAt(box.values.toList().indexOf(oldData));
+    final before = oldData == null ? null : _studyDataToMap(oldData);
+    final after = storedProjection is Map
+        ? Map<dynamic, dynamic>.from(storedProjection['after'] as Map)
+        : _studyDataToMap(
+            oldData == null
+                ? data
+                : StudyData(
+                    date: data.date,
+                    targetedStudyTime: data.targetedStudyTime,
+                    totalStudyTime: durationToString(
+                      stringToDuration(oldData.totalStudyTime) +
+                          stringToDuration(data.totalStudyTime),
+                    ),
+                    totalBreakTime: durationToString(
+                      stringToDuration(oldData.totalBreakTime) +
+                          stringToDuration(data.totalBreakTime),
+                    ),
+                    studyAndBreakTime: [
+                      ...oldData.studyAndBreakTime,
+                      ...data.studyAndBreakTime,
+                    ],
+                    focusScore: oldData.focusScore,
+                  ),
+          );
+    final expectedBefore =
+        storedProjection is Map ? storedProjection['before'] as Map? : before;
+    if (storedProjection is! Map) {
+      await settingsBox.put(projectionKey, {
+        'committed': false,
+        'before': before,
+        'after': after,
+      });
     }
+
+    final current = oldData == null ? null : _studyDataToMap(oldData);
+    if (!_sameStudyDataMap(current, after)) {
+      if (!_sameStudyDataMap(current, expectedBefore)) {
+        throw StateError('공부 기록 정산 상태가 예상과 다릅니다: $settlementId');
+      }
+      final projected = _studyDataFromMap(after);
+      if (oldDataKey == null) {
+        await box.add(projected);
+      } else {
+        await box.put(oldDataKey, projected);
+      }
+    }
+    await settingsBox.put(projectionKey, {
+      'committed': true,
+      'before': expectedBefore,
+      'after': after,
+    });
+  }
+
+  Map<String, dynamic> _studyDataToMap(StudyData data) => {
+        'date': data.date,
+        'totalStudyTime': data.totalStudyTime,
+        'targetedStudyTime': data.targetedStudyTime,
+        'totalBreakTime': data.totalBreakTime,
+        'studyAndBreakTime': data.studyAndBreakTime
+            .map((duration) => duration.inMicroseconds)
+            .toList(growable: false),
+        'focusScore': data.focusScore,
+      };
+
+  StudyData _studyDataFromMap(Map<dynamic, dynamic> map) => StudyData(
+        date: map['date'] as String,
+        totalStudyTime: map['totalStudyTime'] as String,
+        targetedStudyTime: map['targetedStudyTime'] as String,
+        totalBreakTime: map['totalBreakTime'] as String,
+        studyAndBreakTime: (map['studyAndBreakTime'] as Iterable)
+            .map((value) => Duration(microseconds: value as int))
+            .toList(growable: false),
+        focusScore: map['focusScore'] as int?,
+      );
+
+  bool _sameStudyDataMap(Map<dynamic, dynamic>? left, Object? right) {
+    if (left == null || right is! Map) return left == null && right == null;
+    const scalarKeys = [
+      'date',
+      'totalStudyTime',
+      'targetedStudyTime',
+      'totalBreakTime',
+      'focusScore',
+    ];
+    if (scalarKeys.any((key) => left[key] != right[key])) return false;
+    final leftTimeline = (left['studyAndBreakTime'] as Iterable).toList();
+    final rightTimeline = (right['studyAndBreakTime'] as Iterable).toList();
+    if (leftTimeline.length != rightTimeline.length) return false;
+    for (var index = 0; index < leftTimeline.length; index++) {
+      if (leftTimeline[index] != rightTimeline[index]) return false;
+    }
+    return true;
   }
 
   Duration getRandomDuration(Duration min, Duration max) =>
