@@ -709,6 +709,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       final latest = box.get('profile_sync_outbox_v1');
       if (latest is Map && _sameScalarMap(latest, payload)) {
         await box.delete('profile_sync_outbox_v1');
+      } else {
+        return false;
       }
       debugPrint('[ServerSync] 프로필 outbox 동기화 완료');
       return true;
