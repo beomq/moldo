@@ -16,6 +16,7 @@ import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/timer/reward_ledger.dart';
+import 'package:moldo/timer/session_history.dart';
 import 'package:moldo/garden/garden_engine.dart';
 import 'package:moldo/core/analytics_service.dart';
 import 'package:moldo/core/sentry_service.dart';
@@ -550,6 +551,20 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       focusScore: null,
     );
 
+    final summary = SettledSessionSummary(
+      settlementId: settlementId,
+      rewardDay: rewardDay,
+      focusedSeconds: getTotalStudyTime().inSeconds,
+      goalLabels: goals
+          .where((goal) => goal.attendanceGroupId == null)
+          .map((goal) => goal.label.isEmpty ? goal.identity : goal.label)
+          .toList(growable: false),
+      groupLabels: goals
+          .where((goal) => goal.attendanceGroupId != null)
+          .map((goal) => goal.label.isEmpty ? goal.identity : goal.label)
+          .toList(growable: false),
+    );
+    await sessionHistoryStore.saveIfAbsent(box, summary);
     await saveStudyData(data, settlementId: settlementId);
 
     const questSettlementsKey = 'quest_settlements_v1';

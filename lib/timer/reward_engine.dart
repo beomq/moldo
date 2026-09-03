@@ -13,12 +13,14 @@ class GoalRewardInput {
     required this.targetSeconds,
     required this.focusedSeconds,
     this.attendanceGroupId,
+    this.label = '',
   });
 
   final String identity;
   final int targetSeconds;
   final int focusedSeconds;
   final String? attendanceGroupId;
+  final String label;
 }
 
 class RewardSettlementInput {

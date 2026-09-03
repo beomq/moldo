@@ -19,9 +19,15 @@ import 'package:moldo/ui/widget/sega_card.dart';
 import 'package:moldo/ui/widget/sega_text_field.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
+import 'package:moldo/timer/session_history.dart';
 
 class MyPageScreen extends StatefulWidget {
-  const MyPageScreen({super.key});
+  const MyPageScreen({
+    super.key,
+    this.isActive = true,
+  });
+
+  final bool isActive;
 
   @override
   State<MyPageScreen> createState() => _MyPageScreenState();
@@ -36,6 +42,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   int gardenExp = 0;
   int gardenLevel = 1;
   List<WeeklyRoutine> _weeklyRoutines = [];
+  Box<dynamic>? _settingsBox;
 
   @override
   void initState() {
@@ -43,11 +50,20 @@ class _MyPageScreenState extends State<MyPageScreen> {
     _initHive();
   }
 
+  @override
+  void didUpdateWidget(covariant MyPageScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive) {
+      _initHive();
+    }
+  }
+
   Future<void> _initHive() async {
     var box = await Hive.openBox<StudyData>(model.getUserUid());
     studyDataNotifier.value = box;
 
     final settingsBox = await Hive.openBox('settings_${model.getUserUid()}');
+    _settingsBox = settingsBox;
     gardenExp = settingsBox.get('garden_exp', defaultValue: 0) as int;
     gardenLevel = settingsBox.get('garden_level', defaultValue: 1) as int;
 
@@ -150,6 +166,28 @@ class _MyPageScreenState extends State<MyPageScreen> {
         : allData;
   }
 
+  List<SettledSessionSummary> _getSettledSessions() {
+    final box = _settingsBox;
+    if (box == null) return const [];
+    final summaries = <SettledSessionSummary>[];
+    for (final key in box.keys.whereType<String>()) {
+      if (!key.startsWith(SettledSessionSummary.keyPrefix)) continue;
+      final raw = box.get(key);
+      if (raw is! Map) continue;
+      try {
+        summaries.add(
+          SettledSessionSummary.fromMap(
+            key.substring(SettledSessionSummary.keyPrefix.length),
+            raw,
+          ),
+        );
+      } on FormatException {
+        continue;
+      }
+    }
+    return sortSettledSessionSummaries(summaries);
+  }
+
   String _getEmojiForScore(int? score) {
     switch (score) {
       case 1:
@@ -191,6 +229,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
             : 0.0;
 
         final recentData = _getRecentData(allData, 7);
+        final settledSessions = _getSettledSessions();
         final profileImageUrl = model.getProfileImageUrl();
         final analysis = model.getGoldilocksAnalysis(allData);
         final roadmap = GardenEngine.getProgressRoadmap(
@@ -539,6 +578,71 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
+
+                  if (settledSessions.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: SegaCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              '정산된 몰두',
+                              style: SegaTextStyles.caption.copyWith(
+                                color: c.heading,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            for (final summary in settledSessions.take(20))
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: SegaCard(
+                                  backgroundColor: c.neutralPrimaryStrong,
+                                  border: const Border(),
+                                  shadow: false,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Text(
+                                        '${model.formatDate(summary.rewardDay)} · ${model.formatDuration(summary.focused)}',
+                                        style:
+                                            SegaTextStyles.bodySmall.copyWith(
+                                          color: c.heading,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        summary.goalLabels.isEmpty
+                                            ? '개인 몰두'
+                                            : summary.goalLabels.join(' · '),
+                                        style: SegaTextStyles.caption.copyWith(
+                                          color: c.body,
+                                        ),
+                                      ),
+                                      if (summary.groupLabels.isNotEmpty) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '모임 · ${summary.groupLabels.join(' · ')}',
+                                          style:
+                                              SegaTextStyles.caption.copyWith(
+                                            color: c.brand,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
 
                   // 지난 기록 상세
                   Padding(

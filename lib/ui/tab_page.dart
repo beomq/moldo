@@ -72,7 +72,7 @@ class _TabPageState extends State<TabPage> {
           ),
           const SocialFeedScreen(),
           const GardenScreen(),
-          const MyPageScreen(),
+          MyPageScreen(isActive: _currentIndex == 3),
         ],
       ),
       bottomNavigationBar: SegaBottomNav(

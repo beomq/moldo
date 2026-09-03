@@ -322,6 +322,7 @@ class _TimerScreenState extends State<TimerScreen> {
               groupFocusSeconds: groupTotals,
             ).inSeconds,
             attendanceGroupId: goal.groupId,
+            label: goal.title,
           ),
         )
         .toList(growable: false);
@@ -1454,6 +1455,7 @@ class _TimerScreenState extends State<TimerScreen> {
                 groupFocusSeconds: groupFocusTotals,
               ).inSeconds,
               attendanceGroupId: goal.groupId,
+              label: goal.title,
             ),
           )
           .toList(growable: false);
