@@ -214,21 +214,34 @@ class _TimerScreenState extends State<TimerScreen> {
         isCompletingSession: _isCompletingSession,
         isStartingSession: _isStartingSession,
       )) {
+        await _persistWatchReceipt(command.commandId);
         return;
       }
       await _watchDispatcher.dispatch(command);
-      receipts.add(command.commandId);
-      await receiptBox.put(
-        'watch_command_receipts_v1',
-        receipts.skip(max(0, receipts.length - 500)).toList(growable: false),
-      );
+      await _persistWatchReceipt(command.commandId);
       await _publishWatchState(force: true);
     } on Object catch (error) {
       if (command != null) {
-        _watchCommandGate.forget(command.commandId);
+        if (error is StateError) {
+          await _persistWatchReceipt(command.commandId);
+        } else {
+          _watchCommandGate.forget(command.commandId);
+        }
       }
       debugPrint('[WatchTimer] 명령 처리 실패: $error');
     }
+  }
+
+  Future<void> _persistWatchReceipt(String commandId) async {
+    final box = await Hive.openBox('settings_$currentUserUid');
+    final receipts = List<String>.from(
+      box.get('watch_command_receipts_v1') as Iterable? ?? const [],
+    );
+    if (!receipts.contains(commandId)) receipts.add(commandId);
+    await box.put(
+      'watch_command_receipts_v1',
+      receipts.skip(max(0, receipts.length - 500)).toList(growable: false),
+    );
   }
 
   Future<void> _startFromWatch(SessionConfig? config) async {
@@ -237,21 +250,29 @@ class _TimerScreenState extends State<TimerScreen> {
         _activeSettlementId != null) {
       throw StateError('다른 세션 전환이 진행 중입니다.');
     }
-    await _refreshGoalState();
-    if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) return;
-    if (_isStartingSession ||
-        _isCompletingSession ||
-        _activeSettlementId != null) {
-      throw StateError('다른 세션 전환이 진행 중입니다.');
+    _isStartingSession = true;
+    try {
+      await _refreshGoalState();
+      if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) return;
+      if (_isCompletingSession || _activeSettlementId != null) {
+        throw StateError('다른 세션 전환이 진행 중입니다.');
+      }
+      final resolvedConfig = config ??
+          _viewModel.lastSessionConfig ??
+          SessionConfig.defaultConfig();
+      await _viewModel.saveSessionConfig(resolvedConfig);
+      final plan = SessionStartResolver.buildPlan(
+        goals: _sessionGoals,
+        choice: _sessionChoice!,
+      );
+      await _startStudySession(
+        plan,
+        prepareNotificationPermission: false,
+        startLockHeld: true,
+      );
+    } finally {
+      _isStartingSession = false;
     }
-    final resolvedConfig =
-        config ?? _viewModel.lastSessionConfig ?? SessionConfig.defaultConfig();
-    await _viewModel.saveSessionConfig(resolvedConfig);
-    final plan = SessionStartResolver.buildPlan(
-      goals: _sessionGoals,
-      choice: _sessionChoice!,
-    );
-    await _startStudySession(plan, prepareNotificationPermission: false);
   }
 
   Future<void> _publishWatchState({bool force = false}) async {
@@ -1284,34 +1305,42 @@ class _TimerScreenState extends State<TimerScreen> {
       ),
     );
     if (result == null || !mounted) return;
-
-    final choice = SessionStartResolver.resolve(
-      goals: result.goals,
-      savedChoice: result.choice,
-    );
-    final plan = SessionStartResolver.buildPlan(
-      goals: result.goals,
-      choice: choice,
-    );
-    await _viewModel.saveSessionConfig(result.config);
-    if (choice.shouldPersist) {
-      final box = await Hive.openBox('settings_$currentUserUid');
-      await box.put('last_session_start_choice_v1', choice.toMap());
+    if (_isStartingSession ||
+        _isCompletingSession ||
+        _activeSettlementId != null ||
+        _viewModel.currentPhase != TimerPhase.idle) {
+      return;
     }
-    final rememberedChoice = rememberedChoiceAfterSession(
-      previous: _sessionChoice,
-      current: choice,
-    );
-    if (!mounted) return;
-    setState(() {
+    _isStartingSession = true;
+    try {
+      final choice = SessionStartResolver.resolve(
+        goals: result.goals,
+        savedChoice: result.choice,
+      );
+      final plan = SessionStartResolver.buildPlan(
+        goals: result.goals,
+        choice: choice,
+      );
+      await _viewModel.saveSessionConfig(result.config);
       if (choice.shouldPersist) {
-        _sessionGoals = result.goals;
+        final box = await Hive.openBox('settings_$currentUserUid');
+        await box.put('last_session_start_choice_v1', choice.toMap());
       }
-      if (choice.shouldPersist) {
-        _sessionChoice = rememberedChoice;
-      }
-    });
-    await _startStudySession(plan);
+      final rememberedChoice = rememberedChoiceAfterSession(
+        previous: _sessionChoice,
+        current: choice,
+      );
+      if (!mounted) return;
+      setState(() {
+        if (choice.shouldPersist) {
+          _sessionGoals = result.goals;
+          _sessionChoice = rememberedChoice;
+        }
+      });
+      await _startStudySession(plan, startLockHeld: true);
+    } finally {
+      _isStartingSession = false;
+    }
   }
 
   Future<void> _prepareNotificationPermission() async {
@@ -1392,14 +1421,16 @@ class _TimerScreenState extends State<TimerScreen> {
   Future<void> _startStudySession(
     SessionStartPlan plan, {
     bool prepareNotificationPermission = true,
+    bool startLockHeld = false,
   }) async {
-    if (_isStartingSession ||
+    if ((!startLockHeld && _isStartingSession) ||
+        (startLockHeld && !_isStartingSession) ||
         _isCompletingSession ||
         _activeSettlementId != null ||
         _viewModel.currentPhase != TimerPhase.idle) {
       return;
     }
-    _isStartingSession = true;
+    if (!startLockHeld) _isStartingSession = true;
     try {
       if (prepareNotificationPermission) {
         await _prepareNotificationPermission();
@@ -1437,7 +1468,7 @@ class _TimerScreenState extends State<TimerScreen> {
         }),
       );
     } finally {
-      _isStartingSession = false;
+      if (!startLockHeld) _isStartingSession = false;
     }
   }
 
