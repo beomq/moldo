@@ -187,6 +187,7 @@ class RewardEngine {
 
   static const dailyExpCap = 120;
   static const maxSettlementReceipts = 500;
+  static const maxRewardDays = 400;
 
   static GoalRewardBand bandForTarget(int targetSeconds) {
     if (targetSeconds < 900) {
@@ -323,18 +324,49 @@ class RewardEngine {
       state: RewardLedgerState(
         totalExp: totalExp,
         totalFocusPoints: totalPoints,
-        dailyExpCredits: {
+        dailyExpCredits: _pruneDailyMap({
           ...state.dailyExpCredits,
           input.rewardDay: max(previousExpCredit, expEntitlement),
-        },
-        dailyPointCredits: {
+        }),
+        dailyPointCredits: _pruneDailyMap({
           ...state.dailyPointCredits,
           input.rewardDay: max(previousPointCredit, pointEntitlement),
-        },
-        gemEntitlements: nextGemEntitlements,
-        attendanceClaims: nextAttendanceClaims,
+        }),
+        gemEntitlements: _pruneCompositeMap(nextGemEntitlements),
+        attendanceClaims: _pruneCompositeSet(nextAttendanceClaims),
         settlements: nextSettlements,
       ),
     );
+  }
+
+  static Map<String, int> _pruneDailyMap(Map<String, int> source) {
+    final keys = source.keys.toList()..sort();
+    final keep = keys.skip(max(0, keys.length - maxRewardDays)).toSet();
+    return {
+      for (final entry in source.entries)
+        if (keep.contains(entry.key)) entry.key: entry.value,
+    };
+  }
+
+  static Set<String> _recentRewardDays(Iterable<String> keys) {
+    final days = keys.map((key) => key.split('|').first).toSet().toList()
+      ..sort();
+    return days.skip(max(0, days.length - maxRewardDays)).toSet();
+  }
+
+  static Map<String, int> _pruneCompositeMap(Map<String, int> source) {
+    final keepDays = _recentRewardDays(source.keys);
+    return {
+      for (final entry in source.entries)
+        if (keepDays.contains(entry.key.split('|').first))
+          entry.key: entry.value,
+    };
+  }
+
+  static Set<String> _pruneCompositeSet(Set<String> source) {
+    final keepDays = _recentRewardDays(source);
+    return source
+        .where((key) => keepDays.contains(key.split('|').first))
+        .toSet();
   }
 }

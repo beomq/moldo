@@ -424,7 +424,7 @@ class FirebaseSocialService implements SocialService {
     int penalty = 10;
     int rewardGems = 5;
 
-    await _firestore.runTransaction((transaction) async {
+    final didApply = await _firestore.runTransaction<bool>((transaction) async {
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) {
         throw FirebaseException(
@@ -432,7 +432,7 @@ class FirebaseSocialService implements SocialService {
       }
       final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
 
-      if (group.checkedInMembers.contains(uid)) return; // 이미 출석함
+      if (group.checkedInMembers.contains(uid)) return false; // 이미 출석함
 
       penalty = group.penaltyGems;
 
@@ -477,8 +477,10 @@ class FirebaseSocialService implements SocialService {
             'gems': userGems,
           },
           SetOptions(merge: true));
+      return true;
     });
 
+    if (!didApply) return;
     // 내 로컬 젬도 동기화
     final currentGems = userBox.get('moldo_gems', defaultValue: 0) as int;
     if (isLate) {

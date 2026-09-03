@@ -243,6 +243,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    ++_timerGeneration;
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _liveActivityManager.stopLiveActivity();

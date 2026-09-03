@@ -82,6 +82,7 @@ class _TimerScreenState extends State<TimerScreen> {
   bool _isRecoveringSession = true;
   String? _lastSnapshotPhase;
   int _lastSnapshotMinute = -1;
+  int _snapshotGeneration = 0;
   String _recommendedGoalId = 'default';
   int _recommendedFocusSeconds = 25 * 60;
   late final WatchConnectivity _watchConnectivity;
@@ -134,6 +135,7 @@ class _TimerScreenState extends State<TimerScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await _recoverInterruptedSession();
+        await _drainAttendanceOutbox();
         await _refreshGoalState();
       } finally {
         if (mounted) {
@@ -230,6 +232,7 @@ class _TimerScreenState extends State<TimerScreen> {
     final plan = _activeSessionPlan;
     final settlementId = _activeSettlementId;
     final rewardDay = _activeRewardDay;
+    final generation = _snapshotGeneration;
     if (plan == null || settlementId == null || rewardDay == null) return;
     final phase = _viewModel.currentPhase.name;
     if (phase == TimerPhase.idle.name || phase == TimerPhase.completed.name) {
@@ -261,6 +264,10 @@ class _TimerScreenState extends State<TimerScreen> {
       targetGroups: plan.targetGroups,
     );
     final box = await Hive.openBox('settings_$userId');
+    if (_snapshotGeneration != generation ||
+        _activeSettlementId != settlementId) {
+      return;
+    }
     await activeSessionStore.save(
       box,
       snapshot,
@@ -337,7 +344,10 @@ class _TimerScreenState extends State<TimerScreen> {
       rewardDay: snapshot.rewardDay,
       goals: rewardGoals,
     );
-    await _syncAttendance(reward.newAttendanceGroupIds);
+    await _syncAttendance(
+      reward.newAttendanceGroupIds,
+      snapshot.settlementId,
+    );
     await activeSessionStore.clear(
       box,
       settlementId: snapshot.settlementId,
@@ -760,13 +770,47 @@ class _TimerScreenState extends State<TimerScreen> {
     return totals;
   }
 
-  Future<void> _syncAttendance(Iterable<String> groupIds) async {
+  Future<void> _syncAttendance(
+    Iterable<String> groupIds,
+    String settlementId,
+  ) async {
+    final pending = groupIds.toSet();
+    if (pending.isEmpty) return;
+    final box = await Hive.openBox('settings_$currentUserUid');
+    final raw = box.get('attendance_outbox_v1');
+    final outbox =
+        raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+    outbox[settlementId] = pending.toList(growable: false);
+    await box.put('attendance_outbox_v1', outbox);
     final service = SocialServiceFactory.create();
-    for (final groupId in groupIds) {
-      await service.checkInGroup(
-        groupId,
-        currentUserUid,
-        isLate: false,
+    for (final groupId in pending.toList()) {
+      try {
+        await service.checkInGroup(
+          groupId,
+          currentUserUid,
+          isLate: false,
+        );
+        pending.remove(groupId);
+        outbox[settlementId] = pending.toList(growable: false);
+        await box.put('attendance_outbox_v1', outbox);
+      } on Object catch (error) {
+        debugPrint('[Attendance] 동기화 보류: $error');
+      }
+    }
+    if (pending.isEmpty) {
+      outbox.remove(settlementId);
+      await box.put('attendance_outbox_v1', outbox);
+    }
+  }
+
+  Future<void> _drainAttendanceOutbox() async {
+    final box = await Hive.openBox('settings_$currentUserUid');
+    final raw = box.get('attendance_outbox_v1');
+    if (raw is! Map) return;
+    for (final entry in Map<dynamic, dynamic>.from(raw).entries) {
+      await _syncAttendance(
+        List<String>.from(entry.value as Iterable),
+        entry.key as String,
       );
     }
   }
@@ -1206,6 +1250,7 @@ class _TimerScreenState extends State<TimerScreen> {
     bool prepareNotificationPermission = true,
   }) async {
     if (_isStartingSession ||
+        _isCompletingSession ||
         _activeSettlementId != null ||
         _viewModel.currentPhase != TimerPhase.idle) {
       return;
@@ -1221,6 +1266,7 @@ class _TimerScreenState extends State<TimerScreen> {
         return;
       }
       _activeSessionPlan = plan;
+      _snapshotGeneration++;
       _activeSettlementId =
           '${currentUserUid}_${DateTime.now().microsecondsSinceEpoch}';
       _activeRewardDay = DateTime.now().toIso8601String().substring(0, 10);
@@ -1363,6 +1409,7 @@ class _TimerScreenState extends State<TimerScreen> {
 
   Future<void> _resetActiveSession() async {
     final settlementId = _activeSettlementId;
+    _snapshotGeneration++;
     _viewModel.reset();
     if (settlementId != null) {
       final box = await Hive.openBox('settings_$currentUserUid');
@@ -1461,6 +1508,7 @@ class _TimerScreenState extends State<TimerScreen> {
     if (_isCompletingSession) return;
     _isCompletingSession = true;
     try {
+      _viewModel.pause();
       final sessionFocused =
           _viewModel.getTotalStudyTime() + _viewModel.elapsedStudyTime;
       if (!isRecordableSession(sessionFocused)) {
@@ -1479,7 +1527,9 @@ class _TimerScreenState extends State<TimerScreen> {
           '${currentUserUid}_${DateTime.now().microsecondsSinceEpoch}';
       final rewardDay =
           _activeRewardDay ?? DateTime.now().toIso8601String().substring(0, 10);
+      if (_activeSettlementId != settlementId) return;
       final savedToday = await _viewModel.getStudyDurationForDay(rewardDay);
+      if (_activeSettlementId != settlementId) return;
       final todayFocused = savedToday + sessionFocused;
       final groupFocusTotals = await _recordGroupFocus(
         activePlan?.targetGroupIds ?? const {},
@@ -1487,6 +1537,7 @@ class _TimerScreenState extends State<TimerScreen> {
         settlementId,
         rewardDay,
       );
+      if (_activeSettlementId != settlementId) return;
       final rewardGoals = (activePlan?.resultGoals ?? const <SessionGoal>[])
           .map(
             (goal) => GoalRewardInput(
@@ -1509,7 +1560,11 @@ class _TimerScreenState extends State<TimerScreen> {
         rewardDay: rewardDay,
         goals: rewardGoals,
       );
-      await _syncAttendance(reward.newAttendanceGroupIds);
+      if (_activeSettlementId != settlementId) return;
+      await _syncAttendance(
+        reward.newAttendanceGroupIds,
+        settlementId,
+      );
       final settingsBox = await Hive.openBox('settings_$currentUserUid');
       await activeSessionStore.clear(
         settingsBox,
@@ -1518,6 +1573,7 @@ class _TimerScreenState extends State<TimerScreen> {
       _activeSessionPlan = null;
       _activeSettlementId = null;
       _activeRewardDay = null;
+      _snapshotGeneration++;
       await _publishWatchState(force: true);
       final outcomes = (activePlan?.resultGoals ?? const <SessionGoal>[])
           .map(

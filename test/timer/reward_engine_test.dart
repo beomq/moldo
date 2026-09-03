@@ -71,6 +71,37 @@ void main() {
     });
   });
 
+  test('보상 보조 원장은 최근 400일만 보존한다', () {
+    var state = const RewardLedgerState();
+    for (var day = 0; day <= RewardEngine.maxRewardDays; day++) {
+      final date = DateTime(2025, 1, 1).add(Duration(days: day));
+      final rewardDay = date.toIso8601String().substring(0, 10);
+      state = RewardEngine.settle(
+        input: RewardSettlementInput(
+          rewardDay: rewardDay,
+          settlementId: 'settlement-$day',
+          cumulativeUserFocusSeconds: 900,
+          goals: [
+            const GoalRewardInput(
+              identity: 'group:g1',
+              targetSeconds: 900,
+              focusedSeconds: 900,
+              attendanceGroupId: 'g1',
+            ),
+          ],
+          legacyLevel: 1,
+          legacyExp: 0,
+        ),
+        state: state,
+      ).state;
+    }
+
+    expect(state.dailyExpCredits.length, RewardEngine.maxRewardDays);
+    expect(state.dailyPointCredits.length, RewardEngine.maxRewardDays);
+    expect(state.gemEntitlements.length, RewardEngine.maxRewardDays);
+    expect(state.attendanceClaims.length, RewardEngine.maxRewardDays);
+  });
+
   group('RewardEngine 일일 정산', () {
     const defaultGoal = GoalRewardInput(
       identity: 'default',
