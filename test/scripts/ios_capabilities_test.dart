@@ -55,6 +55,54 @@ void main() {
     expect(result.exitCode, isNot(0), reason: _resultDetails(result));
     expect(result.stderr, contains('distinct_bundle_ids'));
   });
+
+  test('validator maps malformed XML to invalid_plist', () async {
+    final fixture = await _copyIosFixture();
+    addTearDown(() => fixture.delete(recursive: true));
+    final runnerInfo = File('${fixture.path}/ios/Runner/Info.plist');
+    runnerInfo.writeAsStringSync('<plist version="1.0"><dict>');
+
+    final result = await _verifyProject(
+      '${fixture.path}/ios/Runner.xcodeproj/project.pbxproj',
+    );
+
+    expect(result.exitCode, isNot(0), reason: _resultDetails(result));
+    expect(result.stderr, contains('invalid_plist'));
+  });
+
+  test('validator rejects structurally invalid plist values', () async {
+    final fixture = await _copyIosFixture();
+    addTearDown(() => fixture.delete(recursive: true));
+    final project = '${fixture.path}/ios/Runner.xcodeproj/project.pbxproj';
+    final runnerInfo = File('${fixture.path}/ios/Runner/Info.plist');
+    final invalidValues = <String, String>{
+      'wrong root': '<root version="1.0"><dict/></root>',
+      'wrong version': '<plist version="2.0"><dict/></plist>',
+      'multiple values': '<plist version="1.0"><dict/><array/></plist>',
+      'dict alternation':
+          '<plist version="1.0"><dict><key>x</key></dict></plist>',
+      'array key': '<plist version="1.0"><array><key>x</key></array></plist>',
+      'nested scalar': '<plist version="1.0"><string><true/></string></plist>',
+      'integer lexical form':
+          '<plist version="1.0"><integer>1.2</integer></plist>',
+      'real lexical form': '<plist version="1.0"><real>NaN</real></plist>',
+      'date lexical form':
+          '<plist version="1.0"><date>2025-02-30T00:00:00Z</date></plist>',
+      'base64 lexical form':
+          '<plist version="1.0"><data>not-base64</data></plist>',
+    };
+
+    for (final entry in invalidValues.entries) {
+      runnerInfo.writeAsStringSync(entry.value);
+      final result = await _verifyProject(project);
+      expect(
+        result.exitCode,
+        isNot(0),
+        reason: '${entry.key}: ${_resultDetails(result)}',
+      );
+      expect(result.stderr, contains('invalid_plist'), reason: entry.key);
+    }
+  });
 }
 
 Future<ProcessResult> _verifyProject(String projectPath) {
