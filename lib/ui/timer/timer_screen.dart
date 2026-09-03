@@ -36,7 +36,9 @@ import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/timer/active_session_snapshot.dart';
 import 'package:moldo/timer/session_recovery.dart';
 import 'package:moldo/timer/session_recommendation.dart';
+import 'package:moldo/timer/watch_timer_protocol.dart';
 import 'package:moldo/ui/timer/widget/session_start_sheet.dart';
+import 'package:watch_connectivity/watch_connectivity.dart';
 
 class TimerScreen extends StatefulWidget {
   final Function() onMyPage;
@@ -80,6 +82,14 @@ class _TimerScreenState extends State<TimerScreen> {
   int _lastSnapshotMinute = -1;
   String _recommendedGoalId = 'default';
   int _recommendedFocusSeconds = 25 * 60;
+  late final WatchConnectivity _watchConnectivity;
+  late final WatchTimerActionDispatcher _watchDispatcher;
+  final WatchTimerCommandGate _watchCommandGate = WatchTimerCommandGate();
+  StreamSubscription<Map<String, dynamic>>? _watchMessageSubscription;
+  StreamSubscription<Map<String, dynamic>>? _watchContextSubscription;
+  String? _lastWatchStateSignature;
+  Future<void> _watchCommandTail = Future.value();
+  final List<Map<String, dynamic>> _pendingWatchCommands = [];
 
   SegaColorTokens get _c =>
       SegaColorTokens.forBrightness(Theme.of(context).brightness);
@@ -88,6 +98,17 @@ class _TimerScreenState extends State<TimerScreen> {
   void initState() {
     super.initState();
     _viewModel = TimerViewModel();
+    _watchConnectivity = WatchConnectivity();
+    _watchDispatcher = WatchTimerActionDispatcher(
+      onStart: _startFromWatch,
+      onPause: () async => _viewModel.pause(),
+      onResume: () async => _viewModel.resume(),
+      onEnd: _completeSession,
+    );
+    _watchMessageSubscription =
+        _watchConnectivity.messageStream.listen(_receiveWatchCommand);
+    _watchContextSubscription =
+        _watchConnectivity.contextStream.listen(_receiveWatchCommand);
 
     _viewModel.initialize(
       targetStudy: const Duration(minutes: 25),
@@ -115,9 +136,88 @@ class _TimerScreenState extends State<TimerScreen> {
       } finally {
         if (mounted) {
           setState(() => _isRecoveringSession = false);
+          await _drainPendingWatchCommands();
         }
       }
     });
+  }
+
+  void _receiveWatchCommand(Map<String, dynamic> payload) {
+    if (_isRecoveringSession) {
+      _pendingWatchCommands.add(Map<String, dynamic>.from(payload));
+      return;
+    }
+    _enqueueWatchCommand(payload);
+  }
+
+  void _enqueueWatchCommand(Map<String, dynamic> payload) {
+    _watchCommandTail = _watchCommandTail
+        .then((_) => _handleWatchCommand(payload))
+        .onError((error, stackTrace) {
+      debugPrint('[WatchTimer] 명령 큐 실패: $error');
+    });
+  }
+
+  Future<void> _drainPendingWatchCommands() async {
+    final pending = List<Map<String, dynamic>>.from(_pendingWatchCommands);
+    _pendingWatchCommands.clear();
+    for (final payload in pending) {
+      _enqueueWatchCommand(payload);
+    }
+    await _watchCommandTail;
+  }
+
+  Future<void> _handleWatchCommand(Map<String, dynamic> payload) async {
+    try {
+      final command = WatchTimerCommand.fromMap(payload);
+      if (!_watchCommandGate.accept(
+        command,
+        activeSessionId: _activeSettlementId,
+        isCompletingSession: _isCompletingSession,
+      )) {
+        return;
+      }
+      await _watchDispatcher.dispatch(command);
+      await _publishWatchState(force: true);
+    } on Object catch (error) {
+      debugPrint('[WatchTimer] 명령 처리 실패: $error');
+    }
+  }
+
+  Future<void> _startFromWatch(SessionConfig? config) async {
+    await _refreshGoalState();
+    if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) return;
+    final resolvedConfig =
+        config ?? _viewModel.lastSessionConfig ?? SessionConfig.defaultConfig();
+    await _viewModel.saveSessionConfig(resolvedConfig);
+    final plan = SessionStartResolver.buildPlan(
+      goals: _sessionGoals,
+      choice: _sessionChoice!,
+    );
+    await _startStudySession(plan, prepareNotificationPermission: false);
+  }
+
+  Future<void> _publishWatchState({bool force = false}) async {
+    final phase = _viewModel.currentPhase.name;
+    final remaining = phase == TimerPhase.breaking.name ||
+            phase == TimerPhase.pausedBreak.name
+        ? _viewModel.breakTime
+        : _viewModel.time;
+    final payload = buildWatchTimerState(
+      sessionId: _activeSettlementId,
+      phase: phase,
+      remainingSeconds: remaining.inSeconds,
+      goalTitle: _activeSessionPlan?.primaryGoal.title ?? '',
+      config: _viewModel.lastSessionConfig ?? SessionConfig.defaultConfig(),
+    );
+    final signature = payload.toString();
+    if (!force && signature == _lastWatchStateSignature) return;
+    _lastWatchStateSignature = signature;
+    try {
+      await _watchConnectivity.updateApplicationContext(payload);
+    } on Object catch (error) {
+      debugPrint('[WatchTimer] 상태 전송 실패: $error');
+    }
   }
 
   Future<void> _persistActiveSession({bool force = false}) async {
@@ -234,6 +334,10 @@ class _TimerScreenState extends State<TimerScreen> {
       box,
       settlementId: snapshot.settlementId,
     );
+    _activeSessionPlan = null;
+    _activeSettlementId = null;
+    _activeRewardDay = null;
+    await _publishWatchState(force: true);
     final outcomes = plan.resultGoals
         .map(
           (goal) => calculateSessionOutcomes(
@@ -484,6 +588,12 @@ class _TimerScreenState extends State<TimerScreen> {
 
   @override
   void dispose() {
+    if (_watchMessageSubscription case final subscription?) {
+      unawaited(subscription.cancel());
+    }
+    if (_watchContextSubscription case final subscription?) {
+      unawaited(subscription.cancel());
+    }
     _viewModel.removeListener(_onViewModelChange);
     _viewModel.dispose();
     super.dispose();
@@ -491,6 +601,7 @@ class _TimerScreenState extends State<TimerScreen> {
 
   void _onViewModelChange() {
     unawaited(_persistActiveSession());
+    unawaited(_publishWatchState());
     final isRunning = _viewModel.currentStatus == StudyStatus.studying ||
         _viewModel.currentStatus == StudyStatus.breakTime;
     if (widget.onStatusChanged != null) {
@@ -1068,8 +1179,13 @@ class _TimerScreenState extends State<TimerScreen> {
     }
   }
 
-  Future<void> _startStudySession(SessionStartPlan plan) async {
-    await _prepareNotificationPermission();
+  Future<void> _startStudySession(
+    SessionStartPlan plan, {
+    bool prepareNotificationPermission = true,
+  }) async {
+    if (prepareNotificationPermission) {
+      await _prepareNotificationPermission();
+    }
     if (!mounted) return;
 
     _activeSessionPlan = plan;
@@ -1352,6 +1468,10 @@ class _TimerScreenState extends State<TimerScreen> {
         settingsBox,
         settlementId: settlementId,
       );
+      _activeSessionPlan = null;
+      _activeSettlementId = null;
+      _activeRewardDay = null;
+      await _publishWatchState(force: true);
       final outcomes = (activePlan?.resultGoals ?? const <SessionGoal>[])
           .map(
             (goal) => calculateSessionOutcomes(
