@@ -39,12 +39,9 @@ class GardenEngine {
     return {'level': level, 'exp': exp};
   }
 
-  static String treeEmoji(int level) {
-    if (level >= 5) return '💎';
-    if (level == 4) return '🌸';
-    if (level == 3) return '🌿';
-    if (level == 2) return '🌱';
-    return '🪨';
+  static String avatarAsset(int level) {
+    final normalizedLevel = level.clamp(1, 5);
+    return 'assets/avatar/base/base_lv$normalizedLevel.png';
   }
 
   static String levelNameKey(int level) {

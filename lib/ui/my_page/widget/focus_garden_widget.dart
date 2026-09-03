@@ -438,7 +438,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                 ),
                 const SizedBox(height: 16),
 
-                // 성장 단계별 캐릭터 이모지
+                // 성장 단계별 원석 아바타
                 Container(
                   width: 90,
                   height: 90,
@@ -449,9 +449,17 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                         color: _c.borderDefault.withValues(alpha: 0.5)),
                   ),
                   child: Center(
-                    child: Text(
-                      GardenEngine.treeEmoji(_level),
-                      style: const TextStyle(fontSize: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Image.asset(
+                        GardenEngine.avatarAsset(_level),
+                        width: 82,
+                        height: 82,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.none,
+                        semanticLabel:
+                            context.tr(GardenEngine.levelNameKey(_level)),
+                      ),
                     ),
                   ),
                 ),

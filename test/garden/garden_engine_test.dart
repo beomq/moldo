@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldo/garden/garden_engine.dart';
 
@@ -34,13 +35,42 @@ void main() {
       expect(r3['exp'], 0);
     });
 
-    test('treeEmoji and levelNameKey return correct values', () {
-      expect(GardenEngine.treeEmoji(1), '🪨');
-      expect(GardenEngine.treeEmoji(2), '🌱');
-      expect(GardenEngine.treeEmoji(3), '🌿');
-      expect(GardenEngine.treeEmoji(4), '🌸');
-      expect(GardenEngine.treeEmoji(5), '💎');
+    test('avatarAsset maps every level to its ore image', () {
+      expect(
+        GardenEngine.avatarAsset(1),
+        'assets/avatar/base/base_lv1.png',
+      );
+      expect(
+        GardenEngine.avatarAsset(2),
+        'assets/avatar/base/base_lv2.png',
+      );
+      expect(
+        GardenEngine.avatarAsset(3),
+        'assets/avatar/base/base_lv3.png',
+      );
+      expect(
+        GardenEngine.avatarAsset(4),
+        'assets/avatar/base/base_lv4.png',
+      );
+      expect(
+        GardenEngine.avatarAsset(5),
+        'assets/avatar/base/base_lv5.png',
+      );
+      expect(
+        GardenEngine.avatarAsset(10),
+        'assets/avatar/base/base_lv5.png',
+      );
+    });
 
+    testWidgets('avatar assets are included in the app bundle', (tester) async {
+      for (var level = 1; level <= 5; level++) {
+        final asset = GardenEngine.avatarAsset(level);
+        final data = await rootBundle.load(asset);
+        expect(data.lengthInBytes, greaterThan(0), reason: asset);
+      }
+    });
+
+    test('levelNameKey returns correct values', () {
       expect(GardenEngine.levelNameKey(1), 'roadmap.level_1_name');
       expect(GardenEngine.levelNameKey(5), 'roadmap.level_5_name');
       expect(GardenEngine.nextLevelNameKey(1), 'roadmap.level_2_name');
