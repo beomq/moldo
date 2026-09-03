@@ -631,15 +631,6 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       earnedFocusPoints: reward.earnedFocusPoints,
     );
 
-    await box.put('profile_sync_outbox_v1', {
-      'gems': box.get('moldo_gems', defaultValue: 0) as int,
-      'exp': reward.newExp,
-      'level': reward.newLevel,
-      'streak': currentStreak,
-      'lastSuccessDate': box.get('last_success_date') as String?,
-    });
-    await drainProfileSyncOutbox();
-
     // 오늘의 주간 루틴 달성 여부 체크
     try {
       final today = DateTime.now();
@@ -670,6 +661,14 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     if (rewardDay == formatDate(DateTime.now())) {
       await updateStreakOnSuccess();
     }
+    await box.put('profile_sync_outbox_v1', {
+      'gems': box.get('moldo_gems', defaultValue: 0) as int,
+      'exp': reward.newExp,
+      'level': reward.newLevel,
+      'streak': box.get('current_streak', defaultValue: 0) as int,
+      'lastSuccessDate': box.get('last_success_date') as String?,
+    });
+    await drainProfileSyncOutbox();
     await loadSettings();
     await scheduleRetentionNotification();
     time = targetStudyTime;
@@ -682,24 +681,28 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     return reward;
   }
 
-  Future<void> drainProfileSyncOutbox() async {
+  Future<bool> drainProfileSyncOutbox() async {
     final box = await Hive.openBox('settings_${getUserUid()}');
     final raw = box.get('profile_sync_outbox_v1');
-    if (raw is! Map) return;
+    if (raw is! Map) return true;
     final payload = Map<dynamic, dynamic>.from(raw);
     try {
       await _getSocialService().updateUserProfile(
         getUserUid(),
-        gems: payload['gems'] as int,
-        exp: payload['exp'] as int,
-        level: payload['level'] as int,
-        streak: payload['streak'] as int,
-        lastSuccessDate: payload['lastSuccessDate'] as String?,
+        gems: box.get('moldo_gems', defaultValue: payload['gems']) as int,
+        exp: box.get('garden_exp', defaultValue: payload['exp']) as int,
+        level: box.get('garden_level', defaultValue: payload['level']) as int,
+        streak:
+            box.get('current_streak', defaultValue: payload['streak']) as int,
+        lastSuccessDate: box.get('last_success_date',
+            defaultValue: payload['lastSuccessDate']) as String?,
       );
       await box.delete('profile_sync_outbox_v1');
       debugPrint('[ServerSync] 프로필 outbox 동기화 완료');
+      return true;
     } on Object catch (error) {
       debugPrint('[ServerSync] 프로필 outbox 동기화 보류: $error');
+      return false;
     }
   }
 

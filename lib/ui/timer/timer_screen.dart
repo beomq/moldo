@@ -113,6 +113,7 @@ class _TimerScreenState extends State<TimerScreen> {
         _watchConnectivity.messageStream.listen(_receiveWatchCommand);
     _watchContextSubscription =
         _watchConnectivity.contextStream.listen(_receiveWatchCommand);
+    unawaited(_loadRetainedWatchCommands());
 
     _viewModel.initialize(
       targetStudy: const Duration(minutes: 25),
@@ -136,16 +137,33 @@ class _TimerScreenState extends State<TimerScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await _recoverInterruptedSession();
-        await _drainAttendanceOutbox();
-        await _viewModel.drainProfileSyncOutbox();
         await _refreshGoalState();
       } finally {
         if (mounted) {
           setState(() => _isRecoveringSession = false);
           await _drainPendingWatchCommands();
+          unawaited(_drainSyncOutboxes());
         }
       }
     });
+  }
+
+  Future<void> _loadRetainedWatchCommands() async {
+    try {
+      final contexts = await _watchConnectivity.receivedApplicationContexts;
+      for (final payload in contexts) {
+        _receiveWatchCommand(payload);
+      }
+    } on Object catch (error) {
+      debugPrint('[WatchTimer] 잔류 명령 로드 실패: $error');
+    }
+  }
+
+  Future<void> _drainSyncOutboxes() async {
+    final profileSynced = await _viewModel.drainProfileSyncOutbox();
+    if (profileSynced) {
+      await _drainAttendanceOutbox();
+    }
   }
 
   void _receiveWatchCommand(Map<String, dynamic> payload) {
@@ -821,6 +839,7 @@ class _TimerScreenState extends State<TimerScreen> {
         raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
     outbox[settlementId] = pending.toList(growable: false);
     await box.put('attendance_outbox_v1', outbox);
+    if (!await _viewModel.drainProfileSyncOutbox()) return;
     final service = SocialServiceFactory.create();
     for (final groupId in pending.toList()) {
       try {

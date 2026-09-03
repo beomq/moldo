@@ -2,6 +2,37 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 
 void main() {
+  test('출석과 패스 목록은 저장된 날짜가 오늘일 때만 복원한다', () {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final base = {
+      'groupId': 'g1',
+      'groupName': '모임',
+      'members': <String>[],
+      'waitingMembers': <String>[],
+      'guestbook': <Map<String, dynamic>>[],
+      'checkedInMembers': ['u1'],
+      'excusedMembers': ['u2'],
+    };
+
+    final todayGroup = MoldoGroup.fromMap({
+      ...base,
+      'checkedInDate': today,
+      'excusedDate': today,
+      'bossSpawnId': 'spawn-1',
+    });
+    final staleGroup = MoldoGroup.fromMap({
+      ...base,
+      'checkedInDate': '2000-01-01',
+      'excusedDate': '2000-01-01',
+    });
+
+    expect(todayGroup.checkedInMembers, ['u1']);
+    expect(todayGroup.excusedMembers, ['u2']);
+    expect(todayGroup.toMap()['bossSpawnId'], 'spawn-1');
+    expect(staleGroup.checkedInMembers, isEmpty);
+    expect(staleGroup.excusedMembers, isEmpty);
+  });
+
   MoldoGroup base() => MoldoGroup(
         groupId: 'g1',
         groupName: '테스트',

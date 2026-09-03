@@ -304,8 +304,9 @@ class FirebaseSocialService implements SocialService {
           DocumentSnapshot<Map<String, dynamic>>>{};
       DocumentReference<Map<String, dynamic>>? rewardRef;
       if (bossDefeated) {
-        rewardRef =
-            docRef.collection('rewardLedger').doc('boss_clear_$bossName');
+        rewardRef = docRef.collection('rewardLedger').doc(
+              'boss_clear_${group.bossSpawnId.isEmpty ? bossName : group.bossSpawnId}',
+            );
         rewardSnapshot = await transaction.get(rewardRef);
         if (!rewardSnapshot.exists) {
           rewardedMembers = group.members;
@@ -403,6 +404,7 @@ class FirebaseSocialService implements SocialService {
       'bossMaxHp': newMaxHp,
       'bossCurrentHp': newMaxHp,
       'bossRewardGems': 100 + rand.nextInt(3) * 50,
+      'bossSpawnId': DateTime.now().microsecondsSinceEpoch.toString(),
     });
   }
 
@@ -608,6 +610,7 @@ class FirebaseSocialService implements SocialService {
 
       transaction.update(docRef, {
         'excusedMembers': updatedExcused,
+        'excusedDate': DateTime.now().toIso8601String().substring(0, 10),
         'guestbook': updatedGuestbook,
       });
     });
