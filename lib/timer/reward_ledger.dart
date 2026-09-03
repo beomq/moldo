@@ -51,8 +51,7 @@ class RewardLedgerRepository {
       expKey: outcome.result.newExp,
       levelKey: outcome.result.newLevel,
       pointsKey: outcome.result.totalFocusPoints,
-      if (defaultGoalEarned)
-        'is_daily_goal_rewarded_${input.rewardDay}': true,
+      if (defaultGoalEarned) 'is_daily_goal_rewarded_${input.rewardDay}': true,
     });
     return outcome.result;
   }
