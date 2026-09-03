@@ -92,6 +92,7 @@ class _TimerScreenState extends State<TimerScreen> {
   StreamSubscription<Map<String, dynamic>>? _watchContextSubscription;
   String? _lastWatchStateSignature;
   Future<void> _watchCommandTail = Future.value();
+  Future<void> _socialStateTail = Future.value();
   final List<Map<String, dynamic>> _pendingWatchCommands = [];
 
   SegaColorTokens get _c =>
@@ -136,6 +137,7 @@ class _TimerScreenState extends State<TimerScreen> {
       try {
         await _recoverInterruptedSession();
         await _drainAttendanceOutbox();
+        await _viewModel.drainProfileSyncOutbox();
         await _refreshGoalState();
       } finally {
         if (mounted) {
@@ -175,6 +177,11 @@ class _TimerScreenState extends State<TimerScreen> {
     WatchTimerCommand? command;
     try {
       command = WatchTimerCommand.fromMap(payload);
+      final receiptBox = await Hive.openBox('settings_$currentUserUid');
+      final receipts = List<String>.from(
+        receiptBox.get('watch_command_receipts_v1') as Iterable? ?? const [],
+      );
+      if (receipts.contains(command.commandId)) return;
       if (!_watchCommandGate.accept(
         command,
         activeSessionId: _activeSettlementId,
@@ -183,6 +190,11 @@ class _TimerScreenState extends State<TimerScreen> {
         return;
       }
       await _watchDispatcher.dispatch(command);
+      receipts.add(command.commandId);
+      await receiptBox.put(
+        'watch_command_receipts_v1',
+        receipts.skip(max(0, receipts.length - 500)).toList(growable: false),
+      );
       await _publishWatchState(force: true);
     } on Object catch (error) {
       if (command != null) {
@@ -646,7 +658,34 @@ class _TimerScreenState extends State<TimerScreen> {
     int targetDurationMinutes = 0,
     DateTime? currentSessionStartTime,
     Set<String>? targetGroupIds,
+  }) {
+    final operation = _socialStateTail.then(
+      (_) => _uploadSocialStateNow(
+        isFocusing: isFocusing,
+        category: category,
+        focusSubject: focusSubject,
+        statusMessage: statusMessage,
+        timerState: timerState,
+        targetDurationMinutes: targetDurationMinutes,
+        currentSessionStartTime: currentSessionStartTime,
+        targetGroupIds: targetGroupIds,
+      ),
+    );
+    _socialStateTail = operation.then<void>((_) {}, onError: (_, __) {});
+    return operation;
+  }
+
+  Future<void> _uploadSocialStateNow({
+    required bool isFocusing,
+    String? category,
+    String? focusSubject,
+    String? statusMessage,
+    String timerState = 'idle',
+    int targetDurationMinutes = 0,
+    DateTime? currentSessionStartTime,
+    Set<String>? targetGroupIds,
   }) async {
+    if (!mounted) return;
     final resolvedFocusSubject =
         focusSubject ?? _activeSessionPlan?.primaryGoal.title ?? '';
     final resolvedStatusMessage = isFocusing
@@ -1410,17 +1449,16 @@ class _TimerScreenState extends State<TimerScreen> {
   Future<void> _resetActiveSession() async {
     final settlementId = _activeSettlementId;
     _snapshotGeneration++;
+    _activeSessionPlan = null;
+    _activeSettlementId = null;
+    _activeRewardDay = null;
     _viewModel.reset();
     if (settlementId != null) {
       final box = await Hive.openBox('settings_$currentUserUid');
       await activeSessionStore.clear(box, settlementId: settlementId);
     }
     if (!mounted) return;
-    setState(() {
-      _activeSessionPlan = null;
-      _activeSettlementId = null;
-      _activeRewardDay = null;
-    });
+    setState(() {});
   }
 
   // 집중/휴식 중 '중단' → 휴식(또는 집중 재개) vs 저장 후 종료를 선택받는다.
@@ -1525,11 +1563,18 @@ class _TimerScreenState extends State<TimerScreen> {
       final activePlan = _activeSessionPlan;
       final settlementId = _activeSettlementId ??
           '${currentUserUid}_${DateTime.now().microsecondsSinceEpoch}';
+      final completionGeneration = _snapshotGeneration;
       final rewardDay =
           _activeRewardDay ?? DateTime.now().toIso8601String().substring(0, 10);
-      if (_activeSettlementId != settlementId) return;
+      if (_activeSettlementId != settlementId ||
+          _snapshotGeneration != completionGeneration) {
+        return;
+      }
       final savedToday = await _viewModel.getStudyDurationForDay(rewardDay);
-      if (_activeSettlementId != settlementId) return;
+      if (_activeSettlementId != settlementId ||
+          _snapshotGeneration != completionGeneration) {
+        return;
+      }
       final todayFocused = savedToday + sessionFocused;
       final groupFocusTotals = await _recordGroupFocus(
         activePlan?.targetGroupIds ?? const {},
@@ -1537,7 +1582,10 @@ class _TimerScreenState extends State<TimerScreen> {
         settlementId,
         rewardDay,
       );
-      if (_activeSettlementId != settlementId) return;
+      if (_activeSettlementId != settlementId ||
+          _snapshotGeneration != completionGeneration) {
+        return;
+      }
       final rewardGoals = (activePlan?.resultGoals ?? const <SessionGoal>[])
           .map(
             (goal) => GoalRewardInput(
@@ -1560,7 +1608,10 @@ class _TimerScreenState extends State<TimerScreen> {
         rewardDay: rewardDay,
         goals: rewardGoals,
       );
-      if (_activeSettlementId != settlementId) return;
+      if (_activeSettlementId != settlementId ||
+          _snapshotGeneration != completionGeneration) {
+        return;
+      }
       await _syncAttendance(
         reward.newAttendanceGroupIds,
         settlementId,

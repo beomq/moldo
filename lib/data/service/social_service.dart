@@ -346,6 +346,20 @@ class FirebaseSocialService implements SocialService {
     });
 
     final myUid = currentUserUid;
+    if (settlementId != null) {
+      final ledger = await docRef
+          .collection('attackLedger')
+          .orderBy('createdAt', descending: true)
+          .limit(550)
+          .get();
+      if (ledger.docs.length > 500) {
+        final batch = _firestore.batch();
+        for (final expired in ledger.docs.skip(500)) {
+          batch.delete(expired.reference);
+        }
+        await batch.commit();
+      }
+    }
     if (bossDefeated && rewardedMembers.contains(myUid)) {
       final box = await Hive.openBox('settings_$myUid');
       final localLedgerKey =
@@ -356,6 +370,17 @@ class FirebaseSocialService implements SocialService {
           'moldo_gems': localGems + rewardGems,
           localLedgerKey: true,
         });
+      }
+      final prefix = 'boss_reward_local_${groupId}_';
+      final localLedgerKeys = box.keys
+          .whereType<String>()
+          .where((key) => key.startsWith(prefix))
+          .toList()
+        ..sort();
+      for (final expired in localLedgerKeys.take(
+        max(0, localLedgerKeys.length - 500),
+      )) {
+        await box.delete(expired);
       }
     }
   }
@@ -421,41 +446,37 @@ class FirebaseSocialService implements SocialService {
     final userBox = await Hive.openBox('settings_$uid');
     final nickname = userBox.get('nickname', defaultValue: '몰두 메이트') as String;
 
-    int penalty = 10;
-    int rewardGems = 5;
-
-    final didApply = await _firestore.runTransaction<bool>((transaction) async {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final serverGems =
+        await _firestore.runTransaction<int>((transaction) async {
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) {
         throw FirebaseException(
             plugin: 'cloud_firestore', message: '모임을 찾을 수 없습니다.');
       }
-      final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-
-      if (group.checkedInMembers.contains(uid)) return false; // 이미 출석함
-
-      penalty = group.penaltyGems;
-
-      final updatedCheckedIn = List<String>.from(group.checkedInMembers)
-        ..add(uid);
+      final rawGroup = snapshot.data() as Map<String, dynamic>;
+      final group = MoldoGroup.fromMap(rawGroup);
+      final checkedInToday = rawGroup['checkedInDate'] == today
+          ? List<String>.from(group.checkedInMembers)
+          : <String>[];
       final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
-
-      // Firestore 유저 문서 젬 차감/증가 처리
       final userDocRef = _firestore.collection('users').doc(uid);
       final userSnapshot = await transaction.get(userDocRef);
-      int userGems = 0;
-      if (userSnapshot.exists) {
-        userGems = userSnapshot.data()?['gems'] ?? 0;
+      var userGems = userSnapshot.data()?['gems'] as int? ?? 0;
+      if (checkedInToday.contains(uid)) {
+        return userGems;
       }
+      checkedInToday.add(uid);
 
       if (isLate) {
         updatedGuestbook.add({
           'uid': 'system',
           'nickname': '🚨 몰두 시스템',
-          'message': '$nickname 님이 모임에 지각하여 벌금 💎$penalty 차감되었습니다. 😭',
+          'message':
+              '$nickname 님이 모임에 지각하여 벌금 💎${group.penaltyGems} 차감되었습니다. 😭',
           'time': DateTime.now().toIso8601String(),
         });
-        userGems = max(0, userGems - penalty);
+        userGems = max(0, userGems - group.penaltyGems);
       } else {
         updatedGuestbook.add({
           'uid': 'system',
@@ -463,11 +484,12 @@ class FirebaseSocialService implements SocialService {
           'message': '$nickname 님이 오늘 모임방에 출석 완료! 🌱 (출석 보상 💎5 지급)',
           'time': DateTime.now().toIso8601String(),
         });
-        userGems = userGems + rewardGems;
+        userGems += 5;
       }
 
       transaction.update(docRef, {
-        'checkedInMembers': updatedCheckedIn,
+        'checkedInMembers': checkedInToday,
+        'checkedInDate': today,
         'guestbook': updatedGuestbook,
       });
 
@@ -477,17 +499,10 @@ class FirebaseSocialService implements SocialService {
             'gems': userGems,
           },
           SetOptions(merge: true));
-      return true;
+      return userGems;
     });
 
-    if (!didApply) return;
-    // 내 로컬 젬도 동기화
-    final currentGems = userBox.get('moldo_gems', defaultValue: 0) as int;
-    if (isLate) {
-      await userBox.put('moldo_gems', max(0, currentGems - penalty));
-    } else {
-      await userBox.put('moldo_gems', currentGems + rewardGems);
-    }
+    await userBox.put('moldo_gems', serverGems);
   }
 
   @override

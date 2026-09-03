@@ -631,19 +631,14 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       earnedFocusPoints: reward.earnedFocusPoints,
     );
 
-    try {
-      await _getSocialService().updateUserProfile(
-        getUserUid(),
-        gems: box.get('moldo_gems', defaultValue: 0) as int,
-        exp: reward.newExp,
-        level: reward.newLevel,
-        streak: currentStreak,
-        lastSuccessDate: box.get('last_success_date') as String?,
-      );
-      debugPrint('[ServerSync] 젬, EXP, 레벨 정보가 Firestore에 정상 반영되었습니다.');
-    } catch (e) {
-      debugPrint('[ServerSync] Firestore 동기화 실패 (오프라인 버퍼): $e');
-    }
+    await box.put('profile_sync_outbox_v1', {
+      'gems': box.get('moldo_gems', defaultValue: 0) as int,
+      'exp': reward.newExp,
+      'level': reward.newLevel,
+      'streak': currentStreak,
+      'lastSuccessDate': box.get('last_success_date') as String?,
+    });
+    await drainProfileSyncOutbox();
 
     // 오늘의 주간 루틴 달성 여부 체크
     try {
@@ -685,6 +680,27 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     elapsedBreakTime = Duration.zero;
     notifyListeners();
     return reward;
+  }
+
+  Future<void> drainProfileSyncOutbox() async {
+    final box = await Hive.openBox('settings_${getUserUid()}');
+    final raw = box.get('profile_sync_outbox_v1');
+    if (raw is! Map) return;
+    final payload = Map<dynamic, dynamic>.from(raw);
+    try {
+      await _getSocialService().updateUserProfile(
+        getUserUid(),
+        gems: payload['gems'] as int,
+        exp: payload['exp'] as int,
+        level: payload['level'] as int,
+        streak: payload['streak'] as int,
+        lastSuccessDate: payload['lastSuccessDate'] as String?,
+      );
+      await box.delete('profile_sync_outbox_v1');
+      debugPrint('[ServerSync] 프로필 outbox 동기화 완료');
+    } on Object catch (error) {
+      debugPrint('[ServerSync] 프로필 outbox 동기화 보류: $error');
+    }
   }
 
   // 총 시간 계산 유틸리티
