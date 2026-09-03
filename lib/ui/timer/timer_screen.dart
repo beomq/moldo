@@ -31,6 +31,7 @@ import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
+import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/ui/timer/widget/session_start_sheet.dart';
 
 class TimerScreen extends StatefulWidget {
@@ -67,6 +68,8 @@ class _TimerScreenState extends State<TimerScreen> {
   List<SessionGoal> _sessionGoals = const [];
   SessionStartChoice? _sessionChoice;
   SessionStartPlan? _activeSessionPlan;
+  String? _activeSettlementId;
+  bool _isCompletingSession = false;
 
   SegaColorTokens get _c =>
       SegaColorTokens.forBrightness(Theme.of(context).brightness);
@@ -366,19 +369,28 @@ class _TimerScreenState extends State<TimerScreen> {
   Future<Map<String, int>> _recordGroupFocus(
     Set<String> groupIds,
     Duration focused,
+    String settlementId,
   ) async {
     final todayKey = DateTime.now().toIso8601String().substring(0, 10);
     final box = await Hive.openBox('settings_$currentUserUid');
-    final raw = box.get('group_focus_seconds_$todayKey');
+    final totalsKey = 'group_focus_seconds_$todayKey';
+    const settlementsKey = 'group_focus_settlements_v1';
+    final raw = box.get(totalsKey);
     final totals = raw is Map
         ? raw.map(
             (key, value) => MapEntry('$key', (value as num).toInt()),
           )
         : <String, int>{};
+    final processed =
+        Set<String>.from(box.get(settlementsKey) as Iterable? ?? const []);
+    if (!processed.add(settlementId)) return totals;
     for (final groupId in groupIds) {
       totals[groupId] = (totals[groupId] ?? 0) + focused.inSeconds;
     }
-    await box.put('group_focus_seconds_$todayKey', totals);
+    await box.putAll({
+      totalsKey: totals,
+      settlementsKey: processed.toList(growable: false),
+    });
     return totals;
   }
 
@@ -622,7 +634,7 @@ class _TimerScreenState extends State<TimerScreen> {
 
   void _showSessionOutcomeDialog({
     required Duration focused,
-    required int points,
+    required RewardSettlementResult reward,
     required List<SessionGoalOutcome> outcomes,
   }) {
     showDialog<void>(
@@ -643,9 +655,24 @@ class _TimerScreenState extends State<TimerScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  '+$points P',
-                  style: SegaTextStyles.pixelNumber.copyWith(color: _c.brand),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: SegaSpacing.sm,
+                  runSpacing: SegaSpacing.sm,
+                  children: [
+                    _RewardChip(
+                      label: '+${reward.earnedExp}',
+                      caption: 'EXP',
+                    ),
+                    _RewardChip(
+                      label: '+${reward.earnedGems}',
+                      caption: '젬',
+                    ),
+                    _RewardChip(
+                      label: '+${reward.earnedFocusPoints}',
+                      caption: '몰두 P',
+                    ),
+                  ],
                 ),
                 const SizedBox(height: SegaSpacing.md),
                 for (final outcome in outcomes) ...[
@@ -662,7 +689,10 @@ class _TimerScreenState extends State<TimerScreen> {
               onPressed: () {
                 Navigator.pop(context);
                 _viewModel.clearActiveSessionGoal();
-                setState(() => _activeSessionPlan = null);
+                setState(() {
+                  _activeSessionPlan = null;
+                  _activeSettlementId = null;
+                });
               },
             ),
           ],
@@ -796,6 +826,8 @@ class _TimerScreenState extends State<TimerScreen> {
     if (!mounted) return;
 
     _activeSessionPlan = plan;
+    _activeSettlementId =
+        '${currentUserUid}_${DateTime.now().microsecondsSinceEpoch}';
     _viewModel.applyActiveSessionGoal(
       plan.primaryGoal.targetSeconds,
       isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
@@ -983,7 +1015,7 @@ class _TimerScreenState extends State<TimerScreen> {
               onPressed: () {
                 Navigator.pop(ctx);
                 _viewModel.pause();
-                _showFocusScoreBottomSheet(context, goalAchievement);
+                _completeSession();
               },
             ),
             const SizedBox(height: 4),
@@ -1011,267 +1043,91 @@ class _TimerScreenState extends State<TimerScreen> {
     );
   }
 
-  void _showFocusScoreBottomSheet(
-      BuildContext context, double goalAchievement) {
-    int selectedScore = 3; // 기본값: 보통
-    final List<Map<String, dynamic>> emojiScores = [
-      {'emoji': '🥱', 'label': 'timer_ui.score_very_bad'.tr(), 'score': 1},
-      {'emoji': '😟', 'label': 'timer_ui.score_bad'.tr(), 'score': 2},
-      {'emoji': '😐', 'label': 'timer_ui.score_normal'.tr(), 'score': 3},
-      {'emoji': '🙂', 'label': 'timer_ui.score_good'.tr(), 'score': 4},
-      {'emoji': '🔥', 'label': 'timer_ui.score_perfect'.tr(), 'score': 5},
-    ];
-
-    showModalBottomSheet(
-      context: context,
-      isDismissible: false,
-      enableDrag: false,
-      backgroundColor: _c.neutralPrimaryMedium,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (BuildContext context) {
-        return StatefulBuilder(
-          builder: (BuildContext context, StateSetter setModalState) {
-            return Container(
-              decoration: BoxDecoration(
-                border: Border(
-                    top: BorderSide(
-                        color: _c.borderDefault.withValues(alpha: 0.2),
-                        width: 2)),
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(28)),
+  Future<void> _completeSession() async {
+    if (_isCompletingSession) return;
+    _isCompletingSession = true;
+    try {
+      final sessionFocused =
+          _viewModel.getTotalStudyTime() + _viewModel.elapsedStudyTime;
+      final activePlan = _activeSessionPlan;
+      final settlementId = _activeSettlementId ??
+          '${currentUserUid}_${DateTime.now().microsecondsSinceEpoch}';
+      final savedToday = await _viewModel.getTodayTotalStudyDuration();
+      final todayFocused = savedToday + sessionFocused;
+      final groupFocusTotals = await _recordGroupFocus(
+        activePlan?.targetGroupIds ?? const {},
+        sessionFocused,
+        settlementId,
+      );
+      final rewardGoals = (activePlan?.resultGoals ?? const <SessionGoal>[])
+          .map(
+            (goal) => GoalRewardInput(
+              identity: goal.id,
+              targetSeconds: goal.targetSeconds,
+              focusedSeconds: focusedDurationForGoal(
+                goal: goal,
+                todayFocused: todayFocused,
+                sessionFocused: sessionFocused,
+                groupFocusSeconds: groupFocusTotals,
+              ).inSeconds,
+              attendanceGroupId: goal.groupId,
+            ),
+          )
+          .toList(growable: false);
+      _isLastSocialFocusing = false;
+      final reward = await _viewModel.finishSession(
+        settlementId: settlementId,
+        goals: rewardGoals,
+      );
+      final outcomes = (activePlan?.resultGoals ?? const <SessionGoal>[])
+          .map(
+            (goal) => calculateSessionOutcomes(
+              focused: focusedDurationForGoal(
+                goal: goal,
+                todayFocused: todayFocused,
+                sessionFocused: sessionFocused,
+                groupFocusSeconds: groupFocusTotals,
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'timer_ui.score_title'.tr(),
-                    textAlign: TextAlign.center,
-                    style: SegaTextStyles.pixelH4.copyWith(color: _c.heading),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'timer_ui.score_desc'.tr(),
-                    textAlign: TextAlign.center,
-                    style: SegaTextStyles.bodySmall.copyWith(
-                      color: _c.bodySubtle,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: emojiScores.map((item) {
-                        final bool isSelected = selectedScore == item['score'];
-                        return GestureDetector(
-                          onTap: () {
-                            setModalState(() {
-                              selectedScore = item['score'];
-                            });
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? _c.brand.withValues(alpha: 0.12)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: isSelected
-                                    ? _c.brand.withValues(alpha: 0.5)
-                                    : Colors.transparent,
-                                width: 2,
-                              ),
-                            ),
-                            child: Column(
-                              children: [
-                                Text(
-                                  item['emoji'],
-                                  style: const TextStyle(fontSize: 32),
-                                ),
-                                const SizedBox(height: 6),
-                                SizedBox(
-                                  width: 72,
-                                  child: Text(
-                                    item['label'],
-                                    style: SegaTextStyles.caption.copyWith(
-                                      fontSize: 11,
-                                      fontWeight: isSelected
-                                          ? FontWeight.bold
-                                          : FontWeight.normal,
-                                      color:
-                                          isSelected ? _c.brand : _c.bodySubtle,
-                                    ),
-                                    textAlign: TextAlign.center,
-                                    maxLines: 2,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  SegaButton(
-                    label: 'timer_ui.score_submit'.tr(),
-                    variant: SegaButtonVariant.brand,
-                    size: SegaButtonSize.base,
-                    fullWidth: true,
-                    onPressed: () async {
-                      Navigator.pop(context); // 바텀 시트 닫기
-                      final sessionFocused = _viewModel.getTotalStudyTime() +
-                          _viewModel.elapsedStudyTime;
-                      final elapsedMinutes = sessionFocused.inMinutes;
-                      final points = elapsedMinutes * selectedScore;
+              goals: [goal],
+            ).single,
+          )
+          .toList(growable: false);
 
-                      final uid = currentUserUid;
-                      final service = SocialServiceFactory.create();
-                      final activePlan = _activeSessionPlan;
-                      for (final groupGoal in activePlan?.targetGroups ??
-                          const <SessionGoal>[]) {
-                        await service.attackBoss(
-                          groupGoal.groupId!,
-                          points,
-                          uid,
-                        );
-                      }
-
-                      _isLastSocialFocusing = false;
-                      await _viewModel.finishSession(selectedScore);
-                      final todayFocused = Duration(
-                        minutes: await _viewModel.getTodayTotalStudyMinutes(),
-                      );
-                      final groupFocusTotals = await _recordGroupFocus(
-                        activePlan?.targetGroupIds ?? const {},
-                        sessionFocused,
-                      );
-                      final outcomes = (activePlan?.resultGoals ?? const [])
-                          .map(
-                            (goal) => calculateSessionOutcomes(
-                              focused: focusedDurationForGoal(
-                                goal: goal,
-                                todayFocused: todayFocused,
-                                sessionFocused: sessionFocused,
-                                groupFocusSeconds: groupFocusTotals,
-                              ),
-                              goals: [goal],
-                            ).single,
-                          )
-                          .toList(growable: false);
-
-                      await _uploadSocialState(
-                        isFocusing: false,
-                        timerState: 'idle',
-                        targetGroupIds: const {},
-                      );
-
-                      if (mounted) {
-                        _showSessionOutcomeDialog(
-                          focused: sessionFocused,
-                          points: points,
-                          outcomes: outcomes,
-                        );
-                      }
-                    },
-                  ),
-                ],
-              ),
-            );
-          },
+      if (mounted) {
+        _showSessionOutcomeDialog(
+          focused: sessionFocused,
+          reward: reward,
+          outcomes: outcomes,
         );
-      },
-    );
-  }
-
-  void _showDailyGoalAchievedDialog(int bonusGems, int bonusExp) {
-    showDialog(
-      context: context,
-      barrierColor: _c.black.withValues(alpha: 0.82),
-      barrierDismissible: false,
-      builder: (context) {
-        return SegaDialog(
-          kicker: '목표 달성',
-          title: '오늘 목표를 채웠어요',
-          showCloseButton: false,
-          body: SizedBox(
-            width: 320,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: _c.quaternaryBrand.withValues(alpha: 0.12),
-                    border: Border.all(
-                      color: _c.quaternaryBrand.withValues(alpha: 0.5),
-                    ),
-                  ),
-                  child: Text(
-                    '완',
-                    style: SegaTextStyles.pixelH4.copyWith(
-                      color: _c.quaternaryBrand,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  '오늘 목표를 채웠어요',
-                  style: SegaTextStyles.pixelH4.copyWith(color: _c.heading),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '${formatDurationShort(_viewModel.effectiveTargetGoalSeconds)} 목표를 달성했습니다. 보상은 지급됐고, 원하면 같은 레벨 인터벌로 계속 몰두할 수 있어요.',
-                  textAlign: TextAlign.center,
-                  style: SegaTextStyles.bodySmall.copyWith(
-                    color: _c.bodySubtle,
-                    height: 1.45,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _RewardChip(label: '+$bonusGems', caption: '젬'),
-                    const SizedBox(width: 10),
-                    _RewardChip(label: '+$bonusExp', caption: 'EXP'),
-                  ],
-                ),
-                const SizedBox(height: 22),
-              ],
-            ),
-          ),
-          actions: [
-            SegaButton(
-              label: '계속 몰두하기',
-              variant: SegaButtonVariant.brand,
-              fullWidth: true,
-              onPressed: () {
-                Navigator.pop(context);
-                _viewModel.reset();
-                _quickStartStudy();
-              },
-            ),
-            SegaButton(
-              label: '오늘은 마무리',
-              variant: SegaButtonVariant.ghost,
-              fullWidth: true,
-              onPressed: () => Navigator.pop(context),
-            ),
-          ],
+      }
+      final service = SocialServiceFactory.create();
+      for (final groupGoal
+          in activePlan?.targetGroups ?? const <SessionGoal>[]) {
+        try {
+          await service.attackBoss(
+            groupGoal.groupId!,
+            sessionFocused.inMinutes,
+            currentUserUid,
+            settlementId: settlementId,
+          );
+        } on Object catch (error) {
+          debugPrint(
+            '[SessionComplete] ${groupGoal.groupId} 보스 연동 실패: $error',
+          );
+        }
+      }
+      try {
+        await _uploadSocialState(
+          isFocusing: false,
+          timerState: 'idle',
+          targetGroupIds: const {},
         );
-      },
-    );
+      } on Object catch (error) {
+        debugPrint('[SessionComplete] 소셜 상태 동기화 실패: $error');
+      }
+    } finally {
+      _isCompletingSession = false;
+    }
   }
 
   Widget _buildActionButtons(TimerPhase phase, double goalAchievement) {
@@ -1353,8 +1209,7 @@ class _TimerScreenState extends State<TimerScreen> {
 
       case TimerPhase.completed:
         primaryText = '세션 완료';
-        primaryAction =
-            () => _showFocusScoreBottomSheet(context, goalAchievement);
+        primaryAction = _completeSession;
         primaryVariant = SegaButtonVariant.brand;
 
         secondaryText = '초기화';
@@ -1574,22 +1429,12 @@ class _TimerScreenState extends State<TimerScreen> {
             ? (totalStudy.inSeconds / dailyGoalDuration.inSeconds * 100)
             : 0.0;
 
-        // 공부 시간이 다 되어 세션이 최종 종료되거나 완료 트리거 작동 시 자동으로 집중도 입력 시트 팝업
+        // 공부 시간이 다 되어 세션이 최종 종료되면 단일 결과 화면을 연다.
         if (_viewModel.currentPhase == TimerPhase.completed &&
             _viewModel.hasFinishedTriggered) {
           _viewModel.hasFinishedTriggered = false; // 플래그를 즉시 소비하여 다중 호출 차단
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            _showFocusScoreBottomSheet(context, goalAchievement);
-          });
-        }
-
-        // 일일 몰두 목표 달성 시 보상 및 익일 목표 조율 팝업 트리거
-        if (_viewModel.showDailyGoalAchievedEvent) {
-          _viewModel.showDailyGoalAchievedEvent = false; // 플래그 즉시 소비
-          final gems = _viewModel.dailyGoalBonusGems;
-          final exp = _viewModel.dailyGoalBonusExp;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            _showDailyGoalAchievedDialog(gems, exp);
+            _completeSession();
           });
         }
 

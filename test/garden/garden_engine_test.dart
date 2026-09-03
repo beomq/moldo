@@ -4,32 +4,32 @@ import 'package:moldo/garden/garden_engine.dart';
 void main() {
   group('GardenEngine', () {
     test('neededExp returns correct values for levels 1-5+', () {
-      expect(GardenEngine.neededExp(1), 100);
-      expect(GardenEngine.neededExp(2), 250);
-      expect(GardenEngine.neededExp(3), 500);
-      expect(GardenEngine.neededExp(4), 1000);
+      expect(GardenEngine.neededExp(1), 360);
+      expect(GardenEngine.neededExp(2), 840);
+      expect(GardenEngine.neededExp(3), 1800);
+      expect(GardenEngine.neededExp(4), 3000);
       expect(GardenEngine.neededExp(5), 9999);
       expect(GardenEngine.neededExp(10), 9999);
     });
 
     test('expProgress returns correct progress ratio', () {
       expect(GardenEngine.expProgress(1, 0), 0.0);
-      expect(GardenEngine.expProgress(1, 50), 0.5);
-      expect(GardenEngine.expProgress(1, 100), 1.0);
-      expect(GardenEngine.expProgress(2, 125), 0.5);
+      expect(GardenEngine.expProgress(1, 180), 0.5);
+      expect(GardenEngine.expProgress(1, 360), 1.0);
+      expect(GardenEngine.expProgress(2, 420), 0.5);
       expect(GardenEngine.expProgress(5, 9999), 1.0);
     });
 
     test('applyExp handles single and multi-level ups', () {
-      final r1 = GardenEngine.applyExp(1, 50, 60);
+      final r1 = GardenEngine.applyExp(1, 350, 20);
       expect(r1['level'], 2);
       expect(r1['exp'], 10);
 
-      final r2 = GardenEngine.applyExp(1, 0, 1000);
+      final r2 = GardenEngine.applyExp(1, 0, 3000);
       expect(r2['level'], 4);
-      expect(r2['exp'], 150);
+      expect(r2['exp'], 0);
 
-      final r3 = GardenEngine.applyExp(4, 0, 2000);
+      final r3 = GardenEngine.applyExp(4, 0, 3000);
       expect(r3['level'], 5);
       expect(r3['exp'], 0);
     });
@@ -76,7 +76,7 @@ void main() {
       expect(roadmap['level'], 2);
       expect(roadmap['levelName'], 'roadmap.level_2_name');
       expect(roadmap['currentExp'], 50);
-      expect(roadmap['neededExp'], 250);
+      expect(roadmap['neededExp'], 840);
       expect(roadmap['bonusDays'], 2);
       expect((roadmap['recommendedDuration'] as Duration).inMinutes, 50);
     });
@@ -92,9 +92,9 @@ void main() {
     });
 
     test('roadmapProgress computes percent and remainingExp', () {
-      final p1 = GardenEngine.roadmapProgress(1, 50, 100);
+      final p1 = GardenEngine.roadmapProgress(1, 180, 360);
       expect(p1['progressPercent'], 0.5);
-      expect(p1['remainingExp'], 50);
+      expect(p1['remainingExp'], 180);
       expect(p1['nextLevelKey'], 'roadmap.level_2_name');
 
       final p2 = GardenEngine.roadmapProgress(5, 0, 9999);

@@ -11,4 +11,28 @@ void main() {
 
     expect(first, same(second));
   });
+
+  test('같은 정산 ID의 보스 공격은 한 번만 반영한다', () async {
+    isFirebaseInitialized = false;
+    final service = SocialServiceFactory.create();
+    final group = (await service.getGroupsStream(category: '전체').first).first;
+    final before = group.bossCurrentHp;
+
+    await service.attackBoss(
+      group.groupId,
+      1,
+      'local_test_user',
+      settlementId: 'same-settlement',
+    );
+    await service.attackBoss(
+      group.groupId,
+      1,
+      'local_test_user',
+      settlementId: 'same-settlement',
+    );
+
+    final after =
+        (await service.getGroupDetailStream(group.groupId).first).bossCurrentHp;
+    expect(after, before - 1);
+  });
 }

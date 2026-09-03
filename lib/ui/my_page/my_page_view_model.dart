@@ -90,12 +90,12 @@ class MyPageViewModel {
       return {'message': 'main.goldilocks_no_data', 'hasEnoughData': false};
     }
 
-    // focusScore가 4점(좋음) 또는 5점(최고)인 세션만 필터
-    final highFocusSessions = list
-        .where((data) => data.focusScore != null && data.focusScore! >= 4)
-        .toList();
+    final intervalSessions = list.where((data) {
+      return stringToDuration(data.totalStudyTime) > Duration.zero &&
+          stringToDuration(data.totalBreakTime) > Duration.zero;
+    }).toList();
 
-    if (highFocusSessions.length < 2) {
+    if (intervalSessions.length < 2) {
       return {'message': 'main.goldilocks_not_enough', 'hasEnoughData': false};
     }
 
@@ -104,7 +104,7 @@ class MyPageViewModel {
     double avgStudySeconds = 0;
     double avgBreakSeconds = 0;
 
-    for (var session in highFocusSessions) {
+    for (var session in intervalSessions) {
       final studySec = stringToDuration(session.totalStudyTime).inSeconds;
       final breakSec = stringToDuration(session.totalBreakTime).inSeconds;
 

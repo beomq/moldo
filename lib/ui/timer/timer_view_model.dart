@@ -14,6 +14,9 @@ import 'package:moldo/data/model/session_config.dart';
 import 'package:moldo/timer/timer_engine.dart';
 import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
+import 'package:moldo/timer/reward_engine.dart';
+import 'package:moldo/timer/reward_ledger.dart';
+import 'package:moldo/garden/garden_engine.dart';
 import 'package:moldo/core/analytics_service.dart';
 import 'package:moldo/core/sentry_service.dart';
 
@@ -89,10 +92,6 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   int get targetGoalMinutes => effectiveTargetGoalSeconds ~/ 60;
   int currentStreak = 0;
   String currentTheme = 'default';
-
-  bool showDailyGoalAchievedEvent = false;
-  int dailyGoalBonusGems = 0;
-  int dailyGoalBonusExp = 0;
 
   TimerViewModel() {
     WidgetsBinding.instance.addObserver(this);
@@ -487,6 +486,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   int lastEarnedGems = 0;
   int lastEarnedExp = 0;
+  int lastEarnedFocusPoints = 0;
 
   Future<void> _checkDailyQuestReset(Box box) async {
     final todayStr = formatDate(DateTime.now());
@@ -504,7 +504,10 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // 타이머 완전 종료 및 저장
-  Future<void> finishSession(int focusScore) async {
+  Future<RewardSettlementResult> finishSession({
+    required String settlementId,
+    required List<GoalRewardInput> goals,
+  }) async {
     pause();
     _liveActivityManager.stopLiveActivity(); // 다이나믹 아일랜드 즉시 종료
 
@@ -525,68 +528,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
     final int focusMinutes = getTotalStudyTime().inMinutes;
 
-    // 보상 계산 (엔진 위임)
-    final currentGems = box.get('moldo_gems', defaultValue: 0) as int;
-    final currentExp = box.get('garden_exp', defaultValue: 0) as int;
-    final currentLevel = box.get('garden_level', defaultValue: 1) as int;
-
-    final reward = RewardCalculator.calculate(
-      focusMinutes: focusMinutes,
-      focusScore: focusScore,
-      currentLevel: currentLevel,
-      currentExp: currentExp,
-    );
-
-    lastEarnedGems = reward.earnedGems;
-    lastEarnedExp = reward.earnedExp;
-
-    await box.put('moldo_gems', currentGems + reward.earnedGems);
-    await box.put('garden_exp', reward.newExp);
-    await box.put('garden_level', reward.newLevel);
-
-    SentryService.addBreadcrumb(
-      message: 'Session finished: ${focusMinutes}min, score=$focusScore',
-      category: 'timer',
-      data: {'earnedExp': reward.earnedExp, 'earnedGems': reward.earnedGems},
-    );
-    _analytics.logTimerComplete(
-      focusMinutes: focusMinutes,
-      focusScore: focusScore,
-      earnedExp: reward.earnedExp,
-      earnedGems: reward.earnedGems,
-    );
-
-    // [NEW] Firestore 유저 데이터 실시간 서버 싱크 (SSOT)
-    try {
-      final uid = getUserUid();
-      await _getSocialService().updateUserProfile(
-        uid,
-        gems: currentGems + reward.earnedGems,
-        exp: reward.newExp,
-        level: reward.newLevel,
-        streak: currentStreak,
-        lastSuccessDate: box.get('last_success_date') as String?,
-      );
-      debugPrint('[ServerSync] 젬, EXP, 레벨 정보가 Firestore에 정상 반영되었습니다.');
-    } catch (e) {
-      debugPrint('[ServerSync] Firestore 동기화 실패 (오프라인 버퍼): $e');
-    }
-
-    // 퀘스트 진척도 누적
-    final int qProg1 = box.get('quest_progress_1', defaultValue: 0) as int;
-    final int qProg2 = box.get('quest_progress_2', defaultValue: 0) as int;
-    final int qProg3 = box.get('quest_progress_3', defaultValue: 0) as int;
-
-    await box.put('quest_progress_1', qProg1 + focusMinutes);
-    if (focusScore >= 4) {
-      await box.put('quest_progress_2', qProg2 + 1);
-    }
-
     final bool isInterval = getTotalStudyTime() > Duration.zero &&
         getTotalBreakTime() > Duration.zero;
-    if (isInterval) {
-      await box.put('quest_progress_3', qProg3 + 1);
-    }
 
     currentPhase = TimerPhase.idle;
     _notificationManager.cancelAllNotifications();
@@ -598,55 +541,82 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
           Duration(seconds: effectiveTargetGoalSeconds).toString(),
       totalBreakTime: getTotalBreakTime().toString(),
       studyAndBreakTime: List.from(studyAndBreakTime),
-      focusScore: focusScore,
+      focusScore: null,
     );
 
-    await saveStudyData(data);
-
-    // [NEW] 일일 목표(targetGoalMinutes) 완수 판정 및 특별 보너스 지급
-    final todayStr = formatDate(DateTime.now());
-    final bool isGoalRewarded = box.get('is_daily_goal_rewarded_$todayStr',
-        defaultValue: false) as bool;
-    final todayAccumulated = await getTodayTotalStudyDuration();
-    if (hasReachedGoal(
-          focused: todayAccumulated,
-          targetSeconds: targetGoalSeconds,
-        ) &&
-        !isGoalRewarded) {
-      await box.put('is_daily_goal_rewarded_$todayStr', true);
-
-      // 일일 목표 본너스 계산 (엔진 위임)
-      final currentGemsVal = box.get('moldo_gems', defaultValue: 0) as int;
-      final currentExpVal = box.get('garden_exp', defaultValue: 0) as int;
-      final currentLevelVal = box.get('garden_level', defaultValue: 1) as int;
-
-      final bonus = RewardCalculator.calculateDailyGoalBonus(
-        currentLevel: currentLevelVal,
-        currentExp: currentExpVal,
+    const studySettlementsKey = 'study_settlements_v1';
+    final studySettlements = Set<String>.from(
+      box.get(studySettlementsKey) as Iterable? ?? const [],
+    );
+    if (studySettlements.add(settlementId)) {
+      await box.put(
+        studySettlementsKey,
+        studySettlements.toList(growable: false),
       );
+      await saveStudyData(data);
+    }
 
-      await box.put('moldo_gems', currentGemsVal + bonus.earnedGems);
-      await box.put('garden_exp', bonus.newExp);
-      await box.put('garden_level', bonus.newLevel);
+    const questSettlementsKey = 'quest_settlements_v1';
+    final questSettlements = Set<String>.from(
+      box.get(questSettlementsKey) as Iterable? ?? const [],
+    );
+    if (questSettlements.add(settlementId)) {
+      final qProg1 = box.get('quest_progress_1', defaultValue: 0) as int;
+      final qProg2 = box.get('quest_progress_2', defaultValue: 0) as int;
+      final qProg3 = box.get('quest_progress_3', defaultValue: 0) as int;
+      await box.putAll({
+        'quest_progress_1': qProg1 + focusMinutes,
+        'quest_progress_2': qProg2 + 1,
+        'quest_progress_3': qProg3 + (isInterval ? 1 : 0),
+        questSettlementsKey: questSettlements.toList(growable: false),
+      });
+    }
 
-      // Firestore 동기화
-      try {
-        await _getSocialService().updateUserProfile(
-          getUserUid(),
-          gems: currentGemsVal + bonus.earnedGems,
-          exp: bonus.newExp,
-          level: bonus.newLevel,
-          streak: currentStreak,
-          lastSuccessDate: box.get('last_success_date') as String?,
-        );
-      } catch (e) {
-        debugPrint('[DailyGoalSync] Firestore 동기화 에러: $e');
-      }
+    final todayStr = formatDate(DateTime.now());
+    final todayAccumulated = await getTodayTotalStudyDuration();
+    final reward = await rewardLedgerRepository.settle(
+      box: box,
+      input: RewardSettlementInput(
+        rewardDay: todayStr,
+        settlementId: settlementId,
+        cumulativeUserFocusSeconds: todayAccumulated.inSeconds,
+        goals: goals,
+        legacyLevel: box.get('garden_level', defaultValue: 1) as int,
+        legacyExp: box.get('garden_exp', defaultValue: 0) as int,
+      ),
+    );
+    lastEarnedGems = reward.earnedGems;
+    lastEarnedExp = reward.earnedExp;
+    lastEarnedFocusPoints = reward.earnedFocusPoints;
 
-      // UI 팝업용 트리거 활성화
-      showDailyGoalAchievedEvent = true;
-      dailyGoalBonusGems = 20;
-      dailyGoalBonusExp = 50;
+    SentryService.addBreadcrumb(
+      message: 'Session finished: ${focusMinutes}min',
+      category: 'timer',
+      data: {
+        'earnedExp': reward.earnedExp,
+        'earnedGems': reward.earnedGems,
+        'earnedFocusPoints': reward.earnedFocusPoints,
+      },
+    );
+    await _analytics.logTimerComplete(
+      focusMinutes: focusMinutes,
+      earnedExp: reward.earnedExp,
+      earnedGems: reward.earnedGems,
+      earnedFocusPoints: reward.earnedFocusPoints,
+    );
+
+    try {
+      await _getSocialService().updateUserProfile(
+        getUserUid(),
+        gems: box.get('moldo_gems', defaultValue: 0) as int,
+        exp: reward.newExp,
+        level: reward.newLevel,
+        streak: currentStreak,
+        lastSuccessDate: box.get('last_success_date') as String?,
+      );
+      debugPrint('[ServerSync] 젬, EXP, 레벨 정보가 Firestore에 정상 반영되었습니다.');
+    } catch (e) {
+      debugPrint('[ServerSync] Firestore 동기화 실패 (오프라인 버퍼): $e');
     }
 
     // 오늘의 주간 루틴 달성 여부 체크
@@ -679,7 +649,14 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     await updateStreakOnSuccess();
     await loadSettings();
     await scheduleRetentionNotification();
+    time = targetStudyTime;
+    breakTime = Duration.zero;
+    currentBreakDuration = Duration.zero;
+    studyAndBreakTime.clear();
+    elapsedStudyTime = Duration.zero;
+    elapsedBreakTime = Duration.zero;
     notifyListeners();
+    return reward;
   }
 
   // 총 시간 계산 유틸리티
@@ -957,19 +934,6 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
           stringToDuration(oldData.totalBreakTime) +
               stringToDuration(data.totalBreakTime));
 
-      final oldStudyDuration = stringToDuration(oldData.totalStudyTime);
-      final newStudyDuration = stringToDuration(data.totalStudyTime);
-      final totalStudyDuration = oldStudyDuration + newStudyDuration;
-
-      if (totalStudyDuration.inMinutes > 0) {
-        final double weightedScore =
-            ((oldStudyDuration.inMinutes * (oldData.focusScore ?? 3)) +
-                    (newStudyDuration.inMinutes * (data.focusScore ?? 3))) /
-                totalStudyDuration.inMinutes;
-
-        oldData.focusScore = weightedScore.round();
-      }
-
       oldData.studyAndBreakTime.addAll(data.studyAndBreakTime);
       box.put(oldDataKey, oldData);
     }
@@ -1048,7 +1012,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       'levelName': levelName,
       'recommendedDuration': Duration(minutes: recommendedMinutes),
       'currentExp': currentExp,
-      'neededExp': RewardCalculator.neededExp(level),
+      'neededExp': GardenEngine.neededExp(level),
       'bonusDays': bonusDays,
     };
   }

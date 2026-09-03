@@ -43,7 +43,12 @@ abstract class SocialService {
       String groupId, String uid, String nickname, String message);
 
   // 게임 관련 추가 계약
-  Future<void> attackBoss(String groupId, int damage, String uid);
+  Future<void> attackBoss(
+    String groupId,
+    int damage,
+    String uid, {
+    String? settlementId,
+  });
   Future<void> resetBoss(String groupId);
   Future<void> rewardGroupMembers(String groupId, int gemsAmount);
 
@@ -257,89 +262,100 @@ class FirebaseSocialService implements SocialService {
   // --- 게임 관련 추가 구현 (Firebase) ---
 
   @override
-  Future<void> attackBoss(String groupId, int damage, String uid) async {
+  Future<void> attackBoss(
+    String groupId,
+    int damage,
+    String uid, {
+    String? settlementId,
+  }) async {
     final docRef = _firestore.collection(_groupsCol).doc(groupId);
-
-    // 1. 먼저 보스 피격 트랜잭션 진행
     bool bossDefeated = false;
     int rewardGems = 0;
     String bossName = '';
+    List<String> rewardedMembers = const [];
 
     await _firestore.runTransaction((transaction) async {
+      final attackRef = settlementId == null
+          ? null
+          : docRef.collection('attackLedger').doc(settlementId);
+      if (attackRef != null) {
+        final attackSnapshot = await transaction.get(attackRef);
+        if (attackSnapshot.exists) {
+          final data = attackSnapshot.data();
+          bossDefeated = data?['bossDefeated'] as bool? ?? false;
+          rewardGems = data?['rewardGems'] as int? ?? 0;
+          bossName = data?['bossName'] as String? ?? '';
+          rewardedMembers =
+              List<String>.from(data?['rewardedMembers'] as Iterable? ?? []);
+          return;
+        }
+      }
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) return;
       final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
 
       bossName = group.bossName;
       rewardGems = group.bossRewardGems;
+      final nextHp = max(0, group.bossCurrentHp - damage);
+      bossDefeated = group.bossCurrentHp > 0 && nextHp == 0;
 
-      if (group.bossCurrentHp <= 0) return; // 이미 처치됨
+      DocumentSnapshot<Map<String, dynamic>>? rewardSnapshot;
+      final userSnapshots = <DocumentReference<Map<String, dynamic>>,
+          DocumentSnapshot<Map<String, dynamic>>>{};
+      DocumentReference<Map<String, dynamic>>? rewardRef;
+      if (bossDefeated) {
+        rewardRef =
+            docRef.collection('rewardLedger').doc('boss_clear_$bossName');
+        rewardSnapshot = await transaction.get(rewardRef);
+        if (!rewardSnapshot.exists) {
+          rewardedMembers = group.members;
+          for (final memberUid in rewardedMembers) {
+            final userRef = _firestore.collection('users').doc(memberUid);
+            userSnapshots[userRef] = await transaction.get(userRef);
+          }
+        }
+      }
 
-      int nextHp = group.bossCurrentHp - damage;
-      if (nextHp <= 0) {
-        transaction.update(docRef, {
-          'bossCurrentHp': 0,
-        });
-        bossDefeated = true;
-      } else {
-        transaction.update(docRef, {
-          'bossCurrentHp': nextHp,
+      transaction.update(docRef, {'bossCurrentHp': nextHp});
+      if (attackRef != null) {
+        transaction.set(attackRef, {
+          'damage': damage,
+          'uid': uid,
+          'bossDefeated': bossDefeated,
+          'bossName': bossName,
+          'rewardGems': rewardGems,
+          'rewardedMembers': rewardedMembers,
+          'createdAt': DateTime.now().toIso8601String(),
         });
       }
-    });
-
-    // 2. 만약 보스가 처치되었으면, 중복 지급 방지 ledger를 활용해 보상을 1회만 분배
-    if (bossDefeated) {
-      final ledgerId = 'boss_clear_$bossName'; // 보스 이름 기준의 클리어 원장
-      final ledgerRef = docRef.collection('rewardLedger').doc(ledgerId);
-
-      await _firestore.runTransaction((transaction) async {
-        final ledgerSnapshot = await transaction.get(ledgerRef);
-        if (ledgerSnapshot.exists) {
-          // 이미 보상이 분배됨 (중복 방지)
-          return;
-        }
-
-        // 보상 분배 마크 기록
-        transaction.set(ledgerRef, {
+      if (rewardRef != null && rewardSnapshot?.exists == false) {
+        transaction.set(rewardRef, {
           'rewardDistributed': true,
           'distributedAt': DateTime.now().toIso8601String(),
         });
-
-        // 그룹 문서 다시 가져와 모임원 리스트 확보
-        final snapshot = await transaction.get(docRef);
-        if (!snapshot.exists) return;
-        final group =
-            MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-
-        // 각 멤버의 젬 지급 트랜잭션 (동일 트랜잭션 내에서 처리)
-        for (final memberUid in group.members) {
-          final userDocRef = _firestore.collection('users').doc(memberUid);
-          final userSnapshot = await transaction.get(userDocRef);
-          int currentGems = 0;
-          if (userSnapshot.exists) {
-            currentGems = userSnapshot.data()?['gems'] ?? 0;
-          }
+        for (final entry in userSnapshots.entries) {
+          final currentGems = entry.value.data()?['gems'] as int? ?? 0;
           transaction.set(
-              userDocRef,
+              entry.key,
               {
                 'gems': currentGems + rewardGems,
               },
               SetOptions(merge: true));
         }
-      });
+      }
+    });
 
-      // 내 로컬 젬도 즉시 싱크
-      final groupDoc = await docRef.get();
-      if (groupDoc.exists) {
-        final group =
-            MoldoGroup.fromMap(groupDoc.data() as Map<String, dynamic>);
-        final myUid = currentUserUid;
-        if (group.members.contains(myUid)) {
-          final box = await Hive.openBox('settings_$myUid');
-          final localGems = box.get('moldo_gems', defaultValue: 0) as int;
-          await box.put('moldo_gems', localGems + rewardGems);
-        }
+    final myUid = currentUserUid;
+    if (bossDefeated && rewardedMembers.contains(myUid)) {
+      final box = await Hive.openBox('settings_$myUid');
+      final localLedgerKey =
+          'boss_reward_local_${groupId}_${settlementId ?? bossName}';
+      if (box.get(localLedgerKey, defaultValue: false) != true) {
+        final localGems = box.get('moldo_gems', defaultValue: 0) as int;
+        await box.putAll({
+          'moldo_gems': localGems + rewardGems,
+          localLedgerKey: true,
+        });
       }
     }
   }
@@ -745,6 +761,7 @@ class MockSocialService implements SocialService {
   final Map<String, StreamController<MoldoGroup>> _groupDetailControllers = {};
 
   final Random _rand = Random();
+  final Set<String> _processedBossAttacks = {};
 
   MockSocialService() {
     _initMockMates();
@@ -1311,9 +1328,17 @@ class MockSocialService implements SocialService {
   // --- 게임 관련 Mock 구현 ---
 
   @override
-  Future<void> attackBoss(String groupId, int damage, String uid) async {
+  Future<void> attackBoss(
+    String groupId,
+    int damage,
+    String uid, {
+    String? settlementId,
+  }) async {
+    final attackKey = settlementId == null ? null : '$groupId|$settlementId';
+    if (attackKey != null && _processedBossAttacks.contains(attackKey)) return;
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
+      if (attackKey != null) _processedBossAttacks.add(attackKey);
       final group = _mockGroups[index];
       int nextHp = group.bossCurrentHp - damage;
       if (nextHp <= 0) {
