@@ -484,6 +484,19 @@ class FirebaseSocialService implements SocialService {
       if (attendanceSnapshot.exists) {
         return userGems;
       }
+      final currentStateDay = rawGroup['checkedInDate'] as String? ?? '';
+      final legacyCheckedIn =
+          List<String>.from(rawGroup['checkedInMembers'] ?? const []);
+      if (currentStateDay == today && legacyCheckedIn.contains(uid)) {
+        transaction.set(attendanceRef, {
+          'uid': uid,
+          'attendanceDay': today,
+          'isLate': isLate,
+          'migrated': true,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        return userGems;
+      }
 
       if (isLate) {
         userGems = max(0, userGems - group.penaltyGems);
@@ -497,7 +510,6 @@ class FirebaseSocialService implements SocialService {
         'isLate': isLate,
         'createdAt': FieldValue.serverTimestamp(),
       });
-      final currentStateDay = rawGroup['checkedInDate'] as String? ?? '';
       if (today.compareTo(currentStateDay) >= 0) {
         final checkedInForDay = currentStateDay == today
             ? List<String>.from(rawGroup['checkedInMembers'] ?? const [])
@@ -529,7 +541,6 @@ class FirebaseSocialService implements SocialService {
 
     final attendanceLedger = await docRef
         .collection('attendanceLedger')
-        .where('uid', isEqualTo: uid)
         .orderBy('attendanceDay', descending: true)
         .limit(450)
         .get();
