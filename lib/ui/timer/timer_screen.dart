@@ -385,6 +385,7 @@ class _TimerScreenState extends State<TimerScreen> {
     await _syncAttendance(
       reward.newAttendanceGroupIds,
       snapshot.settlementId,
+      snapshot.rewardDay,
     );
     await activeSessionStore.clear(
       box,
@@ -835,13 +836,20 @@ class _TimerScreenState extends State<TimerScreen> {
     return totals;
   }
 
-  Future<void> _syncAttendance(Iterable<String> groupIds, String settlementId,
-      {bool defer = true}) async {
+  Future<void> _syncAttendance(
+    Iterable<String> groupIds,
+    String settlementId,
+    String attendanceDay, {
+    bool defer = true,
+  }) async {
     final pending = groupIds.toSet();
     if (pending.isEmpty) return;
     final box = await Hive.openBox('settings_$currentUserUid');
     final key = 'attendance_outbox_v1_$settlementId';
-    await box.put(key, pending.toList(growable: false));
+    await box.put(key, {
+      'groupIds': pending.toList(growable: false),
+      'attendanceDay': attendanceDay,
+    });
     if (defer) {
       unawaited(_drainSyncOutboxes());
       return;
@@ -854,9 +862,13 @@ class _TimerScreenState extends State<TimerScreen> {
           groupId,
           currentUserUid,
           isLate: false,
+          attendanceDay: attendanceDay,
         );
         pending.remove(groupId);
-        await box.put(key, pending.toList(growable: false));
+        await box.put(key, {
+          'groupIds': pending.toList(growable: false),
+          'attendanceDay': attendanceDay,
+        });
       } on Object catch (error) {
         debugPrint('[Attendance] 동기화 보류: $error');
       }
@@ -874,10 +886,12 @@ class _TimerScreenState extends State<TimerScreen> {
         .toList(growable: false);
     for (final key in keys) {
       final raw = box.get(key);
-      if (raw is! Iterable) continue;
+      if (raw is! Map) continue;
+      final payload = Map<dynamic, dynamic>.from(raw);
       await _syncAttendance(
-        List<String>.from(raw),
+        List<String>.from(payload['groupIds'] as Iterable),
         key.substring('attendance_outbox_v1_'.length),
+        payload['attendanceDay'] as String,
         defer: false,
       );
     }
@@ -1698,6 +1712,7 @@ class _TimerScreenState extends State<TimerScreen> {
       await _syncAttendance(
         reward.newAttendanceGroupIds,
         settlementId,
+        rewardDay,
       );
       final settingsBox = await Hive.openBox('settings_$currentUserUid');
       await _queueBossAttacks(

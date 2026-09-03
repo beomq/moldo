@@ -53,7 +53,12 @@ abstract class SocialService {
   Future<void> rewardGroupMembers(String groupId, int gemsAmount);
 
   // 출석체크 및 탈퇴 계약 [NEW]
-  Future<void> checkInGroup(String groupId, String uid, {required bool isLate});
+  Future<void> checkInGroup(
+    String groupId,
+    String uid, {
+    required bool isLate,
+    String? attendanceDay,
+  });
   Future<void> leaveGroup(String groupId, String uid);
 
   // 방장 위임 및 방 삭제 계약 [NEW]
@@ -442,13 +447,18 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> checkInGroup(String groupId, String uid,
-      {required bool isLate}) async {
+  Future<void> checkInGroup(
+    String groupId,
+    String uid, {
+    required bool isLate,
+    String? attendanceDay,
+  }) async {
     final docRef = _firestore.collection(_groupsCol).doc(groupId);
     final userBox = await Hive.openBox('settings_$uid');
     final nickname = userBox.get('nickname', defaultValue: '몰두 메이트') as String;
 
-    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final today =
+        attendanceDay ?? DateTime.now().toIso8601String().substring(0, 10);
     final serverGems =
         await _firestore.runTransaction<int>((transaction) async {
       final snapshot = await transaction.get(docRef);
@@ -1421,8 +1431,12 @@ class MockSocialService implements SocialService {
   }
 
   @override
-  Future<void> checkInGroup(String groupId, String uid,
-      {required bool isLate}) async {
+  Future<void> checkInGroup(
+    String groupId,
+    String uid, {
+    required bool isLate,
+    String? attendanceDay,
+  }) async {
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
       final group = _mockGroups[index];
