@@ -700,13 +700,11 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     try {
       await _getSocialService().updateUserProfile(
         getUserUid(),
-        gems: box.get('moldo_gems', defaultValue: payload['gems']) as int,
-        exp: box.get('garden_exp', defaultValue: payload['exp']) as int,
-        level: box.get('garden_level', defaultValue: payload['level']) as int,
-        streak:
-            box.get('current_streak', defaultValue: payload['streak']) as int,
-        lastSuccessDate: box.get('last_success_date',
-            defaultValue: payload['lastSuccessDate']) as String?,
+        gems: payload['gems'] as int,
+        exp: payload['exp'] as int,
+        level: payload['level'] as int,
+        streak: payload['streak'] as int,
+        lastSuccessDate: payload['lastSuccessDate'] as String?,
       );
       await box.delete('profile_sync_outbox_v1');
       debugPrint('[ServerSync] 프로필 outbox 동기화 완료');
