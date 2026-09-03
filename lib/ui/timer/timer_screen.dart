@@ -212,6 +212,7 @@ class _TimerScreenState extends State<TimerScreen> {
         command,
         activeSessionId: _activeSettlementId,
         isCompletingSession: _isCompletingSession,
+        isStartingSession: _isStartingSession,
       )) {
         return;
       }
@@ -231,8 +232,18 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   Future<void> _startFromWatch(SessionConfig? config) async {
+    if (_isStartingSession ||
+        _isCompletingSession ||
+        _activeSettlementId != null) {
+      throw StateError('다른 세션 전환이 진행 중입니다.');
+    }
     await _refreshGoalState();
     if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) return;
+    if (_isStartingSession ||
+        _isCompletingSession ||
+        _activeSettlementId != null) {
+      throw StateError('다른 세션 전환이 진행 중입니다.');
+    }
     final resolvedConfig =
         config ?? _viewModel.lastSessionConfig ?? SessionConfig.defaultConfig();
     await _viewModel.saveSessionConfig(resolvedConfig);

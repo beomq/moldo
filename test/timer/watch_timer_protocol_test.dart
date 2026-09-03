@@ -47,6 +47,17 @@ void main() {
     expect(
       gate.accept(
         const WatchTimerCommand(
+          commandId: 'command-4',
+          action: WatchTimerAction.start,
+        ),
+        activeSessionId: null,
+        isStartingSession: true,
+      ),
+      isFalse,
+    );
+    expect(
+      gate.accept(
+        const WatchTimerCommand(
           commandId: 'command-3',
           action: WatchTimerAction.resume,
           sessionId: 'session-a',

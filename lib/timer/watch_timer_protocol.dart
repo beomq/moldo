@@ -58,8 +58,9 @@ class WatchTimerCommandGate {
     WatchTimerCommand command, {
     required String? activeSessionId,
     bool isCompletingSession = false,
+    bool isStartingSession = false,
   }) {
-    if (isCompletingSession) return false;
+    if (isCompletingSession || isStartingSession) return false;
     if (_handledCommandIds.contains(command.commandId)) return false;
     final targetsCurrentSession = command.action == WatchTimerAction.start
         ? activeSessionId == null
