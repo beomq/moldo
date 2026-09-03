@@ -28,11 +28,13 @@ class SessionStartSheet extends StatefulWidget {
     required this.goals,
     required this.initialChoice,
     required this.initialConfig,
+    this.recommendedGoalId = '',
   });
 
   final List<SessionGoal> goals;
   final SessionStartChoice initialChoice;
   final SessionConfig initialConfig;
+  final String recommendedGoalId;
 
   @override
   State<SessionStartSheet> createState() => _SessionStartSheetState();
@@ -244,9 +246,26 @@ class _SessionStartSheetState extends State<SessionStartSheet> {
             ),
             const SizedBox(width: SegaSpacing.sm),
             Expanded(
-              child: Text(
-                goal.title,
-                style: SegaTextStyles.bodySmall.copyWith(color: c.heading),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      goal.title,
+                      style:
+                          SegaTextStyles.bodySmall.copyWith(color: c.heading),
+                    ),
+                  ),
+                  if (goal.id == widget.recommendedGoalId) ...[
+                    const SizedBox(width: SegaSpacing.xs),
+                    Text(
+                      '추천',
+                      style: SegaTextStyles.caption.copyWith(
+                        color: c.brand,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             Text(

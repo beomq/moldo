@@ -152,6 +152,22 @@ class NotificationManager {
     );
   }
 
+  Future<void> scheduleMorningReminder({
+    required String title,
+    required String body,
+    int hour = 8,
+  }) async {
+    final now = DateTime.now();
+    final scheduledAt = nextMorningReminderTime(now: now, hour: hour);
+    await cancelNotification(100);
+    await scheduleNotification(
+      id: 100,
+      title: title,
+      body: body,
+      delay: scheduledAt.difference(now),
+    );
+  }
+
   // ── 집중↔휴식 전환 "알람 스타일" 알림 ──────────────────────────
   // 알람 채널/볼륨(USAGE_ALARM), 진동 패턴, 잠금화면 풀스크린으로 알람처럼 울린다.
   AndroidNotificationDetails _alarmAndroidDetails() {
@@ -273,4 +289,18 @@ class NotificationManager {
   Future<void> cancelNotification(int id) async {
     await _notificationsPlugin.cancel(id);
   }
+}
+
+DateTime nextMorningReminderTime({
+  required DateTime now,
+  required int hour,
+}) {
+  if (hour < 0 || hour > 23) {
+    throw RangeError.range(hour, 0, 23, 'hour');
+  }
+  var scheduledAt = DateTime(now.year, now.month, now.day, hour);
+  if (!scheduledAt.isAfter(now)) {
+    scheduledAt = scheduledAt.add(const Duration(days: 1));
+  }
+  return scheduledAt;
 }

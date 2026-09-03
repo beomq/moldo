@@ -39,6 +39,7 @@ void main() {
     await _pumpSheet(tester, goals);
 
     expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
+    expect(find.text('추천'), findsOneWidget);
     expect(find.text('지금 할 일 (주제)'), findsNothing);
     expect(find.text('한 줄 각오'), findsNothing);
     expect(find.text('어떤 분야에 몰두하실 건가요?'), findsNothing);
@@ -120,6 +121,7 @@ Future<void> _pumpSheet(
                 targetGroupIds: {},
               ),
               initialConfig: SessionConfig.defaultConfig(),
+              recommendedGoalId: 'default',
             ),
           ),
         ),

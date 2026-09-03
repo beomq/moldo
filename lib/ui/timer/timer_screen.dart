@@ -28,12 +28,14 @@ import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/notification_permission_flow.dart';
 import 'package:moldo/core/utils/content_filter.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
+import 'package:moldo/core/utils/meet_day_helper.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/timer/active_session_snapshot.dart';
 import 'package:moldo/timer/session_recovery.dart';
+import 'package:moldo/timer/session_recommendation.dart';
 import 'package:moldo/ui/timer/widget/session_start_sheet.dart';
 
 class TimerScreen extends StatefulWidget {
@@ -76,6 +78,8 @@ class _TimerScreenState extends State<TimerScreen> {
   bool _isRecoveringSession = true;
   String? _lastSnapshotPhase;
   int _lastSnapshotMinute = -1;
+  String _recommendedGoalId = 'default';
+  int _recommendedFocusSeconds = 25 * 60;
 
   SegaColorTokens get _c =>
       SegaColorTokens.forBrightness(Theme.of(context).brightness);
@@ -357,11 +361,92 @@ class _TimerScreenState extends State<TimerScreen> {
       goals: goals,
       savedChoice: savedChoice,
     );
+    final today = DateTime.now();
+    final dayKey = today.toIso8601String().substring(0, 10);
+    final todayFocus = await _viewModel.getStudyDurationForDay(dayKey);
+    final groupFocus = Map<String, int>.from(
+      settingsBox.get('group_focus_seconds_$dayKey') as Map? ?? const {},
+    );
+    final focusedSecondsByGoal = <String, int>{
+      for (final goal in goals)
+        goal.id: goal.type == SessionGoalType.group
+            ? groupFocus[goal.groupId] ?? 0
+            : todayFocus.inSeconds,
+    };
+    final scheduledGroupIds = (groups ?? const <MoldoGroup>[])
+        .where(
+          (group) =>
+              group.members.contains(uid) &&
+              isMeetDayToday(group.meetDays, today),
+        )
+        .map((group) => group.groupId)
+        .toSet();
+    final recentBoundary = today.subtract(const Duration(days: 7));
+    final historyBox = await Hive.openBox<StudyData>(uid);
+    final recentSessionSeconds = historyBox.values.where((data) {
+      final date = DateTime.tryParse(data.date);
+      return date != null && !date.isBefore(recentBoundary);
+    }).expand((data) sync* {
+      for (var index = 0; index < data.studyAndBreakTime.length; index += 2) {
+        final seconds = data.studyAndBreakTime[index].inSeconds;
+        if (seconds >= 15 * 60) yield seconds;
+      }
+    }).toList(growable: false);
+    final recommendation = recommendSession(
+      goals: goals,
+      savedGoalId: resolved.selectedGoalId,
+      focusedSecondsByGoal: focusedSecondsByGoal,
+      scheduledGroupIds: scheduledGroupIds,
+      recentSessionSeconds: recentSessionSeconds,
+    );
+    final recommendedGoal = goals.firstWhere(
+      (goal) => goal.id == recommendation.goalId,
+      orElse: () =>
+          goals.firstWhere((goal) => goal.id == resolved.selectedGoalId),
+    );
+    final orderedGoals = recommendation.goalId == null
+        ? goals
+        : [
+            recommendedGoal,
+            ...goals.where((goal) => goal.id != recommendedGoal.id),
+          ];
+    final recommendedChoice = SessionStartChoice(
+      selectedGoalId: recommendation.goalId ?? resolved.selectedGoalId,
+      targetGroupIds: {
+        ...resolved.targetGroupIds,
+        if (recommendedGoal.groupId case final groupId?) groupId,
+      },
+    );
+    if (settingsBox.get('morning_reminder_enabled', defaultValue: true)
+        as bool) {
+      unawaited(
+        _scheduleMorningReminder(
+          goalTitle: recommendedGoal.title,
+          focusSeconds: recommendation.focusSeconds,
+        ),
+      );
+    }
     if (!mounted) return;
     setState(() {
-      _sessionGoals = goals;
-      _sessionChoice = resolved;
+      _sessionGoals = orderedGoals;
+      _sessionChoice = recommendedChoice;
+      _recommendedGoalId = recommendation.goalId ?? '';
+      _recommendedFocusSeconds = recommendation.focusSeconds;
     });
+  }
+
+  Future<void> _scheduleMorningReminder({
+    required String goalTitle,
+    required int focusSeconds,
+  }) async {
+    try {
+      await NotificationManager().scheduleMorningReminder(
+        title: '내일도 숨 돌리는 중',
+        body: '$goalTitle 목표로 ${focusSeconds ~/ 60}분 몰두를 시작해 보세요.',
+      );
+    } on Object catch (error) {
+      debugPrint('[MorningReminder] 예약 실패: $error');
+    }
   }
 
   Future<void> _applyTimerConfig({
@@ -872,7 +957,9 @@ class _TimerScreenState extends State<TimerScreen> {
         goals: _sessionGoals,
         initialChoice: _sessionChoice!,
         initialConfig:
-            _viewModel.lastSessionConfig ?? SessionConfig.defaultConfig(),
+            (_viewModel.lastSessionConfig ?? SessionConfig.defaultConfig())
+                .copyWith(focusSeconds: _recommendedFocusSeconds),
+        recommendedGoalId: _recommendedGoalId,
       ),
     );
     if (result == null || !mounted) return;
