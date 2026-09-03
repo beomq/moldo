@@ -706,13 +706,21 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
         streak: payload['streak'] as int,
         lastSuccessDate: payload['lastSuccessDate'] as String?,
       );
-      await box.delete('profile_sync_outbox_v1');
+      final latest = box.get('profile_sync_outbox_v1');
+      if (latest is Map && _sameScalarMap(latest, payload)) {
+        await box.delete('profile_sync_outbox_v1');
+      }
       debugPrint('[ServerSync] 프로필 outbox 동기화 완료');
       return true;
     } on Object catch (error) {
       debugPrint('[ServerSync] 프로필 outbox 동기화 보류: $error');
       return false;
     }
+  }
+
+  bool _sameScalarMap(Map<dynamic, dynamic> left, Map<dynamic, dynamic> right) {
+    return left.length == right.length &&
+        left.entries.every((entry) => right[entry.key] == entry.value);
   }
 
   // 총 시간 계산 유틸리티

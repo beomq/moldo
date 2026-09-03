@@ -840,11 +840,8 @@ class _TimerScreenState extends State<TimerScreen> {
     final pending = groupIds.toSet();
     if (pending.isEmpty) return;
     final box = await Hive.openBox('settings_$currentUserUid');
-    final raw = box.get('attendance_outbox_v1');
-    final outbox =
-        raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
-    outbox[settlementId] = pending.toList(growable: false);
-    await box.put('attendance_outbox_v1', outbox);
+    final key = 'attendance_outbox_v1_$settlementId';
+    await box.put(key, pending.toList(growable: false));
     if (defer) {
       unawaited(_drainSyncOutboxes());
       return;
@@ -859,26 +856,28 @@ class _TimerScreenState extends State<TimerScreen> {
           isLate: false,
         );
         pending.remove(groupId);
-        outbox[settlementId] = pending.toList(growable: false);
-        await box.put('attendance_outbox_v1', outbox);
+        await box.put(key, pending.toList(growable: false));
       } on Object catch (error) {
         debugPrint('[Attendance] 동기화 보류: $error');
       }
     }
     if (pending.isEmpty) {
-      outbox.remove(settlementId);
-      await box.put('attendance_outbox_v1', outbox);
+      await box.delete(key);
     }
   }
 
   Future<void> _drainAttendanceOutbox() async {
     final box = await Hive.openBox('settings_$currentUserUid');
-    final raw = box.get('attendance_outbox_v1');
-    if (raw is! Map) return;
-    for (final entry in Map<dynamic, dynamic>.from(raw).entries) {
+    final keys = box.keys
+        .whereType<String>()
+        .where((key) => key.startsWith('attendance_outbox_v1_'))
+        .toList(growable: false);
+    for (final key in keys) {
+      final raw = box.get(key);
+      if (raw is! Iterable) continue;
       await _syncAttendance(
-        List<String>.from(entry.value as Iterable),
-        entry.key as String,
+        List<String>.from(raw),
+        key.substring('attendance_outbox_v1_'.length),
         defer: false,
       );
     }
@@ -892,25 +891,25 @@ class _TimerScreenState extends State<TimerScreen> {
   }) async {
     final groups = groupIds.toSet();
     if (groups.isEmpty) return;
-    final raw = box.get('boss_attack_outbox_v1');
-    final outbox =
-        raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
-    outbox[settlementId] = {
+    await box.put('boss_attack_outbox_v1_$settlementId', {
       'groupIds': groups.toList(growable: false),
       'damage': damage,
-    };
-    await box.put('boss_attack_outbox_v1', outbox);
+    });
     unawaited(_drainSyncOutboxes());
   }
 
   Future<void> _drainBossAttackOutbox() async {
     final box = await Hive.openBox('settings_$currentUserUid');
-    final raw = box.get('boss_attack_outbox_v1');
-    if (raw is! Map) return;
-    final outbox = Map<String, dynamic>.from(raw);
+    final keys = box.keys
+        .whereType<String>()
+        .where((key) => key.startsWith('boss_attack_outbox_v1_'))
+        .toList(growable: false);
     final service = SocialServiceFactory.create();
-    for (final entry in outbox.entries.toList()) {
-      final payload = Map<dynamic, dynamic>.from(entry.value as Map);
+    for (final key in keys) {
+      final raw = box.get(key);
+      if (raw is! Map) continue;
+      final payload = Map<dynamic, dynamic>.from(raw);
+      final settlementId = key.substring('boss_attack_outbox_v1_'.length);
       final pending = Set<String>.from(payload['groupIds'] as Iterable);
       for (final groupId in pending.toList()) {
         try {
@@ -918,21 +917,19 @@ class _TimerScreenState extends State<TimerScreen> {
             groupId,
             payload['damage'] as int,
             currentUserUid,
-            settlementId: entry.key,
+            settlementId: settlementId,
           );
           pending.remove(groupId);
-          outbox[entry.key] = {
+          await box.put(key, {
             'groupIds': pending.toList(growable: false),
             'damage': payload['damage'],
-          };
-          await box.put('boss_attack_outbox_v1', outbox);
+          });
         } on Object catch (error) {
           debugPrint('[BossOutbox] $groupId 동기화 보류: $error');
         }
       }
       if (pending.isEmpty) {
-        outbox.remove(entry.key);
-        await box.put('boss_attack_outbox_v1', outbox);
+        await box.delete(key);
       }
     }
   }
@@ -1739,15 +1736,15 @@ class _TimerScreenState extends State<TimerScreen> {
           outcomes: outcomes,
         );
       }
-      try {
-        await _uploadSocialState(
+      unawaited(
+        _uploadSocialState(
           isFocusing: false,
           timerState: 'idle',
           targetGroupIds: const {},
-        );
-      } on Object catch (error) {
-        debugPrint('[SessionComplete] 소셜 상태 동기화 실패: $error');
-      }
+        ).onError((error, stackTrace) {
+          debugPrint('[SessionComplete] 소셜 상태 동기화 실패: $error');
+        }),
+      );
     } finally {
       _isCompletingSession = false;
     }
