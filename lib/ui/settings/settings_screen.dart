@@ -89,135 +89,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       c: c,
                       children: [
                         // 언어 설정 카드
-                        _buildSettingCard(
+                        _buildSelectionSettingCard(
+                          icon: Icons.language_rounded,
+                          title: context.tr('main.app_language_label'),
+                          description: context.tr('main.app_language_desc'),
                           backgroundColor: c.neutralPrimaryMedium,
                           border: Border.all(color: c.borderBrand, width: 1),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.language_rounded,
-                                        color: c.cyan, size: 22),
-                                    const SizedBox(width: SegaSpacing.sm),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            context
-                                                .tr('main.app_language_label'),
-                                            style: SegaTextStyles.bodySmall
-                                                .copyWith(
-                                              color: c.heading,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          const SizedBox(
-                                              height: SegaSpacing.xxs),
-                                          Text(
-                                            context
-                                                .tr('main.app_language_desc'),
-                                            style: SegaTextStyles.caption
-                                                .copyWith(color: c.bodySubtle),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: SegaSpacing.xs),
-                              Row(
-                                children: [
-                                  _buildLanguageButton('ko', '한국어'),
-                                  const SizedBox(width: SegaSpacing.xs),
-                                  _buildLanguageButton('en', 'English'),
-                                ],
-                              ),
-                            ],
-                          ),
+                          choices: [
+                            _buildLanguageButton('ko', '한국어'),
+                            _buildLanguageButton('en', 'English'),
+                          ],
                         ),
                         const SizedBox(height: SegaSpacing.sm),
 
                         // 테마 모드 설정 카드
-                        _buildSettingCard(
+                        _buildSelectionSettingCard(
+                          icon: Icons.brightness_6_rounded,
+                          title: context.tr('settings.theme_label'),
+                          description: context.tr('settings.theme_desc'),
                           backgroundColor: c.neutralPrimaryMedium,
                           border: Border.all(color: c.borderBrand, width: 1),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.brightness_6_rounded,
-                                        color: c.cyan, size: 22),
-                                    const SizedBox(width: SegaSpacing.sm),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            context.locale.languageCode == 'ko'
-                                                ? '화면 모드'
-                                                : 'Theme',
-                                            style: SegaTextStyles.bodySmall
-                                                .copyWith(
-                                              color: c.heading,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          const SizedBox(
-                                              height: SegaSpacing.xxs),
-                                          Text(
-                                            context.locale.languageCode == 'ko'
-                                                ? '시스템 설정에 따라 자동으로 전환됩니다'
-                                                : 'Follows system setting by default',
-                                            style: SegaTextStyles.caption
-                                                .copyWith(color: c.bodySubtle),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: SegaSpacing.xs),
-                              Row(
-                                children: [
-                                  _buildThemeButton(
-                                    ThemeMode.system,
-                                    context.locale.languageCode == 'ko'
-                                        ? '시스템'
-                                        : 'System',
-                                  ),
-                                  const SizedBox(width: SegaSpacing.xs),
-                                  _buildThemeButton(
-                                    ThemeMode.light,
-                                    context.locale.languageCode == 'ko'
-                                        ? '라이트'
-                                        : 'Light',
-                                  ),
-                                  const SizedBox(width: SegaSpacing.xs),
-                                  _buildThemeButton(
-                                    ThemeMode.dark,
-                                    context.locale.languageCode == 'ko'
-                                        ? '다크'
-                                        : 'Dark',
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
+                          choices: [
+                            _buildThemeButton(
+                              ThemeMode.system,
+                              context.tr('settings.theme_system'),
+                            ),
+                            _buildThemeButton(
+                              ThemeMode.light,
+                              context.tr('settings.theme_light'),
+                            ),
+                            _buildThemeButton(
+                              ThemeMode.dark,
+                              context.tr('settings.theme_dark'),
+                            ),
+                          ],
                         ),
 
                         const SizedBox(height: SegaSpacing.sm),
@@ -226,87 +131,65 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         _buildSettingCard(
                           backgroundColor: c.neutralPrimaryMedium,
                           border: Border.all(color: c.borderBrand, width: 1),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Expanded(
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.notifications_active_rounded,
-                                        color: c.cyan, size: 22),
-                                    const SizedBox(width: SegaSpacing.sm),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            context.locale.languageCode == 'ko'
-                                                ? '실시간 알림'
-                                                : 'Live notification',
-                                            style: SegaTextStyles.bodySmall
-                                                .copyWith(
-                                              color: c.heading,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          const SizedBox(
-                                              height: SegaSpacing.xxs),
-                                          Text(
-                                            context.locale.languageCode == 'ko'
-                                                ? '백그라운드에서 남은 시간을 실시간으로 알려드려요'
-                                                : 'Shows remaining time live in the background',
-                                            style: SegaTextStyles.caption
-                                                .copyWith(color: c.bodySubtle),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
+                              Row(
+                                children: [
+                                  Icon(Icons.notifications_active_rounded,
+                                      color: c.cyan, size: 22),
+                                  const SizedBox(width: SegaSpacing.sm),
+                                  Expanded(
+                                    child: Text(
+                                      context.tr(
+                                          'settings.live_notification_label'),
+                                      style: SegaTextStyles.bodySmall.copyWith(
+                                        color: c.heading,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                  const SizedBox(width: SegaSpacing.xs),
+                                  Switch(
+                                    value: _isRealtimeNotiEnabled,
+                                    activeThumbColor: c.tertiaryBrand,
+                                    activeTrackColor: c.brandSoft,
+                                    inactiveThumbColor: c.gray,
+                                    inactiveTrackColor: c.neutralPrimaryMedium,
+                                    onChanged: (bool value) async {
+                                      final result = await _viewModel
+                                          .setRealtimeNotificationEnabled(
+                                              value);
+                                      if (!context.mounted) return;
+                                      setState(() =>
+                                          _isRealtimeNotiEnabled = result);
+                                      if (value && !result) {
+                                        AppToast.show(
+                                          context,
+                                          context.tr(
+                                              'settings.live_notification_denied'),
+                                          type: AppToastType.error,
+                                        );
+                                        return;
+                                      }
+                                      AppToast.show(
+                                        context,
+                                        result
+                                            ? context.tr(
+                                                'settings.live_notification_enabled')
+                                            : context.tr(
+                                                'settings.live_notification_disabled'),
+                                        type: AppToastType.success,
+                                      );
+                                    },
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: SegaSpacing.xs),
-                              Switch(
-                                value: _isRealtimeNotiEnabled,
-                                activeThumbColor: c.tertiaryBrand,
-                                activeTrackColor: c.brandSoft,
-                                inactiveThumbColor: c.gray,
-                                inactiveTrackColor: c.neutralPrimaryMedium,
-                                onChanged: (bool value) async {
-                                  final isKo =
-                                      context.locale.languageCode == 'ko';
-                                  final result = await _viewModel
-                                      .setRealtimeNotificationEnabled(value);
-                                  if (!context.mounted) return;
-                                  setState(
-                                      () => _isRealtimeNotiEnabled = result);
-                                  if (value && !result) {
-                                    if (!context.mounted) return;
-                                    AppToast.show(
-                                      context,
-                                      isKo
-                                          ? '알림 권한이 거부되어 실시간 알림을 켤 수 없습니다. 기기 설정에서 알림을 허용해 주세요.'
-                                          : 'Notification permission denied. Please enable notifications in system settings.',
-                                      type: AppToastType.error,
-                                    );
-                                    return;
-                                  }
-                                  if (!context.mounted) return;
-                                  AppToast.show(
-                                    context,
-                                    result
-                                        ? (isKo
-                                            ? '실시간 알림이 켜졌습니다.'
-                                            : 'Live notification enabled.')
-                                        : (isKo
-                                            ? '실시간 알림이 꺼졌습니다.'
-                                            : 'Live notification disabled.'),
-                                    type: AppToastType.success,
-                                  );
-                                },
+                              const SizedBox(height: SegaSpacing.xxs),
+                              Text(
+                                context.tr('settings.live_notification_desc'),
+                                style: SegaTextStyles.caption
+                                    .copyWith(color: c.bodySubtle),
                               ),
                             ],
                           ),
@@ -453,6 +336,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildSelectionSettingCard({
+    required IconData icon,
+    required String title,
+    required String description,
+    required Color backgroundColor,
+    required List<Widget> choices,
+    BoxBorder? border,
+  }) {
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    return _buildSettingCard(
+      backgroundColor: backgroundColor,
+      border: border,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: c.cyan, size: 22),
+              const SizedBox(width: SegaSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: SegaTextStyles.bodySmall.copyWith(
+                        color: c.heading,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: SegaSpacing.xxs),
+                    Text(
+                      description,
+                      style: SegaTextStyles.caption.copyWith(
+                        color: c.bodySubtle,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: SegaSpacing.sm),
+          Wrap(
+            spacing: SegaSpacing.xs,
+            runSpacing: SegaSpacing.xs,
+            children: choices,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildThemeButton(ThemeMode mode, String label) {
     final isSelected = _themeMode == mode;
     return SegaButton(
@@ -495,14 +432,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Icon(icon, color: color, size: 20),
             const SizedBox(width: SegaSpacing.sm),
-            Text(
-              title,
-              style: SegaTextStyles.bodySmall.copyWith(
-                color: color,
-                fontWeight: FontWeight.bold,
+            Expanded(
+              child: Text(
+                title,
+                style: SegaTextStyles.bodySmall.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: SegaSpacing.xs),
             Icon(Icons.arrow_forward_ios_rounded,
                 color: color.withValues(alpha: 0.4), size: 14),
           ],
