@@ -166,6 +166,31 @@
     "status_ready": "준비 완료",
     "goal_achievement_rate": "목표 시간 달성도: {}%"
   },
+  "session_start": {
+    "kicker": "몰두 시작",
+    "title": "오늘의 목표를 선택하세요",
+    "default_goal": "기본 목표",
+    "direct_goal": "이번만 직접",
+    "goal_question": "어떤 목표를 따라갈까요?",
+    "group_question": "어느 모임에 반영할까요?",
+    "direct_minutes": "이번만 집중할 시간(분)",
+    "direct_minimum": "15분 이상 입력해 주세요.",
+    "no_groups": "가입한 모임이 없습니다.",
+    "primary_group_locked": "이 모임 목표를 선택해 필수로 반영됩니다.",
+    "focusing": "집중 중",
+    "resting": "쉬는 중",
+    "sharing_with": "반영 모임 · {}",
+    "rhythm_title": "집중 리듬",
+    "rhythm_summary": "집중 {}분 · 랜덤 휴식 {}~{}분",
+    "break_range": "랜덤 휴식 범위",
+    "start": "집중 시작"
+  },
+  "session_result": {
+    "kicker": "세션 완료",
+    "title": "{} 몰두했어요",
+    "achieved": "오늘 목표 달성",
+    "remaining": "{} 남음"
+  },
   "settings": {
     "title": "설정",
     "account_settings": "계정 설정",

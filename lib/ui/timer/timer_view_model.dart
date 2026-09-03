@@ -12,6 +12,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/data/model/session_config.dart';
 import 'package:moldo/timer/timer_engine.dart';
+import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/core/analytics_service.dart';
 import 'package:moldo/core/sentry_service.dart';
 
@@ -80,12 +81,14 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   bool realtimeNotificationEnabled = true;
 
   int targetGoalSeconds = 120 * 60;
-  int get targetGoalMinutes => targetGoalSeconds ~/ 60;
+  int? activeSessionGoalSeconds;
+  bool activeSessionGoalIsOneTime = false;
+  int get effectiveTargetGoalSeconds =>
+      activeSessionGoalSeconds ?? targetGoalSeconds;
+  int get targetGoalMinutes => effectiveTargetGoalSeconds ~/ 60;
   int currentStreak = 0;
   String currentTheme = 'default';
 
-  // [NEW] 모임 룰 적용 여부 상태
-  bool isGroupRuleApplied = true;
   bool showDailyGoalAchievedEvent = false;
   int dailyGoalBonusGems = 0;
   int dailyGoalBonusExp = 0;
@@ -124,8 +127,6 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   // SessionConfig 로드
   Future<void> loadSessionConfig() async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-    isGroupRuleApplied =
-        box.get('is_group_rule_applied', defaultValue: true) as bool;
     final Map? saved = box.get('last_session_config') as Map?;
     final coachedFocus = await getCoachedFocusDuration();
     if (saved != null) {
@@ -153,22 +154,6 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       realtimeNotificationEnabled = Hive.box(boxName)
           .get('realtime_notification_enabled', defaultValue: true) as bool;
     }
-  }
-
-  // 모임 룰 온/오프 상태 전환
-  Future<void> setGroupRuleApplied(bool val) async {
-    isGroupRuleApplied = val;
-    final box = await Hive.openBox('settings_${getUserUid()}');
-    await box.put('is_group_rule_applied', val);
-
-    // 모임은 일일 목표만 적용한다. 한 번의 집중 인터벌은 개인 설정값을 유지한다.
-    if (!val && lastSessionConfig != null) {
-      targetStudyTime = Duration(seconds: lastSessionConfig!.focusSeconds);
-      minBreakTime = Duration(minutes: lastSessionConfig!.breakMin);
-      maxBreakTime = Duration(minutes: lastSessionConfig!.breakMax);
-      time = targetStudyTime;
-    }
-    notifyListeners();
   }
 
   // SessionConfig 저장 및 반영
@@ -200,6 +185,18 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final box = await Hive.openBox('settings_${getUserUid()}');
     await box.put('user_target_goal_seconds', seconds);
     await loadSettings();
+  }
+
+  void applyActiveSessionGoal(int seconds, {required bool isOneTime}) {
+    activeSessionGoalSeconds = seconds;
+    activeSessionGoalIsOneTime = isOneTime;
+    notifyListeners();
+  }
+
+  void clearActiveSessionGoal() {
+    activeSessionGoalSeconds = null;
+    activeSessionGoalIsOneTime = false;
+    notifyListeners();
   }
 
   // 현재 스트릭 가져오기
@@ -270,6 +267,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     studyAndBreakTime = [];
     elapsedStudyTime = Duration.zero;
     elapsedBreakTime = Duration.zero;
+    activeSessionGoalSeconds = null;
+    activeSessionGoalIsOneTime = false;
     loadSettings();
   }
 
@@ -289,6 +288,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     studyAndBreakTime.clear();
     elapsedStudyTime = Duration.zero;
     elapsedBreakTime = Duration.zero;
+    activeSessionGoalSeconds = null;
+    activeSessionGoalIsOneTime = false;
 
     notifyListeners();
   }
@@ -612,7 +613,11 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final int todayAccumulatedMinutes = await getTodayTotalStudyMinutes();
 
     final int todayAccumulatedSeconds = todayAccumulatedMinutes * 60;
-    if (todayAccumulatedSeconds >= targetGoalSeconds && !isGoalRewarded) {
+    final rewardProgressSeconds = activeSessionGoalIsOneTime
+        ? getTotalStudyTime().inSeconds
+        : todayAccumulatedSeconds;
+    if (rewardProgressSeconds >= effectiveTargetGoalSeconds &&
+        !isGoalRewarded) {
       await box.put('is_daily_goal_rewarded_$todayStr', true);
 
       // 일일 목표 본너스 계산 (엔진 위임)
@@ -702,10 +707,16 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<bool> _hasReachedDailyGoalInCurrentRun() async {
-    if (targetGoalSeconds <= 0) return false;
+    if (effectiveTargetGoalSeconds <= 0) return false;
     final todaySavedSeconds = (await getTodayTotalStudyMinutes()) * 60;
-    final currentSessionSeconds = getTotalStudyTime().inSeconds;
-    return todaySavedSeconds + currentSessionSeconds >= targetGoalSeconds;
+    final currentSessionSeconds =
+        getTotalStudyTime().inSeconds + elapsedStudyTime.inSeconds;
+    final accumulatedSeconds = accumulatedFocusSecondsForGoal(
+      isOneTime: activeSessionGoalIsOneTime,
+      todaySavedSeconds: todaySavedSeconds,
+      currentSessionSeconds: currentSessionSeconds,
+    );
+    return accumulatedSeconds >= effectiveTargetGoalSeconds;
   }
 
   // 일일 목표 학습 시간 변경 조율 (초 단위)

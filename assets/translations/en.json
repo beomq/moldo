@@ -166,6 +166,31 @@
     "status_ready": "Ready",
     "goal_achievement_rate": "Goal Achieved: {}%"
   },
+  "session_start": {
+    "kicker": "Start Focus",
+    "title": "Choose today's goal",
+    "default_goal": "Default goal",
+    "direct_goal": "Just this once",
+    "goal_question": "Which goal will guide this session?",
+    "group_question": "Which groups should receive it?",
+    "direct_minutes": "One-time focus duration (minutes)",
+    "direct_minimum": "Enter at least 15 minutes.",
+    "no_groups": "You have not joined a group yet.",
+    "primary_group_locked": "Required because this group goal is selected.",
+    "focusing": "Focusing",
+    "resting": "On a break",
+    "sharing_with": "Shared with · {}",
+    "rhythm_title": "Focus rhythm",
+    "rhythm_summary": "{} min focus · {}–{} min random break",
+    "break_range": "Random break range",
+    "start": "Start Focus"
+  },
+  "session_result": {
+    "kicker": "Session Complete",
+    "title": "{} focused",
+    "achieved": "Goal achieved today",
+    "remaining": "{} remaining"
+  },
   "settings": {
     "title": "Settings",
     "account_settings": "Account Settings",

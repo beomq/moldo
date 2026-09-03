@@ -17,6 +17,12 @@ class MateStatus {
   final String timerState; // 'idle', 'focusing', 'breaking'
   final int targetDurationMinutes; // 목표 집중 또는 휴식 분
   final DateTime? currentSessionStartTime; // 현재 세션 시작 절대시각
+  final List<String>? targetGroupIds; // null=구버전 전체 공개, []=모임 미반영
+  final Map<String, int>? groupFocusSeconds;
+  final String? groupFocusDate;
+
+  bool targetsGroup(String groupId) =>
+      targetGroupIds?.contains(groupId) ?? true;
 
   MateStatus({
     required this.uid,
@@ -33,6 +39,9 @@ class MateStatus {
     this.timerState = 'idle',
     this.targetDurationMinutes = 0,
     this.currentSessionStartTime,
+    this.targetGroupIds,
+    this.groupFocusSeconds,
+    this.groupFocusDate,
   });
 
   Map<String, dynamic> toMap() {
@@ -51,6 +60,9 @@ class MateStatus {
       'timerState': timerState,
       'targetDurationMinutes': targetDurationMinutes,
       'currentSessionStartTime': currentSessionStartTime?.toIso8601String(),
+      'targetGroupIds': targetGroupIds,
+      'groupFocusSeconds': groupFocusSeconds,
+      'groupFocusDate': groupFocusDate,
     };
   }
 
@@ -75,6 +87,15 @@ class MateStatus {
       currentSessionStartTime: map['currentSessionStartTime'] != null
           ? DateTime.parse(map['currentSessionStartTime'])
           : null,
+      targetGroupIds: map.containsKey('targetGroupIds')
+          ? List<String>.from(map['targetGroupIds'] ?? const [])
+          : null,
+      groupFocusSeconds: map.containsKey('groupFocusSeconds')
+          ? (map['groupFocusSeconds'] as Map? ?? const {}).map(
+              (key, value) => MapEntry('$key', (value as num).toInt()),
+            )
+          : null,
+      groupFocusDate: map['groupFocusDate'] as String?,
     );
   }
 
@@ -93,6 +114,9 @@ class MateStatus {
     String? timerState,
     int? targetDurationMinutes,
     DateTime? currentSessionStartTime,
+    List<String>? targetGroupIds,
+    Map<String, int>? groupFocusSeconds,
+    String? groupFocusDate,
   }) {
     return MateStatus(
       uid: uid ?? this.uid,
@@ -111,6 +135,9 @@ class MateStatus {
           targetDurationMinutes ?? this.targetDurationMinutes,
       currentSessionStartTime:
           currentSessionStartTime ?? this.currentSessionStartTime,
+      targetGroupIds: targetGroupIds ?? this.targetGroupIds,
+      groupFocusSeconds: groupFocusSeconds ?? this.groupFocusSeconds,
+      groupFocusDate: groupFocusDate ?? this.groupFocusDate,
     );
   }
 
@@ -127,6 +154,9 @@ class MateStatus {
     String timerState = 'idle',
     int targetDurationMinutes = 0,
     DateTime? currentSessionStartTime,
+    List<String>? targetGroupIds,
+    Map<String, int>? groupFocusSeconds,
+    String? groupFocusDate,
   }) {
     final rand = Random();
     final garden = List.generate(7, (_) => rand.nextInt(5)); // 0~4 무작위 잔디 강도
@@ -145,6 +175,9 @@ class MateStatus {
       timerState: timerState,
       targetDurationMinutes: targetDurationMinutes,
       currentSessionStartTime: currentSessionStartTime,
+      targetGroupIds: targetGroupIds,
+      groupFocusSeconds: groupFocusSeconds,
+      groupFocusDate: groupFocusDate,
     );
   }
 }

@@ -69,13 +69,7 @@ class _TabPageState extends State<TabPage> {
               }
             },
           ),
-          SocialFeedScreen(
-            onFocusTimerTabRequested: () {
-              setState(() {
-                _currentIndex = 0;
-              });
-            },
-          ),
+          const SocialFeedScreen(),
           const GardenScreen(),
           const MyPageScreen(),
         ],

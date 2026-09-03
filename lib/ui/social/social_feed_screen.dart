@@ -29,11 +29,9 @@ import 'package:moldo/ui/social/widget/group_create_dialog.dart';
 import 'package:moldo/ui/settings/game_zone_screen.dart';
 
 class SocialFeedScreen extends StatefulWidget {
-  final VoidCallback? onFocusTimerTabRequested;
   final VoidCallback? onGameTabRequested;
 
-  const SocialFeedScreen(
-      {super.key, this.onFocusTimerTabRequested, this.onGameTabRequested});
+  const SocialFeedScreen({super.key, this.onGameTabRequested});
 
   @override
   State<SocialFeedScreen> createState() => _SocialFeedScreenState();
@@ -269,7 +267,6 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
           groupId: group.groupId,
           socialService: _socialService,
           myUid: _myUid,
-          onFocusTimerTabRequested: widget.onFocusTimerTabRequested,
           onGameTabRequested: widget.onGameTabRequested,
         ),
       ),
@@ -543,7 +540,6 @@ class GroupDetailBoardScreen extends StatefulWidget {
   final String groupId;
   final SocialService socialService;
   final String myUid;
-  final VoidCallback? onFocusTimerTabRequested;
   final VoidCallback? onGameTabRequested;
 
   const GroupDetailBoardScreen({
@@ -551,7 +547,6 @@ class GroupDetailBoardScreen extends StatefulWidget {
     required this.groupId,
     required this.socialService,
     required this.myUid,
-    this.onFocusTimerTabRequested,
     this.onGameTabRequested,
   });
 
@@ -1429,7 +1424,6 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
               ],
             ),
           ),
-          bottomNavigationBar: _buildBottomActionFocusBar(group),
         );
       },
     );
@@ -2045,6 +2039,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
             final mate = mates[index];
             return _MeteGridItem(
               mate: mate,
+              groupId: group.groupId,
+              groupTargetSeconds: group.targetStudySeconds,
               onProfileTap: () {
                 showDialog(
                   context: context,
@@ -2159,78 +2155,6 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
         );
       },
     );
-  }
-
-  Widget _buildBottomActionFocusBar(MoldoGroup group) {
-    return SafeArea(
-      top: false,
-      child: Container(
-        height: 68,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: _c.neutralPrimaryStrong,
-          border: Border(
-              top: BorderSide(
-                  color: _c.heading.withValues(alpha: 0.08), width: 1.5)),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('모임 룰 동기화',
-                      style: TextStyle(color: _c.bodySubtle, fontSize: 10)),
-                  const SizedBox(height: 3),
-                  Text(
-                    group.targetStudySeconds > 0
-                        ? '하루 목표 ${formatDurationShort(group.targetStudySeconds)} 자동'
-                        : '자유 집중',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: _c.heading,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            SegaButton(
-              label: '몰두 시작',
-              variant: SegaButtonVariant.brand,
-              size: SegaButtonSize.sm,
-              icon: const Icon(Icons.rocket_launch_rounded, size: 16),
-              onPressed: () {
-                Navigator.pop(context);
-                _syncGroupTimerRules(group);
-                if (widget.onFocusTimerTabRequested != null) {
-                  widget.onFocusTimerTabRequested!();
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // 그룹 룰 동기화 메소드
-  void _syncGroupTimerRules(MoldoGroup group) async {
-    // Hive bio setting 또는 timer settings box e.g. 'active_group_id'와 'active_group_target_minutes'을 주입
-    final box = await Hive.openBox('settings_${widget.myUid}');
-    await box.put('active_group_id', group.groupId);
-    await box.put('active_group_target_seconds', group.targetStudySeconds);
-    await box.put('active_group_name', group.groupName);
-
-    if (mounted) {
-      AppToast.show(
-          context, '${group.groupName} 룰로 집중 타이머가 동기화되었습니다! 타이머를 시작해 보세요! 🚀',
-          type: AppToastType.success);
-    }
   }
 
   Widget _buildGameRankingTab(MoldoGroup group) {
@@ -2487,9 +2411,16 @@ class _StickyTabBarDelegate extends SliverPersistentHeaderDelegate {
 /// ---------------------------------------------------------------------------
 class _MeteGridItem extends StatefulWidget {
   final MateStatus mate;
+  final String groupId;
+  final int groupTargetSeconds;
   final VoidCallback onProfileTap;
 
-  const _MeteGridItem({required this.mate, required this.onProfileTap});
+  const _MeteGridItem({
+    required this.mate,
+    required this.groupId,
+    required this.groupTargetSeconds,
+    required this.onProfileTap,
+  });
 
   @override
   State<_MeteGridItem> createState() => _MeteGridItemState();
@@ -2520,6 +2451,12 @@ class _MeteGridItemState extends State<_MeteGridItem> {
   @override
   Widget build(BuildContext context) {
     final mate = widget.mate;
+    final isDifferentActivity =
+        mate.timerState != 'idle' && !mate.targetsGroup(widget.groupId);
+    final todayKey = DateTime.now().toIso8601String().substring(0, 10);
+    final groupFocusedSeconds = mate.groupFocusDate == todayKey
+        ? (mate.groupFocusSeconds?[widget.groupId] ?? 0)
+        : 0;
 
     // 실시간 타이머 흐름 및 초과 집중 정보 연산
     String timeLabel = '';
@@ -2598,95 +2535,116 @@ class _MeteGridItemState extends State<_MeteGridItem> {
       );
     }
 
-    return InkWell(
-      onTap: widget.onProfileTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        decoration: cardDecoration,
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                if (mate.timerState != 'idle' && progress > 0)
-                  SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: CircularProgressIndicator(
-                      value: progress,
-                      strokeWidth: 2,
-                      backgroundColor: _c.heading.withValues(alpha: 0.06),
-                      valueColor: AlwaysStoppedAnimation<Color>(ringColor),
+    return Opacity(
+      opacity: isDifferentActivity ? 0.45 : 1,
+      child: InkWell(
+        onTap: widget.onProfileTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          decoration: cardDecoration,
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (mate.timerState != 'idle' && progress > 0)
+                    SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: CircularProgressIndicator(
+                        value: progress,
+                        strokeWidth: 2,
+                        backgroundColor: _c.heading.withValues(alpha: 0.06),
+                        valueColor: AlwaysStoppedAnimation<Color>(ringColor),
+                      ),
                     ),
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: _c.neutralPrimaryMedium,
+                    backgroundImage: mate.profileUrl != null
+                        ? NetworkImage(mate.profileUrl!)
+                        : null,
+                    child: mate.profileUrl == null
+                        ? Text(mate.nickname.substring(0, 1),
+                            style: TextStyle(
+                                color: _c.heading,
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold))
+                        : null,
                   ),
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: _c.neutralPrimaryMedium,
-                  backgroundImage: mate.profileUrl != null
-                      ? NetworkImage(mate.profileUrl!)
-                      : null,
-                  child: mate.profileUrl == null
-                      ? Text(mate.nickname.substring(0, 1),
-                          style: TextStyle(
-                              color: _c.heading,
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold))
-                      : null,
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              mate.nickname,
-              style: TextStyle(
-                  color: _c.heading, fontWeight: FontWeight.bold, fontSize: 12),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              mate.timerState == 'focusing'
-                  ? (mate.focusSubject.isNotEmpty
-                      ? mate.focusSubject
-                      : '몰입 중 🔥')
-                  : (mate.timerState == 'breaking' ? '휴식 중 ☕' : '대기 중 💤'),
-              style: TextStyle(
-                color: mate.timerState == 'focusing'
-                    ? (isOverTime ? _c.warning : _c.fgBrand)
-                    : (mate.timerState == 'breaking'
-                        ? _c.success
-                        : _c.bodySubtle),
-                fontSize: 9.5,
+                ],
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (timeLabel.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                mate.nickname,
+                style: TextStyle(
+                    color: _c.heading,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               const SizedBox(height: 2),
               Text(
-                timeLabel,
+                widget.groupTargetSeconds > 0
+                    ? '${formatDurationShort(groupFocusedSeconds)} / ${formatDurationShort(widget.groupTargetSeconds)}'
+                    : formatDurationShort(groupFocusedSeconds),
                 style: TextStyle(
-                  color: isOverTime ? _c.warning : _c.body,
-                  fontSize: 10,
-                  fontFamily: 'MavenPro',
-                  fontWeight: FontWeight.bold,
+                  color: _c.bodySubtle,
+                  fontSize: 9,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-            ],
-            if (isOverTime && percentageLabel.isNotEmpty) ...[
-              const SizedBox(height: 1),
+              const SizedBox(height: 2),
               Text(
-                percentageLabel,
+                isDifferentActivity
+                    ? '다른 활동 중'
+                    : mate.timerState == 'focusing'
+                        ? (mate.focusSubject.isNotEmpty
+                            ? mate.focusSubject
+                            : '몰입 중 🔥')
+                        : (mate.timerState == 'breaking'
+                            ? '휴식 중 ☕'
+                            : '대기 중 💤'),
                 style: TextStyle(
-                  color: _c.warning,
-                  fontSize: 8.5,
-                  fontWeight: FontWeight.bold,
+                  color: mate.timerState == 'focusing'
+                      ? (isOverTime ? _c.warning : _c.fgBrand)
+                      : (mate.timerState == 'breaking'
+                          ? _c.success
+                          : _c.bodySubtle),
+                  fontSize: 9.5,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
+              if (timeLabel.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  timeLabel,
+                  style: TextStyle(
+                    color: isOverTime ? _c.warning : _c.body,
+                    fontSize: 10,
+                    fontFamily: 'MavenPro',
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+              if (isOverTime && percentageLabel.isNotEmpty) ...[
+                const SizedBox(height: 1),
+                Text(
+                  percentageLabel,
+                  style: TextStyle(
+                    color: _c.warning,
+                    fontSize: 8.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

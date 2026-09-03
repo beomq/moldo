@@ -20,6 +20,7 @@ import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/ui/settings/game_zone_screen.dart';
 import 'package:moldo/data/model/moldo_group.dart';
+import 'package:moldo/data/model/weekly_routine.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:moldo/main.dart';
 import 'package:moldo/core/current_user.dart';
@@ -28,6 +29,8 @@ import 'package:moldo/core/notification_permission_flow.dart';
 import 'package:moldo/core/utils/content_filter.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
+import 'package:moldo/timer/session_choice.dart';
+import 'package:moldo/ui/timer/widget/session_start_sheet.dart';
 
 class TimerScreen extends StatefulWidget {
   final Function() onMyPage;
@@ -58,15 +61,9 @@ class TimerScreen extends StatefulWidget {
 class _TimerScreenState extends State<TimerScreen> {
   late final TimerViewModel _viewModel;
   bool _isLastSocialFocusing = false;
-  String _currentCategory = '공부';
-  String _currentSubject = '';
-  String _currentStatusMessage = '';
-  String _lastFocusSubject = '열심히 몰두 중';
-  String _lastStatusMessage = '화이팅!';
-  String? _activeGroupId;
-  int? _activeGroupTargetSeconds;
-  bool _showDetailedSettings = false;
-  String? _activeGroupName;
+  List<SessionGoal> _sessionGoals = const [];
+  SessionStartChoice? _sessionChoice;
+  SessionStartPlan? _activeSessionPlan;
 
   SegaColorTokens get _c =>
       SegaColorTokens.forBrightness(Theme.of(context).brightness);
@@ -99,8 +96,99 @@ class _TimerScreenState extends State<TimerScreen> {
     });
 
     _viewModel.addListener(_onViewModelChange);
-    _loadGroupSettings();
-    _loadQuickStartMemo();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadSessionChoices();
+    });
+  }
+
+  Future<void> _loadSessionChoices() async {
+    if (!mounted) return;
+    final defaultGoalTitle = context.tr('session_start.default_goal');
+    final directGoalTitle = context.tr('session_start.direct_goal');
+    final uid = currentUserUid;
+    final settingsBox = await Hive.openBox('settings_$uid');
+    await settingsBox.deleteAll(const [
+      'active_group_id',
+      'active_group_target_seconds',
+      'active_group_target_minutes',
+      'active_group_name',
+      'is_group_rule_applied',
+    ]);
+    final defaultSeconds =
+        settingsBox.get('user_target_goal_seconds') as int? ??
+            (settingsBox.get('user_target_goal_minutes', defaultValue: 120)
+                    as int) *
+                60;
+    final goals = <SessionGoal>[
+      SessionGoal(
+        id: 'default',
+        type: SessionGoalType.defaultGoal,
+        title: defaultGoalTitle,
+        targetSeconds: defaultSeconds,
+      ),
+    ];
+
+    final routineBox = await Hive.openBox('weekly_routines_$uid');
+    final routineValue = routineBox.get(DateTime.now().weekday);
+    if (routineValue is Map) {
+      final routine =
+          WeeklyRoutine.fromMap(Map<String, dynamic>.from(routineValue));
+      if (routine.title.trim().isNotEmpty && routine.targetMinutes >= 15) {
+        goals.add(
+          SessionGoal(
+            id: 'weekly',
+            type: SessionGoalType.weeklyPlan,
+            title: routine.title,
+            targetSeconds: routine.targetMinutes * 60,
+          ),
+        );
+      }
+    }
+
+    final groups = await SocialServiceFactory.create()
+        .getGroupsStream(category: '전체')
+        .first
+        .timeout(const Duration(seconds: 8), onTimeout: () => const []);
+    for (final group in groups.where(
+      (group) => group.members.contains(uid) && group.targetStudySeconds >= 900,
+    )) {
+      goals.add(
+        SessionGoal(
+          id: 'group:${group.groupId}',
+          type: SessionGoalType.group,
+          title: group.groupName,
+          targetSeconds: group.targetStudySeconds,
+          groupId: group.groupId,
+        ),
+      );
+    }
+    goals.add(
+      SessionGoal(
+        id: 'direct',
+        type: SessionGoalType.direct,
+        title: directGoalTitle,
+        targetSeconds: 30 * 60,
+      ),
+    );
+
+    SessionStartChoice? savedChoice;
+    final saved = settingsBox.get('last_session_start_choice_v1');
+    if (saved is Map) {
+      try {
+        savedChoice = SessionStartChoice.fromMap(saved);
+      } on Object {
+        savedChoice = null;
+      }
+    }
+    final resolved = SessionStartResolver.resolve(
+      goals: goals,
+      savedChoice: savedChoice,
+    );
+    if (!mounted) return;
+    setState(() {
+      _sessionGoals = goals;
+      _sessionChoice = resolved;
+    });
   }
 
   Future<void> _applyTimerConfig({
@@ -174,11 +262,13 @@ class _TimerScreenState extends State<TimerScreen> {
     String timerState = 'idle',
     int targetDurationMinutes = 0,
     DateTime? currentSessionStartTime,
+    Set<String>? targetGroupIds,
   }) async {
-    if (category != null) _currentCategory = category;
-    if (focusSubject != null) _currentSubject = focusSubject;
-    if (statusMessage != null) _currentStatusMessage = statusMessage;
-
+    final resolvedFocusSubject =
+        focusSubject ?? _activeSessionPlan?.primaryGoal.title ?? '';
+    final resolvedStatusMessage = isFocusing
+        ? statusMessage ?? context.tr('session_start.focusing')
+        : context.tr('session_start.resting');
     final uid = currentUserUid;
     final nickname = currentUserDisplayName;
     final profileUrl = currentUserPhotoUrl;
@@ -232,13 +322,22 @@ class _TimerScreenState extends State<TimerScreen> {
       }
     } catch (_) {}
 
+    final todayKey = DateTime.now().toIso8601String().substring(0, 10);
+    final settingsBox = await Hive.openBox('settings_$uid');
+    final rawGroupFocus = settingsBox.get('group_focus_seconds_$todayKey');
+    final groupFocusSeconds = rawGroupFocus is Map
+        ? rawGroupFocus.map(
+            (key, value) => MapEntry('$key', (value as num).toInt()),
+          )
+        : <String, int>{};
+
     final myStatus = MateStatus(
       uid: uid,
       nickname: nickname,
       profileUrl: profileUrl,
-      focusSubject: isFocusing ? _currentSubject : '',
-      statusMessage: isFocusing ? _currentStatusMessage : '쉬는 중 ☕',
-      category: _currentCategory,
+      focusSubject: isFocusing ? resolvedFocusSubject : '',
+      statusMessage: resolvedStatusMessage,
+      category: category ?? '기타',
       isFocusing: isFocusing,
       startTime: DateTime.now(),
       todayFocusMinutes: todayFocusMinutes,
@@ -247,6 +346,9 @@ class _TimerScreenState extends State<TimerScreen> {
       timerState: timerState,
       targetDurationMinutes: targetDurationMinutes,
       currentSessionStartTime: currentSessionStartTime,
+      targetGroupIds: targetGroupIds?.toList(growable: false),
+      groupFocusSeconds: groupFocusSeconds,
+      groupFocusDate: todayKey,
     );
 
     final service = SocialServiceFactory.create();
@@ -254,64 +356,26 @@ class _TimerScreenState extends State<TimerScreen> {
     await service.updateMyStatus(myStatus);
   }
 
-  Future<void> _loadGroupSettings() async {
-    final uid = currentUserUid;
-    final box = await Hive.openBox('settings_$uid');
-
-    final activeGroupId = box.get('active_group_id') as String?;
-    final activeGroupTargetSeconds =
-        box.get('active_group_target_seconds') as int?;
-    final activeGroupName = box.get('active_group_name') as String?;
-
-    if (activeGroupId != null && activeGroupTargetSeconds != null) {
-      if (mounted) {
-        setState(() {
-          _activeGroupId = activeGroupId;
-          _activeGroupTargetSeconds = activeGroupTargetSeconds;
-          _activeGroupName = activeGroupName;
-        });
-        // 모임은 하루 총 목표만 동기화한다. 한 번 집중하는 인터벌은 개인 레벨 코칭값을 유지한다.
-        if (_viewModel.isGroupRuleApplied) {
-          await _viewModel.setUserTargetGoal(activeGroupTargetSeconds);
-        }
-      }
+  Future<Map<String, int>> _recordGroupFocus(
+    Set<String> groupIds,
+    Duration focused,
+  ) async {
+    final todayKey = DateTime.now().toIso8601String().substring(0, 10);
+    final box = await Hive.openBox('settings_$currentUserUid');
+    final raw = box.get('group_focus_seconds_$todayKey');
+    final totals = raw is Map
+        ? raw.map(
+            (key, value) => MapEntry('$key', (value as num).toInt()),
+          )
+        : <String, int>{};
+    for (final groupId in groupIds) {
+      totals[groupId] = (totals[groupId] ?? 0) + focused.inSeconds;
     }
+    await box.put('group_focus_seconds_$todayKey', totals);
+    return totals;
   }
 
-  Future<void> _loadQuickStartMemo() async {
-    final uid = currentUserUid;
-    final box = await Hive.openBox('settings_$uid');
-    if (!mounted) return;
-
-    setState(() {
-      _currentCategory = box.get(
-        'last_focus_category',
-        defaultValue: _currentCategory,
-      ) as String;
-      _lastFocusSubject = box.get(
-        'last_focus_subject',
-        defaultValue: _lastFocusSubject,
-      ) as String;
-      _lastStatusMessage = box.get(
-        'last_status_message',
-        defaultValue: _lastStatusMessage,
-      ) as String;
-    });
-  }
-
-  Future<void> _saveQuickStartMemo({
-    required String category,
-    required String focusSubject,
-    required String statusMessage,
-  }) async {
-    final uid = currentUserUid;
-    final box = await Hive.openBox('settings_$uid');
-    await box.put('last_focus_category', category);
-    await box.put('last_focus_subject', focusSubject);
-    await box.put('last_status_message', statusMessage);
-  }
-
-  void _showMoldoPointPopup({
+  void showLegacyMoldoPointPopup({
     required int minutes,
     required int score,
     required int points,
@@ -549,158 +613,96 @@ class _TimerScreenState extends State<TimerScreen> {
     );
   }
 
+  void _showSessionOutcomeDialog({
+    required Duration focused,
+    required int points,
+    required List<SessionGoalOutcome> outcomes,
+  }) {
+    showDialog<void>(
+      context: context,
+      barrierColor: _c.black.withValues(alpha: 0.9),
+      barrierDismissible: false,
+      builder: (context) => PopScope(
+        canPop: false,
+        child: SegaDialog(
+          kicker: context.tr('session_result.kicker'),
+          title: context.tr(
+            'session_result.title',
+            args: [formatDurationShort(focused.inSeconds)],
+          ),
+          showCloseButton: false,
+          body: SizedBox(
+            width: MediaQuery.sizeOf(context).width * 0.82,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '+$points P',
+                  style: SegaTextStyles.pixelNumber.copyWith(color: _c.brand),
+                ),
+                const SizedBox(height: SegaSpacing.md),
+                for (final outcome in outcomes) ...[
+                  _SessionOutcomeRow(outcome: outcome),
+                  const SizedBox(height: SegaSpacing.sm),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            SegaButton(
+              label: context.tr('common.confirm'),
+              variant: SegaButtonVariant.brand,
+              onPressed: () {
+                Navigator.pop(context);
+                _viewModel.clearActiveSessionGoal();
+                setState(() => _activeSessionPlan = null);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _startStudyWithDialog() async {
-    await _loadGroupSettings();
+    if (_sessionGoals.isEmpty || _sessionChoice == null) {
+      await _loadSessionChoices();
+    }
+    if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) return;
 
-    String selectedCategory = _activeGroupId != null ? _currentCategory : '공부';
-    final subjectController = TextEditingController(text: _lastFocusSubject);
-    final messageController = TextEditingController(text: _lastStatusMessage);
-
-    if (!mounted) return;
-
-    showDialog(
+    final result = await showDialog<SessionStartResult>(
       context: context,
       barrierColor: _c.black.withValues(alpha: 0.8),
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setState) {
-            return SegaDialog(
-              kicker: _activeGroupId != null ? '모임 세션' : '개인 세션',
-              title: _activeGroupId != null ? '$_activeGroupName' : '몰두 세션 설정',
-              showCloseButton: true,
-              body: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_activeGroupId != null) ...[
-                      SegaCard(
-                        backgroundColor: _c.neutralPrimaryMedium,
-                        border: Border.all(color: _c.borderBrand, width: 1),
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          '모임 목표 적용 중\n• 오늘 총 목표: ${formatDurationShort(_activeGroupTargetSeconds ?? 0)}\n• 한 번의 집중 인터벌은 개인 레벨 기준입니다.',
-                          style: SegaTextStyles.caption.copyWith(
-                            color: _c.heading,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                    ] else ...[
-                      Text(
-                        '어떤 분야에 몰두하실 건가요?',
-                        style: SegaTextStyles.caption.copyWith(
-                          color: _c.body,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: ['공부', '개발', '독서', '디자인', '기타'].map((cat) {
-                          final isSelected = selectedCategory == cat;
-                          return GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                selectedCategory = cat;
-                              });
-                            },
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 150),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? _c.brand
-                                    : _c.neutralPrimarySoft,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? _c.brandStrong
-                                      : _c.borderDefault,
-                                  width: 1,
-                                ),
-                              ),
-                              child: Text(
-                                cat,
-                                style: SegaTextStyles.caption.copyWith(
-                                  color: isSelected ? _c.white : _c.bodySubtle,
-                                  fontWeight: isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 18),
-                    ],
-                    Text(
-                      '지금 할 일 (주제)',
-                      style: SegaTextStyles.caption.copyWith(
-                        color: _c.body,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SegaTextField(
-                      controller: subjectController,
-                      hint: '예: 수학 문제집 풀기, 플러터 코딩',
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      '한 줄 각오',
-                      style: SegaTextStyles.caption.copyWith(
-                        color: _c.body,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SegaTextField(
-                      controller: messageController,
-                      hint: '예: 1시간 동안 딴짓 금지!',
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                SegaButton(
-                  label: '취소',
-                  variant: SegaButtonVariant.ghost,
-                  onPressed: () => Navigator.pop(context),
-                ),
-                SegaButton(
-                  label: '시작하기',
-                  variant: SegaButtonVariant.brand,
-                  onPressed: () async {
-                    final subject = subjectController.text.trim();
-                    final message = messageController.text.trim();
-                    final focusSubject =
-                        subject.isNotEmpty ? subject : '열심히 몰두 중';
-                    final statusMessage = message.isNotEmpty ? message : '화이팅!';
-                    Navigator.pop(context);
-
-                    _saveQuickStartMemo(
-                      category: selectedCategory,
-                      focusSubject: focusSubject,
-                      statusMessage: statusMessage,
-                    );
-                    await _startStudySession(
-                      category: selectedCategory,
-                      focusSubject: focusSubject,
-                      statusMessage: statusMessage,
-                    );
-                  },
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => SessionStartSheet(
+        goals: _sessionGoals,
+        initialChoice: _sessionChoice!,
+        initialConfig:
+            _viewModel.lastSessionConfig ?? SessionConfig.defaultConfig(),
+      ),
     );
+    if (result == null || !mounted) return;
+
+    final choice = SessionStartResolver.resolve(
+      goals: result.goals,
+      savedChoice: result.choice,
+    );
+    final plan = SessionStartResolver.buildPlan(
+      goals: result.goals,
+      choice: choice,
+    );
+    await _viewModel.saveSessionConfig(result.config);
+    if (choice.shouldPersist) {
+      final box = await Hive.openBox('settings_$currentUserUid');
+      await box.put('last_session_start_choice_v1', choice.toMap());
+    }
+    if (!mounted) return;
+    setState(() {
+      _sessionGoals = result.goals;
+      if (choice.shouldPersist) {
+        _sessionChoice = choice;
+      }
+    });
+    await _startStudySession(plan);
   }
 
   Future<void> _prepareNotificationPermission() async {
@@ -778,46 +780,41 @@ class _TimerScreenState extends State<TimerScreen> {
     }
   }
 
-  Future<void> _startStudySession({
-    required String category,
-    required String focusSubject,
-    required String statusMessage,
-  }) async {
+  Future<void> _startStudySession(SessionStartPlan plan) async {
     await _prepareNotificationPermission();
     if (!mounted) return;
 
+    _activeSessionPlan = plan;
+    _viewModel.applyActiveSessionGoal(
+      plan.primaryGoal.targetSeconds,
+      isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
+    );
     _isLastSocialFocusing = true;
     _viewModel.startStudy();
 
-    _uploadSocialState(
+    await _uploadSocialState(
       isFocusing: true,
-      category: category,
-      focusSubject: focusSubject,
-      statusMessage: statusMessage,
+      category: '기타',
+      focusSubject: plan.primaryGoal.title,
+      statusMessage:
+          '${formatDurationShort(plan.primaryGoal.targetSeconds)} 목표로 집중 중',
       timerState: 'focusing',
       targetDurationMinutes: _viewModel.targetStudyTime.inMinutes,
       currentSessionStartTime: DateTime.now(),
+      targetGroupIds: plan.targetGroupIds,
     );
   }
 
   Future<void> _quickStartStudy() async {
-    await _loadGroupSettings();
-    if (!mounted) return;
-
-    final focusSubject = _activeGroupName != null
-        ? '$_activeGroupName 몰두'
-        : (_lastFocusSubject.trim().isNotEmpty
-            ? _lastFocusSubject.trim()
-            : '열심히 몰두 중');
-    final statusMessage = _lastStatusMessage.trim().isNotEmpty
-        ? _lastStatusMessage.trim()
-        : '화이팅!';
-
-    await _startStudySession(
-      category: _currentCategory,
-      focusSubject: focusSubject,
-      statusMessage: statusMessage,
+    if (_sessionGoals.isEmpty || _sessionChoice == null) {
+      await _loadSessionChoices();
+    }
+    if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) return;
+    final plan = SessionStartResolver.buildPlan(
+      goals: _sessionGoals,
+      choice: _sessionChoice!,
     );
+    await _startStudySession(plan);
   }
 
   Map<String, dynamic> _getPresetLabels() {
@@ -1091,7 +1088,7 @@ class _TimerScreenState extends State<TimerScreen> {
                                 ),
                                 const SizedBox(height: 6),
                                 SizedBox(
-                                  width: 56,
+                                  width: 72,
                                   child: Text(
                                     item['label'],
                                     style: SegaTextStyles.caption.copyWith(
@@ -1103,8 +1100,7 @@ class _TimerScreenState extends State<TimerScreen> {
                                           isSelected ? _c.brand : _c.bodySubtle,
                                     ),
                                     textAlign: TextAlign.center,
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 1,
+                                    maxLines: 2,
                                   ),
                                 ),
                               ],
@@ -1122,41 +1118,57 @@ class _TimerScreenState extends State<TimerScreen> {
                     fullWidth: true,
                     onPressed: () async {
                       Navigator.pop(context); // 바텀 시트 닫기
-                      final elapsedMinutes =
-                          _viewModel.elapsedStudyTime.inMinutes == 0
-                              ? 1
-                              : _viewModel.elapsedStudyTime.inMinutes;
+                      final sessionFocused = _viewModel.getTotalStudyTime() +
+                          _viewModel.elapsedStudyTime;
+                      final elapsedMinutes = sessionFocused.inMinutes;
                       final points = elapsedMinutes * selectedScore;
 
-                      // 모임 보스 레이드 타격 처리
                       final uid = currentUserUid;
                       final service = SocialServiceFactory.create();
-
-                      if (_activeGroupId != null &&
-                          _viewModel.isGroupRuleApplied) {
-                        await service.attackBoss(_activeGroupId!, points, uid);
+                      final activePlan = _activeSessionPlan;
+                      for (final groupGoal in activePlan?.targetGroups ??
+                          const <SessionGoal>[]) {
+                        await service.attackBoss(
+                          groupGoal.groupId!,
+                          points,
+                          uid,
+                        );
                       }
 
-                      await _viewModel.finishSession(selectedScore);
-
                       _isLastSocialFocusing = false;
+                      await _viewModel.finishSession(selectedScore);
+                      final todayFocused = Duration(
+                        minutes: await _viewModel.getTodayTotalStudyMinutes(),
+                      );
+                      final groupFocusTotals = await _recordGroupFocus(
+                        activePlan?.targetGroupIds ?? const {},
+                        sessionFocused,
+                      );
+                      final outcomes = (activePlan?.resultGoals ?? const [])
+                          .map(
+                            (goal) => calculateSessionOutcomes(
+                              focused: focusedDurationForGoal(
+                                goal: goal,
+                                todayFocused: todayFocused,
+                                sessionFocused: sessionFocused,
+                                groupFocusSeconds: groupFocusTotals,
+                              ),
+                              goals: [goal],
+                            ).single,
+                          )
+                          .toList(growable: false);
+
                       await _uploadSocialState(
                         isFocusing: false,
-                        timerState: 'breaking',
-                        targetDurationMinutes:
-                            _viewModel.currentBreakDuration.inMinutes,
-                        currentSessionStartTime: DateTime.now(),
+                        timerState: 'idle',
+                        targetGroupIds: const {},
                       );
 
                       if (mounted) {
-                        _showMoldoPointPopup(
-                          minutes: elapsedMinutes,
-                          score: selectedScore,
+                        _showSessionOutcomeDialog(
+                          focused: sessionFocused,
                           points: points,
-                          groupId: _viewModel.isGroupRuleApplied
-                              ? _activeGroupId
-                              : null,
-                          damage: _viewModel.isGroupRuleApplied ? points : null,
+                          outcomes: outcomes,
                         );
                       }
                     },
@@ -1210,7 +1222,7 @@ class _TimerScreenState extends State<TimerScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '${formatDurationShort(_viewModel.targetGoalSeconds)} 목표를 달성했습니다. 보상은 지급됐고, 원하면 같은 레벨 인터벌로 계속 몰두할 수 있어요.',
+                  '${formatDurationShort(_viewModel.effectiveTargetGoalSeconds)} 목표를 달성했습니다. 보상은 지급됐고, 원하면 같은 레벨 인터벌로 계속 몰두할 수 있어요.',
                   textAlign: TextAlign.center,
                   style: SegaTextStyles.bodySmall.copyWith(
                     color: _c.bodySubtle,
@@ -1269,7 +1281,7 @@ class _TimerScreenState extends State<TimerScreen> {
         primaryText = '바로 시작';
         primaryAction = () => _quickStartStudy();
         primaryVariant = SegaButtonVariant.brand;
-        secondaryText = '주제 설정';
+        secondaryText = '목표 선택';
         secondaryAction = () => _startStudyWithDialog();
         secondaryVariant =
             isLight ? SegaButtonVariant.brand : SegaButtonVariant.dark;
@@ -1384,7 +1396,6 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   Widget _buildSummaryCard(SessionConfig config) {
-    final isGroup = _viewModel.isGroupRuleApplied && _activeGroupId != null;
     final displayFocus = config.focusMinutes;
 
     final breakMin = config.breakMin;
@@ -1396,9 +1407,22 @@ class _TimerScreenState extends State<TimerScreen> {
     if (config.preset == 'hyper') presetName = '초몰두';
     if (config.preset == 'custom') presetName = '사용자 정의';
 
-    final ruleLabel = isGroup
-        ? '${_activeGroupName ?? "모임방"} 하루 목표 적용'
-        : '$presetName · 성장 코칭';
+    SessionGoal? selectedGoal;
+    for (final goal in _sessionGoals) {
+      if (goal.id == _sessionChoice?.selectedGoalId) {
+        selectedGoal = goal;
+        break;
+      }
+    }
+    final ruleLabel = selectedGoal == null
+        ? '$presetName · 성장 코칭'
+        : '${selectedGoal.title} · ${formatDurationShort(selectedGoal.targetSeconds)}';
+    final targetGroupNames = _sessionGoals
+        .where((goal) =>
+            goal.groupId != null &&
+            (_sessionChoice?.targetGroupIds.contains(goal.groupId) ?? false))
+        .map((goal) => goal.title)
+        .toList(growable: false);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1410,6 +1434,16 @@ class _TimerScreenState extends State<TimerScreen> {
             variant: SegaBadgeVariant.warning,
             pill: true,
           ),
+          if (targetGroupNames.isNotEmpty) ...[
+            const SizedBox(height: SegaSpacing.xs),
+            Text(
+              context.tr(
+                'session_start.sharing_with',
+                args: [targetGroupNames.join(' · ')],
+              ),
+              style: SegaTextStyles.caption.copyWith(color: _c.bodySubtle),
+            ),
+          ],
           const SizedBox(height: 22),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -1460,7 +1494,8 @@ class _TimerScreenState extends State<TimerScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        formatDurationShort(_viewModel.targetGoalSeconds),
+                        formatDurationShort(
+                            _viewModel.effectiveTargetGoalSeconds),
                         style: SegaTextStyles.h6.copyWith(
                           color: _c.heading,
                         ),
@@ -1512,9 +1547,20 @@ class _TimerScreenState extends State<TimerScreen> {
         final config =
             _viewModel.lastSessionConfig ?? SessionConfig.defaultConfig();
         // 설정이 완료되지 않은 상태(0초)로 진입 시, 설정 유도 Empty State 화면 노출
-        final totalStudy = _viewModel.getTotalStudyTime();
+        final todayKey = DateTime.now().toIso8601String().substring(0, 10);
+        final savedToday =
+            datas.values.where((data) => data.date == todayKey).fold<Duration>(
+                  Duration.zero,
+                  (total, data) =>
+                      total + _viewModel.stringToDuration(data.totalStudyTime),
+                );
+        final currentSession =
+            _viewModel.getTotalStudyTime() + _viewModel.elapsedStudyTime;
+        final totalStudy = _viewModel.activeSessionGoalIsOneTime
+            ? currentSession
+            : savedToday + currentSession;
         final dailyGoalDuration =
-            Duration(seconds: _viewModel.targetGoalSeconds);
+            Duration(seconds: _viewModel.effectiveTargetGoalSeconds);
         final goalAchievement = dailyGoalDuration.inSeconds > 0
             ? (totalStudy.inSeconds / dailyGoalDuration.inSeconds * 100)
             : 0.0;
@@ -1626,24 +1672,6 @@ class _TimerScreenState extends State<TimerScreen> {
                           ],
                         ),
                       ),
-                      SegaButton(
-                        label: _showDetailedSettings ? '닫기' : '설정',
-                        variant: _showDetailedSettings
-                            ? SegaButtonVariant.warning
-                            : SegaButtonVariant.ghost,
-                        size: SegaButtonSize.sm,
-                        onPressed: () {
-                          setState(() {
-                            _showDetailedSettings = !_showDetailedSettings;
-                          });
-                        },
-                      ),
-                      SegaButton(
-                        label: '기록',
-                        variant: SegaButtonVariant.ghost,
-                        size: SegaButtonSize.sm,
-                        onPressed: widget.onMyPage,
-                      ),
                     ],
                   ),
                   const SizedBox(height: 22),
@@ -1655,23 +1683,7 @@ class _TimerScreenState extends State<TimerScreen> {
                     child: Column(
                       children: [
                         if (_viewModel.currentPhase == TimerPhase.idle) ...[
-                          AnimatedCrossFade(
-                            firstChild: _buildSummaryCard(config),
-                            secondChild: TimerSettingPanel(
-                              viewModel: _viewModel,
-                              activeGroupId: _activeGroupId,
-                              activeGroupTargetSeconds:
-                                  _activeGroupTargetSeconds,
-                              activeGroupName: _activeGroupName,
-                            ),
-                            crossFadeState: _showDetailedSettings
-                                ? CrossFadeState.showSecond
-                                : CrossFadeState.showFirst,
-                            duration: const Duration(milliseconds: 300),
-                            firstCurve: Curves.easeInOut,
-                            secondCurve: Curves.easeInOut,
-                            sizeCurve: Curves.easeInOut,
-                          ),
+                          _buildSummaryCard(config),
                         ] else if (_viewModel.currentPhase ==
                             TimerPhase.breakReady) ...[
                           SizedBox(
@@ -2033,6 +2045,66 @@ class CircularTimerPainter extends CustomPainter {
   }
 }
 
+class _SessionOutcomeRow extends StatelessWidget {
+  const _SessionOutcomeRow({required this.outcome});
+
+  final SessionGoalOutcome outcome;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    final detail = outcome.overtime > Duration.zero
+        ? '+${formatDurationShort(outcome.overtime.inSeconds)}'
+        : outcome.isAchieved
+            ? context.tr('session_result.achieved')
+            : context.tr(
+                'session_result.remaining',
+                args: [formatDurationShort(outcome.remaining.inSeconds)],
+              );
+    return SegaCard(
+      backgroundColor: c.neutralPrimaryMedium,
+      padding: const EdgeInsets.all(SegaSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  outcome.goal.title,
+                  style: SegaTextStyles.bodySmall.copyWith(
+                    color: c.heading,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              Text(
+                '${outcome.progressPercent}%',
+                style: SegaTextStyles.caption.copyWith(color: c.brand),
+              ),
+            ],
+          ),
+          const SizedBox(height: SegaSpacing.xs),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(SegaSpacing.radiusFull),
+            child: LinearProgressIndicator(
+              value: outcome.progress,
+              minHeight: 8,
+              backgroundColor: c.neutralPrimarySoft,
+              valueColor: AlwaysStoppedAnimation(c.brand),
+            ),
+          ),
+          const SizedBox(height: SegaSpacing.xs),
+          Text(
+            detail,
+            style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class BreakTimeRouletteWidget extends StatefulWidget {
   final Duration targetDuration;
   final VoidCallback onFinished;
@@ -2214,16 +2286,10 @@ class _RewardChip extends StatelessWidget {
 
 class TimerSettingPanel extends StatelessWidget {
   final TimerViewModel viewModel;
-  final String? activeGroupId;
-  final int? activeGroupTargetSeconds;
-  final String? activeGroupName;
 
   const TimerSettingPanel({
     super.key,
     required this.viewModel,
-    this.activeGroupId,
-    this.activeGroupTargetSeconds,
-    this.activeGroupName,
   });
 
   static const int _normalFocusMinSeconds = 5 * 60;
@@ -2303,7 +2369,6 @@ class TimerSettingPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     final config = viewModel.lastSessionConfig ?? SessionConfig.defaultConfig();
-    final disabled = viewModel.isGroupRuleApplied && activeGroupId != null;
     final isTestPreset = config.focusSeconds == 15 &&
         viewModel.targetGoalSeconds == 60 &&
         config.preset == 'test';
@@ -2311,70 +2376,7 @@ class TimerSettingPanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (activeGroupId != null) ...[
-          SegaCard(
-            backgroundColor: c.neutralPrimaryMedium,
-            border: viewModel.isGroupRuleApplied
-                ? Border.all(color: c.borderBrand, width: 1)
-                : null,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Icon(Icons.group_rounded, color: c.brand, size: 18),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${activeGroupName ?? "모임방"} 공동 룰 적용',
-                              overflow: TextOverflow.ellipsis,
-                              style: SegaTextStyles.bodySmall.copyWith(
-                                color: c.heading,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Switch(
-                      value: viewModel.isGroupRuleApplied,
-                      activeThumbColor: c.brand,
-                      activeTrackColor: c.brandSoft,
-                      inactiveThumbColor: c.bodySubtle,
-                      inactiveTrackColor: c.neutralPrimarySoft,
-                      onChanged: (val) async {
-                        await viewModel.setGroupRuleApplied(val);
-                        if (val && activeGroupTargetSeconds != null) {
-                          await viewModel.changeTargetGoalSeconds(
-                              activeGroupTargetSeconds!);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  viewModel.isGroupRuleApplied
-                      ? '• 모임은 오늘 총 목표만 적용합니다. 한 사이클 집중 시간은 개인 설정을 유지해요.'
-                      : '• 모임 목표를 끄면 개인 목표로 진행합니다. 세션 완료 시 모임 보스를 타격하지 않습니다.',
-                  style: SegaTextStyles.caption.copyWith(
-                    color:
-                        viewModel.isGroupRuleApplied ? c.heading : c.bodySubtle,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
-        _testPresetCard(selected: isTestPreset, disabled: disabled, c: c),
+        _testPresetCard(selected: isTestPreset, disabled: false, c: c),
         const SizedBox(height: 14),
         _settingCard(
           c: c,
@@ -2480,17 +2482,14 @@ class TimerSettingPanel extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    disabled ? '모임 오늘 목표' : '오늘 총 목표',
+                    '오늘 총 목표',
                     style: SegaTextStyles.bodySmall.copyWith(
                       color: c.heading,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   Text(
-                    formatDurationShort(disabled
-                        ? (activeGroupTargetSeconds ??
-                            viewModel.targetGoalSeconds)
-                        : viewModel.targetGoalSeconds),
+                    formatDurationShort(viewModel.targetGoalSeconds),
                     style: SegaTextStyles.h5.copyWith(
                       color: c.brand,
                     ),
@@ -2514,69 +2513,61 @@ class TimerSettingPanel extends StatelessWidget {
                 ),
                 child: Slider(
                   value: _clampedSliderValue(
-                    disabled
-                        ? (activeGroupTargetSeconds ??
-                            viewModel.targetGoalSeconds)
-                        : viewModel.targetGoalSeconds,
+                    viewModel.targetGoalSeconds,
                     _normalGoalMinSeconds,
                     _normalGoalMaxSeconds,
                   ),
                   min: _normalGoalMinSeconds.toDouble(),
                   max: _normalGoalMaxSeconds.toDouble(),
                   divisions: 66,
-                  onChanged: disabled
-                      ? null
-                      : (val) {
-                          viewModel.changeTargetGoalSeconds(
-                            (val / 300).round() * 300,
-                          );
-                        },
+                  onChanged: (val) {
+                    viewModel.changeTargetGoalSeconds(
+                      (val / 300).round() * 300,
+                    );
+                  },
                 ),
               ),
-              if (!disabled)
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    _PresetChip(
-                      label: '30분',
-                      seconds: 1800,
-                      current: viewModel.targetGoalSeconds,
-                      onTap: () => viewModel.changeTargetGoalSeconds(1800),
-                    ),
-                    _PresetChip(
-                      label: '1시간',
-                      seconds: 3600,
-                      current: viewModel.targetGoalSeconds,
-                      onTap: () => viewModel.changeTargetGoalSeconds(3600),
-                    ),
-                    _PresetChip(
-                      label: '2시간',
-                      seconds: 7200,
-                      current: viewModel.targetGoalSeconds,
-                      onTap: () => viewModel.changeTargetGoalSeconds(7200),
-                    ),
-                    _PresetChip(
-                      label: '3시간',
-                      seconds: 10800,
-                      current: viewModel.targetGoalSeconds,
-                      onTap: () => viewModel.changeTargetGoalSeconds(10800),
-                    ),
-                    _PresetChip(
-                      label: '4시간',
-                      seconds: 14400,
-                      current: viewModel.targetGoalSeconds,
-                      onTap: () => viewModel.changeTargetGoalSeconds(14400),
-                    ),
-                  ],
-                ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                alignment: WrapAlignment.center,
+                children: [
+                  _PresetChip(
+                    label: '30분',
+                    seconds: 1800,
+                    current: viewModel.targetGoalSeconds,
+                    onTap: () => viewModel.changeTargetGoalSeconds(1800),
+                  ),
+                  _PresetChip(
+                    label: '1시간',
+                    seconds: 3600,
+                    current: viewModel.targetGoalSeconds,
+                    onTap: () => viewModel.changeTargetGoalSeconds(3600),
+                  ),
+                  _PresetChip(
+                    label: '2시간',
+                    seconds: 7200,
+                    current: viewModel.targetGoalSeconds,
+                    onTap: () => viewModel.changeTargetGoalSeconds(7200),
+                  ),
+                  _PresetChip(
+                    label: '3시간',
+                    seconds: 10800,
+                    current: viewModel.targetGoalSeconds,
+                    onTap: () => viewModel.changeTargetGoalSeconds(10800),
+                  ),
+                  _PresetChip(
+                    label: '4시간',
+                    seconds: 14400,
+                    current: viewModel.targetGoalSeconds,
+                    onTap: () => viewModel.changeTargetGoalSeconds(14400),
+                  ),
+                ],
+              ),
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  disabled
-                      ? '모임에서는 오늘 총 목표만 동기화됩니다.'
-                      : '총 목표를 바꿔도 한 사이클 집중 시간은 바뀌지 않습니다.',
+                  '총 목표를 바꿔도 한 사이클 집중 시간은 바뀌지 않습니다.',
                   style: SegaTextStyles.caption.copyWith(
                     color: c.bodySubtle,
                   ),

@@ -4,7 +4,6 @@ import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
-import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/ui/settings/game/distraction_slasher_game.dart';
 import 'package:moldo/ui/settings/game/stroop_matcher_game.dart';
 import 'package:moldo/ui/settings/game/breathe_sync_game.dart';
@@ -13,7 +12,6 @@ import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/ui/widget/sega_badge.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
-import 'package:moldo/ui/widget/sega_dialog.dart';
 
 class GameZoneScreen extends StatefulWidget {
   const GameZoneScreen({super.key});
@@ -49,10 +47,7 @@ class _StroopGameInfo {
 }
 
 class _GameZoneScreenState extends State<GameZoneScreen> {
-  late SocialService _socialService;
   String _myUid = 'local_test_user';
-  String? _activeGroupId;
-  String _nickname = '몰두 메이트';
 
   int _slasherBest = 0;
   int _stroopBest = 0;
@@ -121,11 +116,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
   Future<void> _loadUserDataAndScores() async {
     _myUid = currentUserUid;
 
-    _socialService = SocialServiceFactory.create();
-
     final box = await Hive.openBox('settings_$_myUid');
-    _activeGroupId = box.get('active_group_id') as String?;
-    _nickname = box.get('nickname', defaultValue: '몰두 메이트') as String;
 
     setState(() {
       _slasherBest = box.get('game_high_score_slasher', defaultValue: 0) as int;
@@ -135,43 +126,16 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
     });
   }
 
-  Future<void> _updateHighScore(
-      String key, int newScore, String gameId, String gameName) async {
+  Future<void> _updateHighScore(String key, int newScore) async {
     final box = await Hive.openBox('settings_$_myUid');
     final currentBest = box.get(key, defaultValue: 0) as int;
 
-    // 점수 비례 보스 데미지 타격 처리 (P1)
-    if (_activeGroupId != null && newScore > 0) {
-      final damage = (newScore / 10).floor();
-      if (damage > 0) {
-        await _socialService.attackBoss(_activeGroupId!, damage, _myUid);
-        if (mounted) {
-          AppToast.show(context, '💥 두뇌 훈련으로 보스에게 $damage 데미지를 입혔습니다!',
-              type: AppToastType.success);
-        }
-      }
-    }
-
     if (newScore > currentBest) {
       await box.put(key, newScore);
-
-      // 상태 갱신
       await _loadUserDataAndScores();
-
-      // 활성화된 그룹이 있다면 스코어 서버에 전송
-      if (_activeGroupId != null) {
-        await _socialService.reportGameScore(
-            _activeGroupId!, _myUid, gameId, newScore);
-
-        // 자랑하기 팝업 호출
-        if (mounted) {
-          _showShareDialog(gameName, newScore);
-        }
-      } else {
-        if (mounted) {
-          AppToast.show(context, '🎉 개인 최고 기록 경신! 💎 $newScore점 달성!',
-              type: AppToastType.success);
-        }
+      if (mounted) {
+        AppToast.show(context, '🎉 개인 최고 기록 경신! 💎 $newScore점 달성!',
+            type: AppToastType.success);
       }
     } else {
       if (mounted) {
@@ -182,81 +146,31 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
     }
   }
 
-  void _showShareDialog(String gameName, int score) {
-    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    showDialog(
-      context: context,
-      barrierColor: c.dark.withValues(alpha: 0.6),
-      builder: (dialogContext) {
-        return SegaDialog(
-          title: '최고 기록 경신! 🏆',
-          body: Text(
-            '\'$gameName\'에서 물례 $score점을 기록하여 최고점을 돌파했습니다!\n모임방 멤버들에게 자랑하고 분위기를 띄워볼까요?',
-            style: SegaTextStyles.bodySmall.copyWith(color: c.body),
-          ),
-          actions: [
-            SegaButton(
-              label: '아니오',
-              variant: SegaButtonVariant.ghost,
-              onPressed: () => Navigator.pop(dialogContext),
-            ),
-            SegaButton(
-              label: '자랑하기 📣',
-              variant: SegaButtonVariant.brand,
-              onPressed: () async {
-                Navigator.pop(dialogContext);
-                final activeGroupId = _activeGroupId;
-                if (activeGroupId == null) return;
-
-                final sysMsg =
-                    '🚨 몰두 시스템: $_nickname 메이트가 \'$gameName\'에서 $score점을 기록하여 새로운 집중 강자로 등극했습니다! 🏆';
-                await _socialService.postGuestbookMessage(
-                  activeGroupId,
-                  'system',
-                  '🚨 몰두 시스템',
-                  sysMsg,
-                );
-                if (!mounted) return;
-
-                AppToast.show(context, '📣 모임방 방명록 피드에 점수를 자랑했습니다!',
-                    type: AppToastType.success);
-              },
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   void _startGame(_StroopGameInfo gameInfo) {
     Widget gameScreen;
     if (gameInfo.gameId == 'slasher') {
       gameScreen = DistractionSlasherScreen(
-        groupId: _activeGroupId ?? 'none',
+        groupId: 'none',
         myUid: _myUid,
-        onGameComplete: (score) => _updateHighScore(
-            gameInfo.localKey, score, gameInfo.gameId, gameInfo.title),
+        onGameComplete: (score) => _updateHighScore(gameInfo.localKey, score),
       );
     } else if (gameInfo.gameId == 'stroop') {
       gameScreen = StroopMatcherScreen(
-        groupId: _activeGroupId ?? 'none',
+        groupId: 'none',
         myUid: _myUid,
-        onGameComplete: (score) => _updateHighScore(
-            gameInfo.localKey, score, gameInfo.gameId, gameInfo.title),
+        onGameComplete: (score) => _updateHighScore(gameInfo.localKey, score),
       );
     } else if (gameInfo.gameId == 'match') {
       gameScreen = CardMatchScreen(
-        groupId: _activeGroupId ?? 'none',
+        groupId: 'none',
         myUid: _myUid,
-        onGameComplete: (score) => _updateHighScore(
-            gameInfo.localKey, score, gameInfo.gameId, gameInfo.title),
+        onGameComplete: (score) => _updateHighScore(gameInfo.localKey, score),
       );
     } else {
       gameScreen = BreatheSyncScreen(
-        groupId: _activeGroupId ?? 'none',
+        groupId: 'none',
         myUid: _myUid,
-        onGameComplete: (score) => _updateHighScore(
-            gameInfo.localKey, score, gameInfo.gameId, gameInfo.title),
+        onGameComplete: (score) => _updateHighScore(gameInfo.localKey, score),
       );
     }
 

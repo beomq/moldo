@@ -486,14 +486,6 @@ class FirebaseSocialService implements SocialService {
         'members': updatedMembers,
       });
     });
-
-    // 내 로컬에서도 가입중인 그룹 상태 해제
-    final userBox = await Hive.openBox('settings_$uid');
-    if (userBox.get('active_group_id') == groupId) {
-      await userBox.delete('active_group_id');
-      await userBox.delete('active_group_target_minutes');
-      await userBox.delete('active_group_name');
-    }
   }
 
   @override
@@ -1438,13 +1430,6 @@ class MockSocialService implements SocialService {
       _mockGroups[index] = group.copyWith(members: updatedMembers);
       _broadcastGroups();
       _triggerGroupDetailUpdate(groupId);
-    }
-
-    final box = await Hive.openBox('settings_$uid');
-    if (box.get('active_group_id') == groupId) {
-      await box.delete('active_group_id');
-      await box.delete('active_group_target_minutes');
-      await box.delete('active_group_name');
     }
   }
 
