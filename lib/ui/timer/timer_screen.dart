@@ -217,8 +217,8 @@ class _TimerScreenState extends State<TimerScreen> {
         await _persistWatchReceipt(command.commandId);
         return;
       }
-      await _watchDispatcher.dispatch(command);
       await _persistWatchReceipt(command.commandId);
+      await _watchDispatcher.dispatch(command);
       await _publishWatchState(force: true);
     } on Object catch (error) {
       if (command != null) {
@@ -226,6 +226,7 @@ class _TimerScreenState extends State<TimerScreen> {
           await _persistWatchReceipt(command.commandId);
         } else {
           _watchCommandGate.forget(command.commandId);
+          await _removeWatchReceipt(command.commandId);
         }
       }
       debugPrint('[WatchTimer] 명령 처리 실패: $error');
@@ -242,6 +243,14 @@ class _TimerScreenState extends State<TimerScreen> {
       'watch_command_receipts_v1',
       receipts.skip(max(0, receipts.length - 500)).toList(growable: false),
     );
+  }
+
+  Future<void> _removeWatchReceipt(String commandId) async {
+    final box = await Hive.openBox('settings_$currentUserUid');
+    final receipts = List<String>.from(
+      box.get('watch_command_receipts_v1') as Iterable? ?? const [],
+    )..remove(commandId);
+    await box.put('watch_command_receipts_v1', receipts);
   }
 
   Future<void> _startFromWatch(SessionConfig? config) async {
