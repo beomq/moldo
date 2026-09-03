@@ -468,42 +468,55 @@ class FirebaseSocialService implements SocialService {
       }
       final rawGroup = snapshot.data() as Map<String, dynamic>;
       final group = MoldoGroup.fromMap(rawGroup);
-      final checkedInToday = rawGroup['checkedInDate'] == today
-          ? List<String>.from(group.checkedInMembers)
-          : <String>[];
+      if (!group.members.contains(uid)) {
+        throw FirebaseException(
+          plugin: 'cloud_firestore',
+          message: '모임 멤버만 출석할 수 있습니다.',
+        );
+      }
+      final attendanceRef =
+          docRef.collection('attendanceLedger').doc('${today}_$uid');
+      final attendanceSnapshot = await transaction.get(attendanceRef);
       final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
       final userDocRef = _firestore.collection('users').doc(uid);
       final userSnapshot = await transaction.get(userDocRef);
       var userGems = userSnapshot.data()?['gems'] as int? ?? 0;
-      if (checkedInToday.contains(uid)) {
+      if (attendanceSnapshot.exists) {
         return userGems;
       }
-      checkedInToday.add(uid);
 
       if (isLate) {
-        updatedGuestbook.add({
-          'uid': 'system',
-          'nickname': '🚨 몰두 시스템',
-          'message':
-              '$nickname 님이 모임에 지각하여 벌금 💎${group.penaltyGems} 차감되었습니다. 😭',
-          'time': DateTime.now().toIso8601String(),
-        });
         userGems = max(0, userGems - group.penaltyGems);
       } else {
-        updatedGuestbook.add({
-          'uid': 'system',
-          'nickname': '🚨 몰두 시스템',
-          'message': '$nickname 님이 오늘 모임방에 출석 완료! 🌱 (출석 보상 💎5 지급)',
-          'time': DateTime.now().toIso8601String(),
-        });
         userGems += 5;
       }
 
-      transaction.update(docRef, {
-        'checkedInMembers': checkedInToday,
-        'checkedInDate': today,
-        'guestbook': updatedGuestbook,
+      transaction.set(attendanceRef, {
+        'uid': uid,
+        'attendanceDay': today,
+        'isLate': isLate,
+        'createdAt': FieldValue.serverTimestamp(),
       });
+      final currentStateDay = rawGroup['checkedInDate'] as String? ?? '';
+      if (today.compareTo(currentStateDay) >= 0) {
+        final checkedInForDay = currentStateDay == today
+            ? List<String>.from(rawGroup['checkedInMembers'] ?? const [])
+            : <String>[];
+        if (!checkedInForDay.contains(uid)) checkedInForDay.add(uid);
+        updatedGuestbook.add({
+          'uid': 'system',
+          'nickname': '🚨 몰두 시스템',
+          'message': isLate
+              ? '$nickname 님이 모임에 지각하여 벌금 💎${group.penaltyGems} 차감되었습니다. 😭'
+              : '$nickname 님이 오늘 모임방에 출석 완료! 🌱 (출석 보상 💎5 지급)',
+          'time': DateTime.now().toIso8601String(),
+        });
+        transaction.update(docRef, {
+          'checkedInMembers': checkedInForDay,
+          'checkedInDate': today,
+          'guestbook': updatedGuestbook,
+        });
+      }
 
       transaction.set(
           userDocRef,
@@ -514,6 +527,19 @@ class FirebaseSocialService implements SocialService {
       return userGems;
     });
 
+    final attendanceLedger = await docRef
+        .collection('attendanceLedger')
+        .where('uid', isEqualTo: uid)
+        .orderBy('attendanceDay', descending: true)
+        .limit(450)
+        .get();
+    if (attendanceLedger.docs.length > 400) {
+      final batch = _firestore.batch();
+      for (final expired in attendanceLedger.docs.skip(400)) {
+        batch.delete(expired.reference);
+      }
+      await batch.commit();
+    }
     await userBox.put('moldo_gems', serverGems);
   }
 
