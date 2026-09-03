@@ -1410,16 +1410,20 @@ class _TimerScreenState extends State<TimerScreen> {
       _isLastSocialFocusing = true;
       _viewModel.startStudy();
       await _persistActiveSession(force: true);
-      await _uploadSocialState(
-        isFocusing: true,
-        category: '기타',
-        focusSubject: plan.primaryGoal.title,
-        statusMessage:
-            '${formatDurationShort(plan.primaryGoal.targetSeconds)} 목표로 집중 중',
-        timerState: 'focusing',
-        targetDurationMinutes: _viewModel.targetStudyTime.inMinutes,
-        currentSessionStartTime: DateTime.now(),
-        targetGroupIds: plan.targetGroupIds,
+      unawaited(
+        _uploadSocialState(
+          isFocusing: true,
+          category: '기타',
+          focusSubject: plan.primaryGoal.title,
+          statusMessage:
+              '${formatDurationShort(plan.primaryGoal.targetSeconds)} 목표로 집중 중',
+          timerState: 'focusing',
+          targetDurationMinutes: _viewModel.targetStudyTime.inMinutes,
+          currentSessionStartTime: DateTime.now(),
+          targetGroupIds: plan.targetGroupIds,
+        ).onError((error, stackTrace) {
+          debugPrint('[SessionStart] 소셜 상태 동기화 실패: $error');
+        }),
       );
     } finally {
       _isStartingSession = false;
