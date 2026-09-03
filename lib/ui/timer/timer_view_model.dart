@@ -81,6 +81,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   DateTime? _phaseDeadline;
   Duration _phaseBaseElapsed = Duration.zero;
   Duration _phaseBaseRemaining = Duration.zero;
+  int _timerGeneration = 0;
 
   DateTime? get phaseDeadline => _phaseDeadline;
 
@@ -272,6 +273,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // 타이머 세션 초기화 (대기 상태로 롤백)
   void reset() {
+    ++_timerGeneration;
     _timer?.cancel();
     _liveActivityManager.stopLiveActivity();
     _notificationManager.cancelActiveTimerNotifications();
@@ -305,6 +307,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // 공부 시작 (focusing 진입)
   void startStudy() {
+    final generation = ++_timerGeneration;
     _notificationManager.cancelNotification(301);
     if (currentPhase == TimerPhase.breaking && studyAndBreakTime.isNotEmpty) {
       _timer?.cancel();
@@ -350,7 +353,12 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
         _liveActivityManager.stopLiveActivity();
 
-        if (await _hasReachedDailyGoalInCurrentRun()) {
+        final reachedGoal = await _hasReachedDailyGoalInCurrentRun();
+        if (generation != _timerGeneration ||
+            currentPhase != TimerPhase.focusing) {
+          return;
+        }
+        if (reachedGoal) {
           currentPhase = TimerPhase.completed;
           hasFinishedTriggered = true;
           _notificationManager.showNotification(
@@ -378,7 +386,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
         // 집중이 끝나면 랜덤 휴식 시간을 확정한 뒤 자동으로 휴식을 시작한다.
         Timer(const Duration(milliseconds: 1200), () {
-          if (currentPhase == TimerPhase.breakReady) {
+          if (generation == _timerGeneration &&
+              currentPhase == TimerPhase.breakReady) {
             startBreakTime();
           }
         });
@@ -391,6 +400,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // 휴식 시작 (breaking 진입)
   void startBreakTime() {
+    ++_timerGeneration;
     _timer?.cancel();
 
     if (currentPhase == TimerPhase.focusing ||
@@ -448,6 +458,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // 일시정지 (pausedFocus / pausedBreak 진입)
   void pause() {
+    ++_timerGeneration;
     if (currentPhase == TimerPhase.focusing) {
       currentPhase = TimerPhase.pausedFocus;
     } else if (currentPhase == TimerPhase.breaking) {
@@ -512,6 +523,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     required String rewardDay,
     required List<GoalRewardInput> goals,
   }) async {
+    ++_timerGeneration;
     pause();
     _liveActivityManager.stopLiveActivity(); // 다이나믹 아일랜드 즉시 종료
 
@@ -579,7 +591,10 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
         'quest_progress_1': qProg1 + focusMinutes,
         'quest_progress_2': qProg2 + 1,
         'quest_progress_3': qProg3 + (isInterval ? 1 : 0),
-        questSettlementsKey: questSettlements.toList(growable: false),
+        questSettlementsKey: questSettlements
+            .toList(growable: false)
+            .skip(max(0, questSettlements.length - 500))
+            .toList(growable: false),
       });
     }
 
@@ -883,27 +898,16 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
               startBreakTime();
             } else {
               // 휴식 시간까지 모두 끝난 경우
-              final overBreakTime = remainingOverTime - breakTime;
               elapsedBreakTime += breakTime;
               breakTime = Duration.zero;
               studyAndBreakTime.add(elapsedBreakTime);
               elapsedBreakTime = Duration.zero;
 
-              // 다시 공부 자동 시작 (공부 시간 targetStudyTime으로 설정)
+              // 휴식 이후 새 집중은 사용자 확인 전 자동 시작하지 않는다.
               time = targetStudyTime;
-              if (time > overBreakTime) {
-                time -= overBreakTime;
-                elapsedStudyTime += overBreakTime;
-                startStudy();
-              } else {
-                elapsedStudyTime += time;
-                time = Duration.zero;
-                studyAndBreakTime.add(elapsedStudyTime);
-                elapsedStudyTime = Duration.zero;
-                currentPhase = TimerPhase.completed;
-                hasFinishedTriggered = true;
-                notifyListeners();
-              }
+              currentPhase = TimerPhase.pausedFocus;
+              hasFinishedTriggered = true;
+              notifyListeners();
             }
           } else {
             // 시간 보정 적용 후 타이머 계속 진행
@@ -914,26 +918,17 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
         } else if (currentPhase == TimerPhase.breaking) {
           if (difference >= _suspendTimeLeft!) {
             // 백그라운드 동안 이미 쉬는 시간이 다 끝난 경우
-            final remainingOverTime = difference - _suspendTimeLeft!;
             elapsedBreakTime += _suspendTimeLeft!;
             breakTime = Duration.zero;
 
             studyAndBreakTime.add(elapsedBreakTime);
             elapsedBreakTime = Duration.zero;
 
-            // 공부 자동 시작하고 초과 경과한 만큼 공부 시간에서 차감 및 진행
+            // 휴식 이후 새 집중은 사용자 확인 전 자동 시작하지 않는다.
             time = targetStudyTime;
-            if (time > remainingOverTime) {
-              time -= remainingOverTime;
-              elapsedStudyTime += remainingOverTime;
-              startStudy();
-            } else {
-              elapsedStudyTime += time; // 남은 시간 먼저 정산 (버그 수정)
-              time = Duration.zero;
-              studyAndBreakTime.add(elapsedStudyTime);
-              elapsedStudyTime = Duration.zero;
-              currentPhase = TimerPhase.completed;
-            }
+            currentPhase = TimerPhase.pausedFocus;
+            hasFinishedTriggered = true;
+            notifyListeners();
           } else {
             // 시간 보정 적용 후 휴식 타이머 계속 진행
             breakTime = _suspendTimeLeft! - difference;
@@ -1028,6 +1023,16 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       'before': expectedBefore,
       'after': after,
     });
+    final projectionKeys = settingsBox.keys
+        .whereType<String>()
+        .where((key) => key.startsWith('study_projection_v1_'))
+        .toList()
+      ..sort();
+    final expiredProjectionCount =
+        projectionKeys.length > 500 ? projectionKeys.length - 500 : 0;
+    for (final expired in projectionKeys.take(expiredProjectionCount)) {
+      await settingsBox.delete(expired);
+    }
   }
 
   Map<String, dynamic> _studyDataToMap(StudyData data) => {

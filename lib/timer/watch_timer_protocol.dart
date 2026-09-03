@@ -68,6 +68,10 @@ class WatchTimerCommandGate {
     _handledCommandIds.add(command.commandId);
     return true;
   }
+
+  void forget(String commandId) {
+    _handledCommandIds.remove(commandId);
+  }
 }
 
 class WatchTimerActionDispatcher {

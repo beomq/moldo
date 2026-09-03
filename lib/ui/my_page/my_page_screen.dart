@@ -43,6 +43,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   int gardenLevel = 1;
   List<WeeklyRoutine> _weeklyRoutines = [];
   Box<dynamic>? _settingsBox;
+  int _refreshGeneration = 0;
 
   @override
   void initState() {
@@ -59,17 +60,23 @@ class _MyPageScreenState extends State<MyPageScreen> {
   }
 
   Future<void> _initHive() async {
+    final generation = ++_refreshGeneration;
     var box = await Hive.openBox<StudyData>(model.getUserUid());
+    if (!mounted || generation != _refreshGeneration) return;
     studyDataNotifier.value = box;
 
     final settingsBox = await Hive.openBox('settings_${model.getUserUid()}');
+    if (!mounted || generation != _refreshGeneration) return;
     _settingsBox = settingsBox;
     gardenExp = settingsBox.get('garden_exp', defaultValue: 0) as int;
     gardenLevel = settingsBox.get('garden_level', defaultValue: 1) as int;
 
-    userTargetGoal = await model.getUserTargetGoal();
-    currentStreak = await model.getCurrentStreak();
-    await _loadWeeklyRoutines();
+    final loadedUserTargetGoal = await model.getUserTargetGoal();
+    final loadedCurrentStreak = await model.getCurrentStreak();
+    if (!mounted || generation != _refreshGeneration) return;
+    userTargetGoal = loadedUserTargetGoal;
+    currentStreak = loadedCurrentStreak;
+    await _loadWeeklyRoutines(generation);
 
     // [NEW] 1회성 로컬 데이터 -> 서버 동기화 마이그레이션 구동 (SSOT)
     try {
@@ -100,10 +107,11 @@ class _MyPageScreenState extends State<MyPageScreen> {
       debugPrint('[Migration] 데이터 마이그레이션 실패: $e');
     }
 
+    if (!mounted || generation != _refreshGeneration) return;
     setState(() {});
   }
 
-  Future<void> _loadWeeklyRoutines() async {
+  Future<void> _loadWeeklyRoutines([int? generation]) async {
     final uid = model.getUserUid();
     final routineBox = await Hive.openBox('weekly_routines_$uid');
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
@@ -130,6 +138,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
           lastUpdatedDate: '',
         ));
       }
+    }
+    if (!mounted || (generation != null && generation != _refreshGeneration)) {
+      return;
     }
     setState(() {
       _weeklyRoutines = temp;

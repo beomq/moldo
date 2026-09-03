@@ -17,6 +17,11 @@ void main() {
     await tempDirectory.delete(recursive: true);
   });
 
+  test('1분 미만 세션은 기록하지 않는다', () {
+    expect(isRecordableSession(const Duration(seconds: 59)), isFalse);
+    expect(isRecordableSession(const Duration(minutes: 1)), isTrue);
+  });
+
   test('정산 세션이 개인 목표와 모임 라벨을 보존한다', () {
     final summary = SettledSessionSummary.fromMap('settlement-1', {
       'version': 1,
@@ -81,6 +86,31 @@ void main() {
     expect(
       SettledSessionSummary.fromMap('settlement-1', raw as Map).focusedSeconds,
       60,
+    );
+  });
+
+  test('정산 요약은 최근 500개만 보존한다', () async {
+    final box = await Hive.openBox('settings');
+    for (var index = 0; index <= SessionHistoryStore.maxEntries; index++) {
+      await sessionHistoryStore.saveIfAbsent(
+        box,
+        SettledSessionSummary(
+          settlementId: index.toString().padLeft(4, '0'),
+          rewardDay: '2026-09-03',
+          focusedSeconds: 60,
+          goalLabels: const ['기본 목표'],
+          groupLabels: const [],
+        ),
+      );
+    }
+
+    final keys = box.keys
+        .whereType<String>()
+        .where((key) => key.startsWith(SettledSessionSummary.keyPrefix));
+    expect(keys.length, SessionHistoryStore.maxEntries);
+    expect(
+      box.containsKey('${SettledSessionSummary.keyPrefix}0000'),
+      isFalse,
     );
   });
 }

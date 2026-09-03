@@ -36,6 +36,7 @@ import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/timer/active_session_snapshot.dart';
 import 'package:moldo/timer/session_recovery.dart';
 import 'package:moldo/timer/session_recommendation.dart';
+import 'package:moldo/timer/session_history.dart';
 import 'package:moldo/timer/watch_timer_protocol.dart';
 import 'package:moldo/ui/timer/widget/session_start_sheet.dart';
 import 'package:watch_connectivity/watch_connectivity.dart';
@@ -77,6 +78,7 @@ class _TimerScreenState extends State<TimerScreen> {
   String? _activeSettlementId;
   String? _activeRewardDay;
   bool _isCompletingSession = false;
+  bool _isStartingSession = false;
   bool _isRecoveringSession = true;
   String? _lastSnapshotPhase;
   int _lastSnapshotMinute = -1;
@@ -168,8 +170,9 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   Future<void> _handleWatchCommand(Map<String, dynamic> payload) async {
+    WatchTimerCommand? command;
     try {
-      final command = WatchTimerCommand.fromMap(payload);
+      command = WatchTimerCommand.fromMap(payload);
       if (!_watchCommandGate.accept(
         command,
         activeSessionId: _activeSettlementId,
@@ -180,6 +183,9 @@ class _TimerScreenState extends State<TimerScreen> {
       await _watchDispatcher.dispatch(command);
       await _publishWatchState(force: true);
     } on Object catch (error) {
+      if (command != null) {
+        _watchCommandGate.forget(command.commandId);
+      }
       debugPrint('[WatchTimer] 명령 처리 실패: $error');
     }
   }
@@ -331,6 +337,7 @@ class _TimerScreenState extends State<TimerScreen> {
       rewardDay: snapshot.rewardDay,
       goals: rewardGoals,
     );
+    await _syncAttendance(reward.newAttendanceGroupIds);
     await activeSessionStore.clear(
       box,
       settlementId: snapshot.settlementId,
@@ -745,9 +752,23 @@ class _TimerScreenState extends State<TimerScreen> {
     }
     await box.putAll({
       totalsKey: totals,
-      settlementsKey: processed.toList(growable: false),
+      settlementsKey: processed
+          .toList(growable: false)
+          .skip(max(0, processed.length - 500))
+          .toList(growable: false),
     });
     return totals;
+  }
+
+  Future<void> _syncAttendance(Iterable<String> groupIds) async {
+    final service = SocialServiceFactory.create();
+    for (final groupId in groupIds) {
+      await service.checkInGroup(
+        groupId,
+        currentUserUid,
+        isLate: false,
+      );
+    }
   }
 
   void showLegacyMoldoPointPopup({
@@ -1184,34 +1205,46 @@ class _TimerScreenState extends State<TimerScreen> {
     SessionStartPlan plan, {
     bool prepareNotificationPermission = true,
   }) async {
-    if (prepareNotificationPermission) {
-      await _prepareNotificationPermission();
+    if (_isStartingSession ||
+        _activeSettlementId != null ||
+        _viewModel.currentPhase != TimerPhase.idle) {
+      return;
     }
-    if (!mounted) return;
-
-    _activeSessionPlan = plan;
-    _activeSettlementId =
-        '${currentUserUid}_${DateTime.now().microsecondsSinceEpoch}';
-    _activeRewardDay = DateTime.now().toIso8601String().substring(0, 10);
-    _viewModel.applyActiveSessionGoal(
-      plan.primaryGoal.targetSeconds,
-      isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
-    );
-    _isLastSocialFocusing = true;
-    _viewModel.startStudy();
-    await _persistActiveSession(force: true);
-
-    await _uploadSocialState(
-      isFocusing: true,
-      category: '기타',
-      focusSubject: plan.primaryGoal.title,
-      statusMessage:
-          '${formatDurationShort(plan.primaryGoal.targetSeconds)} 목표로 집중 중',
-      timerState: 'focusing',
-      targetDurationMinutes: _viewModel.targetStudyTime.inMinutes,
-      currentSessionStartTime: DateTime.now(),
-      targetGroupIds: plan.targetGroupIds,
-    );
+    _isStartingSession = true;
+    try {
+      if (prepareNotificationPermission) {
+        await _prepareNotificationPermission();
+      }
+      if (!mounted ||
+          _activeSettlementId != null ||
+          _viewModel.currentPhase != TimerPhase.idle) {
+        return;
+      }
+      _activeSessionPlan = plan;
+      _activeSettlementId =
+          '${currentUserUid}_${DateTime.now().microsecondsSinceEpoch}';
+      _activeRewardDay = DateTime.now().toIso8601String().substring(0, 10);
+      _viewModel.applyActiveSessionGoal(
+        plan.primaryGoal.targetSeconds,
+        isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
+      );
+      _isLastSocialFocusing = true;
+      _viewModel.startStudy();
+      await _persistActiveSession(force: true);
+      await _uploadSocialState(
+        isFocusing: true,
+        category: '기타',
+        focusSubject: plan.primaryGoal.title,
+        statusMessage:
+            '${formatDurationShort(plan.primaryGoal.targetSeconds)} 목표로 집중 중',
+        timerState: 'focusing',
+        targetDurationMinutes: _viewModel.targetStudyTime.inMinutes,
+        currentSessionStartTime: DateTime.now(),
+        targetGroupIds: plan.targetGroupIds,
+      );
+    } finally {
+      _isStartingSession = false;
+    }
   }
 
   Future<void> _quickStartStudy() async {
@@ -1330,11 +1363,11 @@ class _TimerScreenState extends State<TimerScreen> {
 
   Future<void> _resetActiveSession() async {
     final settlementId = _activeSettlementId;
+    _viewModel.reset();
     if (settlementId != null) {
       final box = await Hive.openBox('settings_$currentUserUid');
       await activeSessionStore.clear(box, settlementId: settlementId);
     }
-    _viewModel.reset();
     if (!mounted) return;
     setState(() {
       _activeSessionPlan = null;
@@ -1430,6 +1463,17 @@ class _TimerScreenState extends State<TimerScreen> {
     try {
       final sessionFocused =
           _viewModel.getTotalStudyTime() + _viewModel.elapsedStudyTime;
+      if (!isRecordableSession(sessionFocused)) {
+        await _resetActiveSession();
+        if (mounted) {
+          AppToast.show(
+            context,
+            '1분 이상 몰두한 세션부터 기록됩니다.',
+            type: AppToastType.info,
+          );
+        }
+        return;
+      }
       final activePlan = _activeSessionPlan;
       final settlementId = _activeSettlementId ??
           '${currentUserUid}_${DateTime.now().microsecondsSinceEpoch}';
@@ -1465,6 +1509,7 @@ class _TimerScreenState extends State<TimerScreen> {
         rewardDay: rewardDay,
         goals: rewardGoals,
       );
+      await _syncAttendance(reward.newAttendanceGroupIds);
       final settingsBox = await Hive.openBox('settings_$currentUserUid');
       await activeSessionStore.clear(
         settingsBox,

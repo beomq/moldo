@@ -58,6 +58,19 @@ void main() {
     );
   });
 
+  test('처리 실패한 워치 명령은 같은 ID로 재시도할 수 있다', () {
+    final gate = WatchTimerCommandGate();
+    const command = WatchTimerCommand(
+      commandId: 'retry',
+      action: WatchTimerAction.pause,
+      sessionId: 'session-a',
+    );
+
+    expect(gate.accept(command, activeSessionId: 'session-a'), isTrue);
+    gate.forget(command.commandId);
+    expect(gate.accept(command, activeSessionId: 'session-a'), isTrue);
+  });
+
   test('범위를 벗어난 워치 시작 설정은 거부한다', () {
     expect(
       () => WatchTimerCommand.fromMap({

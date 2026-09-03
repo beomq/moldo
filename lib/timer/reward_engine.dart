@@ -186,6 +186,7 @@ class RewardEngine {
   RewardEngine._();
 
   static const dailyExpCap = 120;
+  static const maxSettlementReceipts = 500;
 
   static GoalRewardBand bandForTarget(int targetSeconds) {
     if (targetSeconds < 900) {
@@ -314,6 +315,9 @@ class RewardEngine {
     final nextSettlements =
         Map<String, RewardSettlementResult>.from(state.settlements)
           ..[input.settlementId] = result;
+    while (nextSettlements.length > maxSettlementReceipts) {
+      nextSettlements.remove(nextSettlements.keys.first);
+    }
     return RewardSettlementOutcome(
       result: result,
       state: RewardLedgerState(

@@ -1,5 +1,8 @@
 import 'package:hive/hive.dart';
 
+bool isRecordableSession(Duration focused) =>
+    focused >= const Duration(minutes: 1);
+
 class SettledSessionSummary {
   const SettledSessionSummary({
     required this.settlementId,
@@ -72,6 +75,7 @@ List<SettledSessionSummary> sortSettledSessionSummaries(
 }
 
 class SessionHistoryStore {
+  static const maxEntries = 500;
   Future<void> _tail = Future.value();
 
   Future<SettledSessionSummary> saveIfAbsent(
@@ -85,6 +89,16 @@ class SessionHistoryStore {
         return SettledSessionSummary.fromMap(summary.settlementId, existing);
       }
       await box.put(key, summary.toMap());
+      final keys = box.keys
+          .whereType<String>()
+          .where((value) => value.startsWith(SettledSessionSummary.keyPrefix))
+          .toList()
+        ..sort();
+      final expiredCount =
+          keys.length > maxEntries ? keys.length - maxEntries : 0;
+      for (final expired in keys.take(expiredCount)) {
+        await box.delete(expired);
+      }
       return summary;
     });
     _tail = operation.then<void>((_) {}, onError: (_, __) {});
