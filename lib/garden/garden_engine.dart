@@ -6,13 +6,13 @@ class GardenEngine {
   static int neededExp(int level) {
     switch (level) {
       case 1:
-        return 100;
+        return 360;
       case 2:
-        return 250;
+        return 840;
       case 3:
-        return 500;
+        return 1800;
       case 4:
-        return 1000;
+        return 3000;
       default:
         return 9999;
     }

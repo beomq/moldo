@@ -221,39 +221,34 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
             // 테라피 헤더 타이틀
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Flexible(
-                    child: Text(
-                      context.tr('therapy.title'),
-                      style: SegaTextStyles.h6.copyWith(
-                        color: _c.heading,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+                  Text(
+                    context.tr('therapy.title'),
+                    style: SegaTextStyles.h6.copyWith(
+                      color: _c.heading,
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(height: 10),
                   // 탭 스위처
-                  Flexible(
-                    flex: 2,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: _c.neutralPrimarySoft,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _buildTabBtn(
-                                0, context.tr('therapy.breath_guide')),
-                          ),
-                          Expanded(
-                            child: _buildTabBtn(
-                                1, context.tr('therapy.sound_guide')),
-                          ),
-                        ],
-                      ),
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: _c.neutralPrimarySoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _buildTabBtn(
+                              0, context.tr('therapy.breath_guide')),
+                        ),
+                        Expanded(
+                          child: _buildTabBtn(
+                              1, context.tr('therapy.sound_guide')),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -439,7 +434,7 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
       children: [
         // 사운드 카드 가로 그리드 리스트
         SizedBox(
-          height: 100,
+          height: 112,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             itemCount: soundPresets.length,
@@ -464,7 +459,7 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
                         ? _c.secondaryBrandSoft
                         : _c.neutralPrimarySoft,
                     padding: const EdgeInsets.all(12),
-                    width: 90,
+                    width: 110,
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -479,8 +474,7 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
                                 isPlaying ? FontWeight.bold : FontWeight.normal,
                           ),
                           textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: 2,
                         ),
                       ],
                     ),
@@ -525,8 +519,8 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
                     const SizedBox(height: 4),
                     Text(
                       _playingSoundKey != null
-                          ? '집중 주파수가 뇌파를 안정화하는 중입니다.'
-                          : '원하는 백색소음을 선택하여 집중력을 높이세요.',
+                          ? context.tr('therapy.sound_playing_desc')
+                          : context.tr('therapy.sound_stopped_desc'),
                       style:
                           SegaTextStyles.caption.copyWith(color: _c.bodySubtle),
                     ),

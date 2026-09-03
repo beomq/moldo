@@ -12,6 +12,12 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/data/model/session_config.dart';
 import 'package:moldo/timer/timer_engine.dart';
+import 'package:moldo/timer/session_choice.dart';
+import 'package:moldo/timer/personal_goal_store.dart';
+import 'package:moldo/timer/reward_engine.dart';
+import 'package:moldo/timer/reward_ledger.dart';
+import 'package:moldo/timer/session_history.dart';
+import 'package:moldo/garden/garden_engine.dart';
 import 'package:moldo/core/analytics_service.dart';
 import 'package:moldo/core/sentry_service.dart';
 
@@ -75,20 +81,22 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   DateTime? _phaseDeadline;
   Duration _phaseBaseElapsed = Duration.zero;
   Duration _phaseBaseRemaining = Duration.zero;
+  int _timerGeneration = 0;
+  Future<bool> _profileSyncTail = Future.value(true);
+
+  DateTime? get phaseDeadline => _phaseDeadline;
 
   // 실시간(진행 중) 알림 허용 여부 (사용자 토글). 기본 ON.
   bool realtimeNotificationEnabled = true;
 
   int targetGoalSeconds = 120 * 60;
-  int get targetGoalMinutes => targetGoalSeconds ~/ 60;
+  int? activeSessionGoalSeconds;
+  bool activeSessionGoalIsOneTime = false;
+  int get effectiveTargetGoalSeconds =>
+      activeSessionGoalSeconds ?? targetGoalSeconds;
+  int get targetGoalMinutes => effectiveTargetGoalSeconds ~/ 60;
   int currentStreak = 0;
   String currentTheme = 'default';
-
-  // [NEW] 모임 룰 적용 여부 상태
-  bool isGroupRuleApplied = true;
-  bool showDailyGoalAchievedEvent = false;
-  int dailyGoalBonusGems = 0;
-  int dailyGoalBonusExp = 0;
 
   TimerViewModel() {
     WidgetsBinding.instance.addObserver(this);
@@ -124,8 +132,6 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   // SessionConfig 로드
   Future<void> loadSessionConfig() async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-    isGroupRuleApplied =
-        box.get('is_group_rule_applied', defaultValue: true) as bool;
     final Map? saved = box.get('last_session_config') as Map?;
     final coachedFocus = await getCoachedFocusDuration();
     if (saved != null) {
@@ -155,22 +161,6 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  // 모임 룰 온/오프 상태 전환
-  Future<void> setGroupRuleApplied(bool val) async {
-    isGroupRuleApplied = val;
-    final box = await Hive.openBox('settings_${getUserUid()}');
-    await box.put('is_group_rule_applied', val);
-
-    // 모임은 일일 목표만 적용한다. 한 번의 집중 인터벌은 개인 설정값을 유지한다.
-    if (!val && lastSessionConfig != null) {
-      targetStudyTime = Duration(seconds: lastSessionConfig!.focusSeconds);
-      minBreakTime = Duration(minutes: lastSessionConfig!.breakMin);
-      maxBreakTime = Duration(minutes: lastSessionConfig!.breakMax);
-      time = targetStudyTime;
-    }
-    notifyListeners();
-  }
-
   // SessionConfig 저장 및 반영
   Future<void> saveSessionConfig(SessionConfig config) async {
     lastSessionConfig = config;
@@ -187,19 +177,26 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   // 최종 목표 가져오기 (초 단위, 기존 분 단위 데이터는 마이그레이션)
   Future<int> getUserTargetGoal() async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-    final seconds = box.get('user_target_goal_seconds') as int?;
-    if (seconds != null) return seconds;
-    // legacy fallback
-    final minutes =
-        box.get('user_target_goal_minutes', defaultValue: 120) as int;
-    return minutes * 60;
+    return personalGoalStore.read(box);
   }
 
   // 최종 목표 설정하기 (초 단위)
   Future<void> setUserTargetGoal(int seconds) async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-    await box.put('user_target_goal_seconds', seconds);
+    await personalGoalStore.write(box, seconds);
     await loadSettings();
+  }
+
+  void applyActiveSessionGoal(int seconds, {required bool isOneTime}) {
+    activeSessionGoalSeconds = seconds;
+    activeSessionGoalIsOneTime = isOneTime;
+    notifyListeners();
+  }
+
+  void clearActiveSessionGoal() {
+    activeSessionGoalSeconds = null;
+    activeSessionGoalIsOneTime = false;
+    notifyListeners();
   }
 
   // 현재 스트릭 가져오기
@@ -247,6 +244,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    ++_timerGeneration;
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _liveActivityManager.stopLiveActivity();
@@ -270,14 +268,17 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     studyAndBreakTime = [];
     elapsedStudyTime = Duration.zero;
     elapsedBreakTime = Duration.zero;
+    activeSessionGoalSeconds = null;
+    activeSessionGoalIsOneTime = false;
     loadSettings();
   }
 
   // 타이머 세션 초기화 (대기 상태로 롤백)
   void reset() {
+    ++_timerGeneration;
     _timer?.cancel();
     _liveActivityManager.stopLiveActivity();
-    _notificationManager.cancelAllNotifications();
+    _notificationManager.cancelActiveTimerNotifications();
     SentryService.addBreadcrumb(message: 'Timer reset', category: 'timer');
     _analytics.logTimerCancel(elapsedMinutes: getTotalStudyTime().inMinutes);
 
@@ -289,6 +290,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     studyAndBreakTime.clear();
     elapsedStudyTime = Duration.zero;
     elapsedBreakTime = Duration.zero;
+    activeSessionGoalSeconds = null;
+    activeSessionGoalIsOneTime = false;
 
     notifyListeners();
   }
@@ -306,6 +309,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // 공부 시작 (focusing 진입)
   void startStudy() {
+    final generation = ++_timerGeneration;
     _notificationManager.cancelNotification(301);
     if (currentPhase == TimerPhase.breaking && studyAndBreakTime.isNotEmpty) {
       _timer?.cancel();
@@ -351,7 +355,12 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
         _liveActivityManager.stopLiveActivity();
 
-        if (await _hasReachedDailyGoalInCurrentRun()) {
+        final reachedGoal = await _hasReachedDailyGoalInCurrentRun();
+        if (generation != _timerGeneration ||
+            currentPhase != TimerPhase.focusing) {
+          return;
+        }
+        if (reachedGoal) {
           currentPhase = TimerPhase.completed;
           hasFinishedTriggered = true;
           _notificationManager.showNotification(
@@ -379,7 +388,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
         // 집중이 끝나면 랜덤 휴식 시간을 확정한 뒤 자동으로 휴식을 시작한다.
         Timer(const Duration(milliseconds: 1200), () {
-          if (currentPhase == TimerPhase.breakReady) {
+          if (generation == _timerGeneration &&
+              currentPhase == TimerPhase.breakReady) {
             startBreakTime();
           }
         });
@@ -392,6 +402,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // 휴식 시작 (breaking 진입)
   void startBreakTime() {
+    ++_timerGeneration;
     _timer?.cancel();
 
     if (currentPhase == TimerPhase.focusing ||
@@ -449,6 +460,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // 일시정지 (pausedFocus / pausedBreak 진입)
   void pause() {
+    ++_timerGeneration;
     if (currentPhase == TimerPhase.focusing) {
       currentPhase = TimerPhase.pausedFocus;
     } else if (currentPhase == TimerPhase.breaking) {
@@ -490,6 +502,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   int lastEarnedGems = 0;
   int lastEarnedExp = 0;
+  int lastEarnedFocusPoints = 0;
 
   Future<void> _checkDailyQuestReset(Box box) async {
     final todayStr = formatDate(DateTime.now());
@@ -507,7 +520,12 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // 타이머 완전 종료 및 저장
-  Future<void> finishSession(int focusScore) async {
+  Future<RewardSettlementResult> finishSession({
+    required String settlementId,
+    required String rewardDay,
+    required List<GoalRewardInput> goals,
+  }) async {
+    ++_timerGeneration;
     pause();
     _liveActivityManager.stopLiveActivity(); // 다이나믹 아일랜드 즉시 종료
 
@@ -524,130 +542,95 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     final box = await Hive.openBox('settings_${getUserUid()}');
-    await _checkDailyQuestReset(box);
+    final isCurrentDay = rewardDay == formatDate(DateTime.now());
+    if (isCurrentDay) {
+      await _checkDailyQuestReset(box);
+    }
 
     final int focusMinutes = getTotalStudyTime().inMinutes;
 
-    // 보상 계산 (엔진 위임)
-    final currentGems = box.get('moldo_gems', defaultValue: 0) as int;
-    final currentExp = box.get('garden_exp', defaultValue: 0) as int;
-    final currentLevel = box.get('garden_level', defaultValue: 1) as int;
-
-    final reward = RewardCalculator.calculate(
-      focusMinutes: focusMinutes,
-      focusScore: focusScore,
-      currentLevel: currentLevel,
-      currentExp: currentExp,
-    );
-
-    lastEarnedGems = reward.earnedGems;
-    lastEarnedExp = reward.earnedExp;
-
-    await box.put('moldo_gems', currentGems + reward.earnedGems);
-    await box.put('garden_exp', reward.newExp);
-    await box.put('garden_level', reward.newLevel);
-
-    SentryService.addBreadcrumb(
-      message: 'Session finished: ${focusMinutes}min, score=$focusScore',
-      category: 'timer',
-      data: {'earnedExp': reward.earnedExp, 'earnedGems': reward.earnedGems},
-    );
-    _analytics.logTimerComplete(
-      focusMinutes: focusMinutes,
-      focusScore: focusScore,
-      earnedExp: reward.earnedExp,
-      earnedGems: reward.earnedGems,
-    );
-
-    // [NEW] Firestore 유저 데이터 실시간 서버 싱크 (SSOT)
-    try {
-      final uid = getUserUid();
-      await _getSocialService().updateUserProfile(
-        uid,
-        gems: currentGems + reward.earnedGems,
-        exp: reward.newExp,
-        level: reward.newLevel,
-        streak: currentStreak,
-        lastSuccessDate: box.get('last_success_date') as String?,
-      );
-      debugPrint('[ServerSync] 젬, EXP, 레벨 정보가 Firestore에 정상 반영되었습니다.');
-    } catch (e) {
-      debugPrint('[ServerSync] Firestore 동기화 실패 (오프라인 버퍼): $e');
-    }
-
-    // 퀘스트 진척도 누적
-    final int qProg1 = box.get('quest_progress_1', defaultValue: 0) as int;
-    final int qProg2 = box.get('quest_progress_2', defaultValue: 0) as int;
-    final int qProg3 = box.get('quest_progress_3', defaultValue: 0) as int;
-
-    await box.put('quest_progress_1', qProg1 + focusMinutes);
-    if (focusScore >= 4) {
-      await box.put('quest_progress_2', qProg2 + 1);
-    }
-
     final bool isInterval = getTotalStudyTime() > Duration.zero &&
         getTotalBreakTime() > Duration.zero;
-    if (isInterval) {
-      await box.put('quest_progress_3', qProg3 + 1);
-    }
 
     currentPhase = TimerPhase.idle;
-    _notificationManager.cancelAllNotifications();
+    _notificationManager.cancelActiveTimerNotifications();
 
     final data = StudyData(
-      date: formatDate(DateTime.now()),
+      date: rewardDay,
       totalStudyTime: getTotalStudyTime().toString(),
-      targetedStudyTime: targetStudyTime.toString(),
+      targetedStudyTime:
+          Duration(seconds: effectiveTargetGoalSeconds).toString(),
       totalBreakTime: getTotalBreakTime().toString(),
       studyAndBreakTime: List.from(studyAndBreakTime),
-      focusScore: focusScore,
+      focusScore: null,
     );
 
-    await saveStudyData(data);
+    final summary = SettledSessionSummary(
+      settlementId: settlementId,
+      rewardDay: rewardDay,
+      focusedSeconds: getTotalStudyTime().inSeconds,
+      goalLabels: goals
+          .where((goal) => goal.attendanceGroupId == null)
+          .map((goal) => goal.label.isEmpty ? goal.identity : goal.label)
+          .toList(growable: false),
+      groupLabels: goals
+          .where((goal) => goal.attendanceGroupId != null)
+          .map((goal) => goal.label.isEmpty ? goal.identity : goal.label)
+          .toList(growable: false),
+    );
+    await sessionHistoryStore.saveIfAbsent(box, summary);
+    await saveStudyData(data, settlementId: settlementId);
 
-    // [NEW] 일일 목표(targetGoalMinutes) 완수 판정 및 특별 보너스 지급
-    final todayStr = formatDate(DateTime.now());
-    final bool isGoalRewarded = box.get('is_daily_goal_rewarded_$todayStr',
-        defaultValue: false) as bool;
-    final int todayAccumulatedMinutes = await getTodayTotalStudyMinutes();
-
-    final int todayAccumulatedSeconds = todayAccumulatedMinutes * 60;
-    if (todayAccumulatedSeconds >= targetGoalSeconds && !isGoalRewarded) {
-      await box.put('is_daily_goal_rewarded_$todayStr', true);
-
-      // 일일 목표 본너스 계산 (엔진 위임)
-      final currentGemsVal = box.get('moldo_gems', defaultValue: 0) as int;
-      final currentExpVal = box.get('garden_exp', defaultValue: 0) as int;
-      final currentLevelVal = box.get('garden_level', defaultValue: 1) as int;
-
-      final bonus = RewardCalculator.calculateDailyGoalBonus(
-        currentLevel: currentLevelVal,
-        currentExp: currentExpVal,
-      );
-
-      await box.put('moldo_gems', currentGemsVal + bonus.earnedGems);
-      await box.put('garden_exp', bonus.newExp);
-      await box.put('garden_level', bonus.newLevel);
-
-      // Firestore 동기화
-      try {
-        await _getSocialService().updateUserProfile(
-          getUserUid(),
-          gems: currentGemsVal + bonus.earnedGems,
-          exp: bonus.newExp,
-          level: bonus.newLevel,
-          streak: currentStreak,
-          lastSuccessDate: box.get('last_success_date') as String?,
-        );
-      } catch (e) {
-        debugPrint('[DailyGoalSync] Firestore 동기화 에러: $e');
-      }
-
-      // UI 팝업용 트리거 활성화
-      showDailyGoalAchievedEvent = true;
-      dailyGoalBonusGems = 20;
-      dailyGoalBonusExp = 50;
+    const questSettlementsKey = 'quest_settlements_v1';
+    final questSettlements = Set<String>.from(
+      box.get(questSettlementsKey) as Iterable? ?? const [],
+    );
+    if (isCurrentDay && questSettlements.add(settlementId)) {
+      final qProg1 = box.get('quest_progress_1', defaultValue: 0) as int;
+      final qProg2 = box.get('quest_progress_2', defaultValue: 0) as int;
+      final qProg3 = box.get('quest_progress_3', defaultValue: 0) as int;
+      await box.putAll({
+        'quest_progress_1': qProg1 + focusMinutes,
+        'quest_progress_2': qProg2 + 1,
+        'quest_progress_3': qProg3 + (isInterval ? 1 : 0),
+        questSettlementsKey: questSettlements
+            .toList(growable: false)
+            .skip(max(0, questSettlements.length - 500))
+            .toList(growable: false),
+      });
     }
+
+    final todayAccumulated = await getStudyDurationForDay(rewardDay);
+    final reward = await rewardLedgerRepository.settle(
+      box: box,
+      input: RewardSettlementInput(
+        rewardDay: rewardDay,
+        settlementId: settlementId,
+        cumulativeUserFocusSeconds: todayAccumulated.inSeconds,
+        goals: goals,
+        legacyLevel: box.get('garden_level', defaultValue: 1) as int,
+        legacyExp: box.get('garden_exp', defaultValue: 0) as int,
+      ),
+    );
+    lastEarnedGems = reward.earnedGems;
+    lastEarnedExp = reward.earnedExp;
+    lastEarnedFocusPoints = reward.earnedFocusPoints;
+
+    SentryService.addBreadcrumb(
+      message: 'Session finished: ${focusMinutes}min',
+      category: 'timer',
+      data: {
+        'earnedExp': reward.earnedExp,
+        'earnedGems': reward.earnedGems,
+        'earnedFocusPoints': reward.earnedFocusPoints,
+      },
+    );
+    await _analytics.logTimerComplete(
+      focusMinutes: focusMinutes,
+      earnedExp: reward.earnedExp,
+      earnedGems: reward.earnedGems,
+      earnedFocusPoints: reward.earnedFocusPoints,
+    );
 
     // 오늘의 주간 루틴 달성 여부 체크
     try {
@@ -657,13 +640,13 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
       final routineBox = await Hive.openBox('weekly_routines_${getUserUid()}');
       final routineMap = routineBox.get(dayOfWeek);
-      if (routineMap != null) {
+      if (routineMap != null && rewardDay == todayStrForRoutine) {
         final routine =
             WeeklyRoutine.fromMap(Map<String, dynamic>.from(routineMap));
-        final actualMinutes = getTotalStudyTime().inMinutes;
-
-        // 목표 집중 시간 달성 여부 체크
-        if (actualMinutes >= routine.targetMinutes) {
+        if (hasReachedGoal(
+          focused: todayAccumulated,
+          targetSeconds: routine.targetMinutes * 60,
+        )) {
           final updatedRoutine = routine.copyWith(
             isCompleted: true,
             lastUpdatedDate: todayStrForRoutine,
@@ -676,10 +659,70 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       debugPrint('[WeeklyRoutine] 루틴 완료 업데이트 에러: $e');
     }
 
-    await updateStreakOnSuccess();
+    if (rewardDay == formatDate(DateTime.now())) {
+      await updateStreakOnSuccess();
+    }
+    await box.put('profile_sync_outbox_v1', {
+      'gems': box.get('moldo_gems', defaultValue: 0) as int,
+      'exp': reward.newExp,
+      'level': reward.newLevel,
+      'streak': box.get('current_streak', defaultValue: 0) as int,
+      'lastSuccessDate': box.get('last_success_date') as String?,
+    });
+    unawaited(drainProfileSyncOutbox());
     await loadSettings();
     await scheduleRetentionNotification();
+    time = targetStudyTime;
+    breakTime = Duration.zero;
+    currentBreakDuration = Duration.zero;
+    studyAndBreakTime.clear();
+    elapsedStudyTime = Duration.zero;
+    elapsedBreakTime = Duration.zero;
     notifyListeners();
+    return reward;
+  }
+
+  Future<bool> drainProfileSyncOutbox() async {
+    final operation =
+        _profileSyncTail.then((_) => _drainProfileSyncOutboxNow());
+    _profileSyncTail = operation.then(
+      (value) => value,
+      onError: (_, __) => false,
+    );
+    return operation;
+  }
+
+  Future<bool> _drainProfileSyncOutboxNow() async {
+    final box = await Hive.openBox('settings_${getUserUid()}');
+    final raw = box.get('profile_sync_outbox_v1');
+    if (raw is! Map) return true;
+    final payload = Map<dynamic, dynamic>.from(raw);
+    try {
+      await _getSocialService().updateUserProfile(
+        getUserUid(),
+        gems: payload['gems'] as int,
+        exp: payload['exp'] as int,
+        level: payload['level'] as int,
+        streak: payload['streak'] as int,
+        lastSuccessDate: payload['lastSuccessDate'] as String?,
+      );
+      final latest = box.get('profile_sync_outbox_v1');
+      if (latest is Map && _sameScalarMap(latest, payload)) {
+        await box.delete('profile_sync_outbox_v1');
+      } else {
+        return false;
+      }
+      debugPrint('[ServerSync] 프로필 outbox 동기화 완료');
+      return true;
+    } on Object catch (error) {
+      debugPrint('[ServerSync] 프로필 outbox 동기화 보류: $error');
+      return false;
+    }
+  }
+
+  bool _sameScalarMap(Map<dynamic, dynamic> left, Map<dynamic, dynamic> right) {
+    return left.length == right.length &&
+        left.entries.every((entry) => right[entry.key] == entry.value);
   }
 
   // 총 시간 계산 유틸리티
@@ -691,21 +734,33 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // 오늘 총 누적 집중분 계산
   Future<int> getTodayTotalStudyMinutes() async {
-    final todayStr = formatDate(DateTime.now());
+    return (await getTodayTotalStudyDuration()).inMinutes;
+  }
+
+  Future<Duration> getTodayTotalStudyDuration() async {
+    return getStudyDurationForDay(formatDate(DateTime.now()));
+  }
+
+  Future<Duration> getStudyDurationForDay(String day) async {
     final box = await Hive.openBox<StudyData>(getUserUid());
-    final existingData = box.values.where((item) => item.date == todayStr);
-    if (existingData.isEmpty) return 0;
-    return existingData.fold<int>(
-      0,
-      (sum, item) => sum + stringToDuration(item.totalStudyTime).inMinutes,
+    final existingData = box.values.where((item) => item.date == day);
+    return existingData.fold<Duration>(
+      Duration.zero,
+      (sum, item) => sum + stringToDuration(item.totalStudyTime),
     );
   }
 
   Future<bool> _hasReachedDailyGoalInCurrentRun() async {
-    if (targetGoalSeconds <= 0) return false;
-    final todaySavedSeconds = (await getTodayTotalStudyMinutes()) * 60;
-    final currentSessionSeconds = getTotalStudyTime().inSeconds;
-    return todaySavedSeconds + currentSessionSeconds >= targetGoalSeconds;
+    if (effectiveTargetGoalSeconds <= 0) return false;
+    final todaySavedSeconds = (await getTodayTotalStudyDuration()).inSeconds;
+    final currentSessionSeconds =
+        getTotalStudyTime().inSeconds + elapsedStudyTime.inSeconds;
+    final accumulatedSeconds = accumulatedFocusSecondsForGoal(
+      isOneTime: activeSessionGoalIsOneTime,
+      todaySavedSeconds: todaySavedSeconds,
+      currentSessionSeconds: currentSessionSeconds,
+    );
+    return accumulatedSeconds >= effectiveTargetGoalSeconds;
   }
 
   // 일일 목표 학습 시간 변경 조율 (초 단위)
@@ -734,7 +789,6 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> applyTimerTestPreset() async {
     final current = lastSessionConfig ?? SessionConfig.defaultConfig();
-    await setUserTargetGoal(60);
     await saveSessionConfig(
       current.copyWith(
         focusSeconds: 15,
@@ -744,6 +798,36 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
         autoStartBreak: true,
       ),
     );
+  }
+
+  void stageRecoveredFocus({
+    required Duration focused,
+    required int targetGoalSeconds,
+    required bool isOneTime,
+  }) {
+    _timer?.cancel();
+    currentPhase = TimerPhase.pausedFocus;
+    studyAndBreakTime = [focused];
+    elapsedStudyTime = Duration.zero;
+    elapsedBreakTime = Duration.zero;
+    activeSessionGoalSeconds = targetGoalSeconds;
+    activeSessionGoalIsOneTime = isOneTime;
+  }
+
+  void clearRecoveredArtifacts() {
+    _timer?.cancel();
+    _notificationManager.cancelActiveTimerNotifications();
+    _liveActivityManager.stopLiveActivity();
+    currentPhase = TimerPhase.idle;
+    studyAndBreakTime.clear();
+    elapsedStudyTime = Duration.zero;
+    elapsedBreakTime = Duration.zero;
+    time = targetStudyTime;
+    breakTime = Duration.zero;
+    currentBreakDuration = Duration.zero;
+    activeSessionGoalSeconds = null;
+    activeSessionGoalIsOneTime = false;
+    notifyListeners();
   }
 
   // 앱 생명주기 이벤트 감지 (백그라운드 시간 동기화)
@@ -827,7 +911,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
           _suspendPhase == currentPhase) {
         final rawDifference = DateTime.now().difference(_suspendTime!);
         final difference = Duration(seconds: rawDifference.inSeconds);
-        _notificationManager.cancelAllNotifications(); // 백그라운드 예약 알림 취소
+        _notificationManager.cancelActiveTimerNotifications(); // 백그라운드 예약 알림 취소
 
         if (currentPhase == TimerPhase.focusing) {
           if (difference >= _suspendTimeLeft!) {
@@ -853,27 +937,16 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
               startBreakTime();
             } else {
               // 휴식 시간까지 모두 끝난 경우
-              final overBreakTime = remainingOverTime - breakTime;
               elapsedBreakTime += breakTime;
               breakTime = Duration.zero;
               studyAndBreakTime.add(elapsedBreakTime);
               elapsedBreakTime = Duration.zero;
 
-              // 다시 공부 자동 시작 (공부 시간 targetStudyTime으로 설정)
+              // 휴식 이후 새 집중은 사용자 확인 전 자동 시작하지 않는다.
               time = targetStudyTime;
-              if (time > overBreakTime) {
-                time -= overBreakTime;
-                elapsedStudyTime += overBreakTime;
-                startStudy();
-              } else {
-                elapsedStudyTime += time;
-                time = Duration.zero;
-                studyAndBreakTime.add(elapsedStudyTime);
-                elapsedStudyTime = Duration.zero;
-                currentPhase = TimerPhase.completed;
-                hasFinishedTriggered = true;
-                notifyListeners();
-              }
+              currentPhase = TimerPhase.pausedFocus;
+              hasFinishedTriggered = true;
+              notifyListeners();
             }
           } else {
             // 시간 보정 적용 후 타이머 계속 진행
@@ -884,26 +957,17 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
         } else if (currentPhase == TimerPhase.breaking) {
           if (difference >= _suspendTimeLeft!) {
             // 백그라운드 동안 이미 쉬는 시간이 다 끝난 경우
-            final remainingOverTime = difference - _suspendTimeLeft!;
             elapsedBreakTime += _suspendTimeLeft!;
             breakTime = Duration.zero;
 
             studyAndBreakTime.add(elapsedBreakTime);
             elapsedBreakTime = Duration.zero;
 
-            // 공부 자동 시작하고 초과 경과한 만큼 공부 시간에서 차감 및 진행
+            // 휴식 이후 새 집중은 사용자 확인 전 자동 시작하지 않는다.
             time = targetStudyTime;
-            if (time > remainingOverTime) {
-              time -= remainingOverTime;
-              elapsedStudyTime += remainingOverTime;
-              startStudy();
-            } else {
-              elapsedStudyTime += time; // 남은 시간 먼저 정산 (버그 수정)
-              time = Duration.zero;
-              studyAndBreakTime.add(elapsedStudyTime);
-              elapsedStudyTime = Duration.zero;
-              currentPhase = TimerPhase.completed;
-            }
+            currentPhase = TimerPhase.pausedFocus;
+            hasFinishedTriggered = true;
+            notifyListeners();
           } else {
             // 시간 보정 적용 후 휴식 타이머 계속 진행
             breakTime = _suspendTimeLeft! - difference;
@@ -931,40 +995,124 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   String durationToString(Duration duration) =>
       TimerEngine.durationToString(duration);
 
-  Future<void> saveStudyData(StudyData data) async {
+  Future<void> saveStudyData(
+    StudyData data, {
+    required String settlementId,
+  }) async {
+    final settingsBox = await Hive.openBox('settings_${getUserUid()}');
+    final projectionKey = 'study_projection_v1_$settlementId';
+    final storedProjection = settingsBox.get(projectionKey);
+    if (storedProjection is Map && storedProjection['committed'] == true) {
+      return;
+    }
     final box = await Hive.openBox<StudyData>(getUserUid());
     final existingData = box.values.where((item) => item.date == data.date);
-
-    if (existingData.isEmpty) {
-      box.add(data);
-    } else {
-      final oldData = existingData.first;
-      final oldDataKey = box.keyAt(box.values.toList().indexOf(oldData));
-
-      oldData.targetedStudyTime = data.targetedStudyTime;
-      oldData.totalStudyTime = durationToString(
-          stringToDuration(oldData.totalStudyTime) +
-              stringToDuration(data.totalStudyTime));
-      oldData.totalBreakTime = durationToString(
-          stringToDuration(oldData.totalBreakTime) +
-              stringToDuration(data.totalBreakTime));
-
-      final oldStudyDuration = stringToDuration(oldData.totalStudyTime);
-      final newStudyDuration = stringToDuration(data.totalStudyTime);
-      final totalStudyDuration = oldStudyDuration + newStudyDuration;
-
-      if (totalStudyDuration.inMinutes > 0) {
-        final double weightedScore =
-            ((oldStudyDuration.inMinutes * (oldData.focusScore ?? 3)) +
-                    (newStudyDuration.inMinutes * (data.focusScore ?? 3))) /
-                totalStudyDuration.inMinutes;
-
-        oldData.focusScore = weightedScore.round();
-      }
-
-      oldData.studyAndBreakTime.addAll(data.studyAndBreakTime);
-      box.put(oldDataKey, oldData);
+    final oldData = existingData.firstOrNull;
+    final oldDataKey = oldData == null
+        ? null
+        : box.keyAt(box.values.toList().indexOf(oldData));
+    final before = oldData == null ? null : _studyDataToMap(oldData);
+    final after = storedProjection is Map
+        ? Map<dynamic, dynamic>.from(storedProjection['after'] as Map)
+        : _studyDataToMap(
+            oldData == null
+                ? data
+                : StudyData(
+                    date: data.date,
+                    targetedStudyTime: data.targetedStudyTime,
+                    totalStudyTime: durationToString(
+                      stringToDuration(oldData.totalStudyTime) +
+                          stringToDuration(data.totalStudyTime),
+                    ),
+                    totalBreakTime: durationToString(
+                      stringToDuration(oldData.totalBreakTime) +
+                          stringToDuration(data.totalBreakTime),
+                    ),
+                    studyAndBreakTime: [
+                      ...oldData.studyAndBreakTime,
+                      ...data.studyAndBreakTime,
+                    ],
+                    focusScore: oldData.focusScore,
+                  ),
+          );
+    final expectedBefore =
+        storedProjection is Map ? storedProjection['before'] as Map? : before;
+    if (storedProjection is! Map) {
+      await settingsBox.put(projectionKey, {
+        'committed': false,
+        'before': before,
+        'after': after,
+      });
     }
+
+    final current = oldData == null ? null : _studyDataToMap(oldData);
+    if (!_sameStudyDataMap(current, after)) {
+      if (!_sameStudyDataMap(current, expectedBefore)) {
+        throw StateError('공부 기록 정산 상태가 예상과 다릅니다: $settlementId');
+      }
+      final projected = _studyDataFromMap(after);
+      if (oldDataKey == null) {
+        await box.add(projected);
+      } else {
+        await box.put(oldDataKey, projected);
+      }
+    }
+    await settingsBox.put(projectionKey, {
+      'committed': true,
+      'before': expectedBefore,
+      'after': after,
+    });
+    final projectionKeys = settingsBox.keys
+        .whereType<String>()
+        .where((key) => key.startsWith('study_projection_v1_'))
+        .toList()
+      ..sort();
+    final expiredProjectionCount =
+        projectionKeys.length > 500 ? projectionKeys.length - 500 : 0;
+    for (final expired in projectionKeys.take(expiredProjectionCount)) {
+      await settingsBox.delete(expired);
+    }
+  }
+
+  Map<String, dynamic> _studyDataToMap(StudyData data) => {
+        'date': data.date,
+        'totalStudyTime': data.totalStudyTime,
+        'targetedStudyTime': data.targetedStudyTime,
+        'totalBreakTime': data.totalBreakTime,
+        'studyAndBreakTime': data.studyAndBreakTime
+            .map((duration) => duration.inMicroseconds)
+            .toList(growable: false),
+        'focusScore': data.focusScore,
+      };
+
+  StudyData _studyDataFromMap(Map<dynamic, dynamic> map) => StudyData(
+        date: map['date'] as String,
+        totalStudyTime: map['totalStudyTime'] as String,
+        targetedStudyTime: map['targetedStudyTime'] as String,
+        totalBreakTime: map['totalBreakTime'] as String,
+        studyAndBreakTime: (map['studyAndBreakTime'] as Iterable)
+            .map((value) => Duration(microseconds: value as int))
+            .toList(growable: false),
+        focusScore: map['focusScore'] as int?,
+      );
+
+  bool _sameStudyDataMap(Map<dynamic, dynamic>? left, Object? right) {
+    if (left == null || right is! Map) return left == null && right == null;
+    const scalarKeys = [
+      'date',
+      'totalStudyTime',
+      'targetedStudyTime',
+      'totalBreakTime',
+      'focusScore',
+    ];
+    if (scalarKeys.any((key) => left[key] != right[key])) return false;
+    final leftTimeline = (left['studyAndBreakTime'] as Iterable).toList();
+    final rightTimeline = (right['studyAndBreakTime'] as Iterable).toList();
+    if (leftTimeline.length != rightTimeline.length) return false;
+    for (var index = 0; index < leftTimeline.length; index++) {
+      if (leftTimeline[index] != rightTimeline[index]) return false;
+    }
+    return true;
   }
 
   Duration getRandomDuration(Duration min, Duration max) =>
@@ -998,8 +1146,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final box = await Hive.openBox('settings_$uid');
     final int currentLevel = box.get('garden_level', defaultValue: 1) as int;
     final int currentExp = box.get('garden_exp', defaultValue: 0) as int;
-    final int targetGoalSeconds =
-        box.get('user_target_goal_seconds', defaultValue: 120 * 60) as int;
+    final int targetGoalSeconds = await personalGoalStore.read(box);
     final int targetGoalMinutes = targetGoalSeconds ~/ 60;
 
     // 1. 스트릭 베네핏에 따른 가상 누적일 계산 (단, 레벨은 currentLevel 고정이고 progressPercent와 footerText만 경험치 기반으로)
@@ -1041,7 +1188,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       'levelName': levelName,
       'recommendedDuration': Duration(minutes: recommendedMinutes),
       'currentExp': currentExp,
-      'neededExp': RewardCalculator.neededExp(level),
+      'neededExp': GardenEngine.neededExp(level),
       'bonusDays': bonusDays,
     };
   }

@@ -2,63 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moldo/timer/timer_engine.dart';
 
 void main() {
-  group('RewardCalculator', () {
-    test('집중 30분 + score 3 → EXP 60, Gems 6', () {
-      final result = RewardCalculator.calculate(
-        focusMinutes: 30,
-        focusScore: 3,
-        currentLevel: 1,
-        currentExp: 0,
-      );
-      expect(result.earnedExp, 60);
-      expect(result.earnedGems, 6);
-      expect(result.newLevel, 1);
-      expect(result.newExp, 60);
-    });
-
-    test('집중 30분 + score 5 → EXP 90, Gems 16', () {
-      final result = RewardCalculator.calculate(
-        focusMinutes: 30,
-        focusScore: 5,
-        currentLevel: 1,
-        currentExp: 0,
-      );
-      expect(result.earnedExp, 90);
-      expect(result.earnedGems, 16);
-    });
-
-    test('레벨업: EXP 100 → Level 2', () {
-      final result = RewardCalculator.calculate(
-        focusMinutes: 50,
-        focusScore: 5,
-        currentLevel: 1,
-        currentExp: 50,
-      );
-      expect(result.newLevel, 2);
-    });
-
-    test('0분 집중 → 최소 EXP 5', () {
-      final result = RewardCalculator.calculate(
-        focusMinutes: 0,
-        focusScore: 3,
-        currentLevel: 1,
-        currentExp: 0,
-      );
-      expect(result.earnedExp, 5);
-    });
-
-    test('daily goal bonus', () {
-      final result = RewardCalculator.calculateDailyGoalBonus(
-        currentLevel: 1,
-        currentExp: 0,
-      );
-      expect(result.earnedExp, 50);
-      expect(result.earnedGems, 20);
-      expect(result.newLevel, 1);
-      expect(result.newExp, 50);
-    });
-  });
-
   group('TimerEngine', () {
     test('getTotalStudyTime 짝수 인덱스 합산', () {
       final list = [

@@ -4,14 +4,24 @@ import 'package:timezone/data/latest_10y.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 class NotificationManager {
+  static const focusCompleteId = 100;
+  static const backgroundFocusCompleteId = 101;
+  static const breakCompleteId = 200;
+  static const backgroundBreakCompleteId = 201;
+  static const ongoingTimerId = 400;
+  static const morningReminderId = 500;
+
   static final NotificationManager _instance = NotificationManager._internal();
   factory NotificationManager() => _instance;
   NotificationManager._internal();
 
   final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
+  Future<void>? _initialization;
 
-  Future<void> init() async {
+  Future<void> init() => _initialization ??= _initialize();
+
+  Future<void> _initialize() async {
     tz.initializeTimeZones();
 
     const AndroidInitializationSettings initializationSettingsAndroid =
@@ -40,6 +50,7 @@ class NotificationManager {
     required String title,
     required String body,
   }) async {
+    await init();
     const AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'timer_channel',
@@ -75,6 +86,7 @@ class NotificationManager {
     required String body,
     required Duration remaining,
   }) async {
+    await init();
     final int targetEpoch =
         DateTime.now().add(remaining).millisecondsSinceEpoch;
 
@@ -118,6 +130,7 @@ class NotificationManager {
     required String body,
     required Duration delay,
   }) async {
+    await init();
     if (delay.inSeconds <= 0) return;
 
     const AndroidNotificationDetails androidDetails =
@@ -140,15 +153,32 @@ class NotificationManager {
       iOS: darwinDetails,
     );
 
+    final scheduleMode = await _androidScheduleMode();
     await _notificationsPlugin.zonedSchedule(
       id,
       title,
       body,
       tz.TZDateTime.now(tz.local).add(delay),
       platformDetails,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: scheduleMode,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
+    );
+  }
+
+  Future<void> scheduleMorningReminder({
+    required String title,
+    required String body,
+    int hour = 8,
+  }) async {
+    final now = DateTime.now();
+    final scheduledAt = nextMorningReminderTime(now: now, hour: hour);
+    await cancelNotification(morningReminderId);
+    await scheduleNotification(
+      id: morningReminderId,
+      title: title,
+      body: body,
+      delay: scheduledAt.difference(now),
     );
   }
 
@@ -166,7 +196,6 @@ class NotificationManager {
       playSound: true,
       enableVibration: true,
       vibrationPattern: Int64List.fromList(const [0, 600, 300, 600, 300, 600]),
-      fullScreenIntent: true,
       visibility: NotificationVisibility.public,
       autoCancel: true,
     );
@@ -187,6 +216,7 @@ class NotificationManager {
     required String title,
     required String body,
   }) async {
+    await init();
     final NotificationDetails platformDetails = NotificationDetails(
       android: _alarmAndroidDetails(),
       iOS: _alarmDarwinDetails(),
@@ -201,6 +231,7 @@ class NotificationManager {
     required String body,
     required Duration delay,
   }) async {
+    await init();
     if (delay.inSeconds <= 0) {
       await showAlarmNotification(id: id, title: title, body: body);
       return;
@@ -209,13 +240,14 @@ class NotificationManager {
       android: _alarmAndroidDetails(),
       iOS: _alarmDarwinDetails(),
     );
+    final scheduleMode = await _androidScheduleMode();
     await _notificationsPlugin.zonedSchedule(
       id,
       title,
       body,
       tz.TZDateTime.now(tz.local).add(delay),
       platformDetails,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: scheduleMode,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
     );
@@ -224,6 +256,7 @@ class NotificationManager {
   /// 실시간(진행 중) 알림을 위한 OS 알림 권한 요청.
   /// 허용되면 true, 거부/미지원이면 false 반환.
   Future<bool> requestPermissions() async {
+    await init();
     final iosImpl = _notificationsPlugin.resolvePlatformSpecificImplementation<
         IOSFlutterLocalNotificationsPlugin>();
     if (iosImpl != null) {
@@ -239,16 +272,17 @@ class NotificationManager {
         _notificationsPlugin.resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
     if (androidImpl != null) {
-      final granted = await androidImpl.requestNotificationsPermission();
+      final notificationsGranted =
+          await androidImpl.requestNotificationsPermission() ?? false;
       await androidImpl.requestExactAlarmsPermission();
-      await androidImpl.requestFullScreenIntentPermission();
-      return granted ?? false;
+      return notificationsGranted;
     }
 
     return false;
   }
 
   Future<bool> areNotificationsEnabled() async {
+    await init();
     final iosImpl = _notificationsPlugin.resolvePlatformSpecificImplementation<
         IOSFlutterLocalNotificationsPlugin>();
     if (iosImpl != null) {
@@ -267,10 +301,52 @@ class NotificationManager {
   }
 
   Future<void> cancelAllNotifications() async {
+    await init();
     await _notificationsPlugin.cancelAll();
   }
 
   Future<void> cancelNotification(int id) async {
+    await init();
     await _notificationsPlugin.cancel(id);
   }
+
+  Future<void> cancelActiveTimerNotifications() async {
+    for (final id in const [
+      focusCompleteId,
+      backgroundFocusCompleteId,
+      breakCompleteId,
+      backgroundBreakCompleteId,
+      ongoingTimerId,
+    ]) {
+      await cancelNotification(id);
+    }
+  }
+
+  Future<AndroidScheduleMode> _androidScheduleMode() async {
+    final androidImpl =
+        _notificationsPlugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    if (androidImpl == null) {
+      return AndroidScheduleMode.exactAllowWhileIdle;
+    }
+    final canScheduleExact =
+        await androidImpl.canScheduleExactNotifications() ?? false;
+    return canScheduleExact
+        ? AndroidScheduleMode.exactAllowWhileIdle
+        : AndroidScheduleMode.inexactAllowWhileIdle;
+  }
+}
+
+DateTime nextMorningReminderTime({
+  required DateTime now,
+  required int hour,
+}) {
+  if (hour < 0 || hour > 23) {
+    throw RangeError.range(hour, 0, 23, 'hour');
+  }
+  var scheduledAt = DateTime(now.year, now.month, now.day, hour);
+  if (!scheduledAt.isAfter(now)) {
+    scheduledAt = scheduledAt.add(const Duration(days: 1));
+  }
+  return scheduledAt;
 }

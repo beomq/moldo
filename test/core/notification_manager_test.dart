@@ -68,4 +68,34 @@ void main() {
       NotificationPermissionAction.warnAppDisabled,
     );
   });
+
+  test('아침 시간이 지났으면 다음 날 같은 시각을 예약한다', () {
+    expect(
+      nextMorningReminderTime(
+        now: DateTime(2026, 9, 3, 9, 30),
+        hour: 8,
+      ),
+      DateTime(2026, 9, 4, 8),
+    );
+    expect(
+      nextMorningReminderTime(
+        now: DateTime(2026, 9, 3, 7, 30),
+        hour: 8,
+      ),
+      DateTime(2026, 9, 3, 8),
+    );
+  });
+
+  test('아침 알림과 타이머 알림 ID가 충돌하지 않는다', () {
+    expect(
+      NotificationManager.morningReminderId,
+      isNot(anyOf(
+        NotificationManager.focusCompleteId,
+        NotificationManager.backgroundFocusCompleteId,
+        NotificationManager.breakCompleteId,
+        NotificationManager.backgroundBreakCompleteId,
+        NotificationManager.ongoingTimerId,
+      )),
+    );
+  });
 }

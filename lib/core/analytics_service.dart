@@ -33,17 +33,17 @@ class AnalyticsService {
 
   Future<void> logTimerComplete({
     required int focusMinutes,
-    required int focusScore,
     required int earnedExp,
     required int earnedGems,
+    required int earnedFocusPoints,
   }) async {
     await _safeLog((analytics) => analytics.logEvent(
           name: 'timer_complete',
           parameters: {
             'focus_minutes': focusMinutes,
-            'focus_score': focusScore,
             'earned_exp': earnedExp,
             'earned_gems': earnedGems,
+            'earned_focus_points': earnedFocusPoints,
           },
         ));
   }

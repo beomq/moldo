@@ -18,9 +18,16 @@ import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
 import 'package:moldo/ui/widget/sega_text_field.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
+import 'package:moldo/timer/personal_goal_store.dart';
+import 'package:moldo/timer/session_history.dart';
 
 class MyPageScreen extends StatefulWidget {
-  const MyPageScreen({super.key});
+  const MyPageScreen({
+    super.key,
+    this.isActive = true,
+  });
+
+  final bool isActive;
 
   @override
   State<MyPageScreen> createState() => _MyPageScreenState();
@@ -30,11 +37,13 @@ class _MyPageScreenState extends State<MyPageScreen> {
   final model = MyPageViewModel();
   ValueNotifier<Box<StudyData>?> studyDataNotifier =
       ValueNotifier<Box<StudyData>?>(null);
-  int userTargetGoal = 120;
+  int userTargetGoal = PersonalGoalStore.defaultSeconds;
   int currentStreak = 0;
   int gardenExp = 0;
   int gardenLevel = 1;
   List<WeeklyRoutine> _weeklyRoutines = [];
+  Box<dynamic>? _settingsBox;
+  int _refreshGeneration = 0;
 
   @override
   void initState() {
@@ -42,17 +51,32 @@ class _MyPageScreenState extends State<MyPageScreen> {
     _initHive();
   }
 
+  @override
+  void didUpdateWidget(covariant MyPageScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive) {
+      _initHive();
+    }
+  }
+
   Future<void> _initHive() async {
+    final generation = ++_refreshGeneration;
     var box = await Hive.openBox<StudyData>(model.getUserUid());
+    if (!mounted || generation != _refreshGeneration) return;
     studyDataNotifier.value = box;
 
     final settingsBox = await Hive.openBox('settings_${model.getUserUid()}');
+    if (!mounted || generation != _refreshGeneration) return;
+    _settingsBox = settingsBox;
     gardenExp = settingsBox.get('garden_exp', defaultValue: 0) as int;
     gardenLevel = settingsBox.get('garden_level', defaultValue: 1) as int;
 
-    userTargetGoal = await model.getUserTargetGoal();
-    currentStreak = await model.getCurrentStreak();
-    await _loadWeeklyRoutines();
+    final loadedUserTargetGoal = await model.getUserTargetGoal();
+    final loadedCurrentStreak = await model.getCurrentStreak();
+    if (!mounted || generation != _refreshGeneration) return;
+    userTargetGoal = loadedUserTargetGoal;
+    currentStreak = loadedCurrentStreak;
+    await _loadWeeklyRoutines(generation);
 
     // [NEW] 1회성 로컬 데이터 -> 서버 동기화 마이그레이션 구동 (SSOT)
     try {
@@ -83,10 +107,11 @@ class _MyPageScreenState extends State<MyPageScreen> {
       debugPrint('[Migration] 데이터 마이그레이션 실패: $e');
     }
 
+    if (!mounted || generation != _refreshGeneration) return;
     setState(() {});
   }
 
-  Future<void> _loadWeeklyRoutines() async {
+  Future<void> _loadWeeklyRoutines([int? generation]) async {
     final uid = model.getUserUid();
     final routineBox = await Hive.openBox('weekly_routines_$uid');
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
@@ -113,6 +138,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
           lastUpdatedDate: '',
         ));
       }
+    }
+    if (!mounted || (generation != null && generation != _refreshGeneration)) {
+      return;
     }
     setState(() {
       _weeklyRoutines = temp;
@@ -147,6 +175,28 @@ class _MyPageScreenState extends State<MyPageScreen> {
     return allData.length > count
         ? allData.sublist(allData.length - count)
         : allData;
+  }
+
+  List<SettledSessionSummary> _getSettledSessions() {
+    final box = _settingsBox;
+    if (box == null) return const [];
+    final summaries = <SettledSessionSummary>[];
+    for (final key in box.keys.whereType<String>()) {
+      if (!key.startsWith(SettledSessionSummary.keyPrefix)) continue;
+      final raw = box.get(key);
+      if (raw is! Map) continue;
+      try {
+        summaries.add(
+          SettledSessionSummary.fromMap(
+            key.substring(SettledSessionSummary.keyPrefix.length),
+            raw,
+          ),
+        );
+      } on FormatException {
+        continue;
+      }
+    }
+    return sortSettledSessionSummaries(summaries);
   }
 
   String _getEmojiForScore(int? score) {
@@ -190,12 +240,13 @@ class _MyPageScreenState extends State<MyPageScreen> {
             : 0.0;
 
         final recentData = _getRecentData(allData, 7);
+        final settledSessions = _getSettledSessions();
         final profileImageUrl = model.getProfileImageUrl();
         final analysis = model.getGoldilocksAnalysis(allData);
         final roadmap = GardenEngine.getProgressRoadmap(
           currentLevel: gardenLevel,
           currentExp: gardenExp,
-          targetGoalMinutes: userTargetGoal,
+          targetGoalMinutes: userTargetGoal ~/ 60,
           currentStreak: currentStreak,
         );
 
@@ -539,6 +590,71 @@ class _MyPageScreenState extends State<MyPageScreen> {
                   ),
                   const SizedBox(height: 24),
 
+                  if (settledSessions.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: SegaCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              '정산된 몰두',
+                              style: SegaTextStyles.caption.copyWith(
+                                color: c.heading,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            for (final summary in settledSessions.take(20))
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: SegaCard(
+                                  backgroundColor: c.neutralPrimaryStrong,
+                                  border: const Border(),
+                                  shadow: false,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Text(
+                                        '${model.formatDate(summary.rewardDay)} · ${model.formatDuration(summary.focused)}',
+                                        style:
+                                            SegaTextStyles.bodySmall.copyWith(
+                                          color: c.heading,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        summary.goalLabels.isEmpty
+                                            ? '개인 몰두'
+                                            : summary.goalLabels.join(' · '),
+                                        style: SegaTextStyles.caption.copyWith(
+                                          color: c.body,
+                                        ),
+                                      ),
+                                      if (summary.groupLabels.isNotEmpty) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '모임 · ${summary.groupLabels.join(' · ')}',
+                                          style:
+                                              SegaTextStyles.caption.copyWith(
+                                            color: c.brand,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+
                   // 지난 기록 상세
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -845,7 +961,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
 
   void _showTargetGoalDialog(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    int tempGoal = userTargetGoal;
+    int tempGoal =
+        userTargetGoal.clamp(PersonalGoalStore.minimumSeconds, 14400).toInt();
     showDialog(
       context: context,
       builder: (context) {
@@ -889,9 +1006,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     ),
                     child: Slider(
                       value: tempGoal.toDouble(),
-                      min: 60.0,
+                      min: PersonalGoalStore.minimumSeconds.toDouble(),
                       max: 14400.0,
-                      divisions: 239, // 1분 단위
+                      divisions: 225, // 15분부터 4시간까지 1분 단위
                       onChanged: (val) {
                         setModalState(() {
                           tempGoal = (val / 60).round() * 60;
@@ -1465,7 +1582,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     String selectedCategory = routine.category;
     final titleController = TextEditingController(text: routine.title);
-    int targetMinutes = routine.targetMinutes;
+    int targetMinutes = routine.targetMinutes < 15 ? 15 : routine.targetMinutes;
 
     final List<String> categories = ['개발', '공부', '독서', '디자인', '운동', '러닝', '기타'];
     final Map<String, String> categoryEmojis = {
@@ -1563,9 +1680,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       ),
                       child: Slider(
                         value: targetMinutes.toDouble(),
-                        min: 10.0,
+                        min: 15.0,
                         max: 180.0,
-                        divisions: 34, // 5분 단위
+                        divisions: 33, // 5분 단위
                         onChanged: (val) {
                           setModalState(() {
                             targetMinutes = val.toInt();

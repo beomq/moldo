@@ -54,6 +54,7 @@ class _TabPageState extends State<TabPage> {
         index: _currentIndex,
         children: [
           TimerScreen(
+            isActive: _currentIndex == 0,
             totalStudyTime: totalStudyTime ?? const Duration(),
             minBreakTime: minBreakTime ?? const Duration(),
             maxBreakTime: maxBreakTime ?? const Duration(),
@@ -69,15 +70,9 @@ class _TabPageState extends State<TabPage> {
               }
             },
           ),
-          SocialFeedScreen(
-            onFocusTimerTabRequested: () {
-              setState(() {
-                _currentIndex = 0;
-              });
-            },
-          ),
+          const SocialFeedScreen(),
           const GardenScreen(),
-          const MyPageScreen(),
+          MyPageScreen(isActive: _currentIndex == 3),
         ],
       ),
       bottomNavigationBar: SegaBottomNav(

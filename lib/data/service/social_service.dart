@@ -43,12 +43,22 @@ abstract class SocialService {
       String groupId, String uid, String nickname, String message);
 
   // 게임 관련 추가 계약
-  Future<void> attackBoss(String groupId, int damage, String uid);
+  Future<void> attackBoss(
+    String groupId,
+    int damage,
+    String uid, {
+    String? settlementId,
+  });
   Future<void> resetBoss(String groupId);
   Future<void> rewardGroupMembers(String groupId, int gemsAmount);
 
   // 출석체크 및 탈퇴 계약 [NEW]
-  Future<void> checkInGroup(String groupId, String uid, {required bool isLate});
+  Future<void> checkInGroup(
+    String groupId,
+    String uid, {
+    required bool isLate,
+    String? attendanceDay,
+  });
   Future<void> leaveGroup(String groupId, String uid);
 
   // 방장 위임 및 방 삭제 계약 [NEW]
@@ -257,89 +267,126 @@ class FirebaseSocialService implements SocialService {
   // --- 게임 관련 추가 구현 (Firebase) ---
 
   @override
-  Future<void> attackBoss(String groupId, int damage, String uid) async {
+  Future<void> attackBoss(
+    String groupId,
+    int damage,
+    String uid, {
+    String? settlementId,
+  }) async {
     final docRef = _firestore.collection(_groupsCol).doc(groupId);
-
-    // 1. 먼저 보스 피격 트랜잭션 진행
     bool bossDefeated = false;
     int rewardGems = 0;
     String bossName = '';
+    List<String> rewardedMembers = const [];
 
     await _firestore.runTransaction((transaction) async {
+      final attackRef = settlementId == null
+          ? null
+          : docRef.collection('attackLedger').doc(settlementId);
+      if (attackRef != null) {
+        final attackSnapshot = await transaction.get(attackRef);
+        if (attackSnapshot.exists) {
+          final data = attackSnapshot.data();
+          bossDefeated = data?['bossDefeated'] as bool? ?? false;
+          rewardGems = data?['rewardGems'] as int? ?? 0;
+          bossName = data?['bossName'] as String? ?? '';
+          rewardedMembers =
+              List<String>.from(data?['rewardedMembers'] as Iterable? ?? []);
+          return;
+        }
+      }
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) return;
       final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
 
       bossName = group.bossName;
       rewardGems = group.bossRewardGems;
+      final nextHp = max(0, group.bossCurrentHp - damage);
+      bossDefeated = group.bossCurrentHp > 0 && nextHp == 0;
 
-      if (group.bossCurrentHp <= 0) return; // 이미 처치됨
+      DocumentSnapshot<Map<String, dynamic>>? rewardSnapshot;
+      final userSnapshots = <DocumentReference<Map<String, dynamic>>,
+          DocumentSnapshot<Map<String, dynamic>>>{};
+      DocumentReference<Map<String, dynamic>>? rewardRef;
+      if (bossDefeated) {
+        rewardRef = docRef.collection('rewardLedger').doc(
+              'boss_clear_${group.bossSpawnId.isEmpty ? bossName : group.bossSpawnId}',
+            );
+        rewardSnapshot = await transaction.get(rewardRef);
+        if (!rewardSnapshot.exists) {
+          rewardedMembers = group.members;
+          for (final memberUid in rewardedMembers) {
+            final userRef = _firestore.collection('users').doc(memberUid);
+            userSnapshots[userRef] = await transaction.get(userRef);
+          }
+        }
+      }
 
-      int nextHp = group.bossCurrentHp - damage;
-      if (nextHp <= 0) {
-        transaction.update(docRef, {
-          'bossCurrentHp': 0,
-        });
-        bossDefeated = true;
-      } else {
-        transaction.update(docRef, {
-          'bossCurrentHp': nextHp,
+      transaction.update(docRef, {'bossCurrentHp': nextHp});
+      if (attackRef != null) {
+        transaction.set(attackRef, {
+          'damage': damage,
+          'uid': uid,
+          'bossDefeated': bossDefeated,
+          'bossName': bossName,
+          'rewardGems': rewardGems,
+          'rewardedMembers': rewardedMembers,
+          'createdAt': DateTime.now().toIso8601String(),
         });
       }
-    });
-
-    // 2. 만약 보스가 처치되었으면, 중복 지급 방지 ledger를 활용해 보상을 1회만 분배
-    if (bossDefeated) {
-      final ledgerId = 'boss_clear_$bossName'; // 보스 이름 기준의 클리어 원장
-      final ledgerRef = docRef.collection('rewardLedger').doc(ledgerId);
-
-      await _firestore.runTransaction((transaction) async {
-        final ledgerSnapshot = await transaction.get(ledgerRef);
-        if (ledgerSnapshot.exists) {
-          // 이미 보상이 분배됨 (중복 방지)
-          return;
-        }
-
-        // 보상 분배 마크 기록
-        transaction.set(ledgerRef, {
+      if (rewardRef != null && rewardSnapshot?.exists == false) {
+        transaction.set(rewardRef, {
           'rewardDistributed': true,
           'distributedAt': DateTime.now().toIso8601String(),
         });
-
-        // 그룹 문서 다시 가져와 모임원 리스트 확보
-        final snapshot = await transaction.get(docRef);
-        if (!snapshot.exists) return;
-        final group =
-            MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-
-        // 각 멤버의 젬 지급 트랜잭션 (동일 트랜잭션 내에서 처리)
-        for (final memberUid in group.members) {
-          final userDocRef = _firestore.collection('users').doc(memberUid);
-          final userSnapshot = await transaction.get(userDocRef);
-          int currentGems = 0;
-          if (userSnapshot.exists) {
-            currentGems = userSnapshot.data()?['gems'] ?? 0;
-          }
+        for (final entry in userSnapshots.entries) {
+          final currentGems = entry.value.data()?['gems'] as int? ?? 0;
           transaction.set(
-              userDocRef,
+              entry.key,
               {
                 'gems': currentGems + rewardGems,
               },
               SetOptions(merge: true));
         }
-      });
+      }
+    });
 
-      // 내 로컬 젬도 즉시 싱크
-      final groupDoc = await docRef.get();
-      if (groupDoc.exists) {
-        final group =
-            MoldoGroup.fromMap(groupDoc.data() as Map<String, dynamic>);
-        final myUid = currentUserUid;
-        if (group.members.contains(myUid)) {
-          final box = await Hive.openBox('settings_$myUid');
-          final localGems = box.get('moldo_gems', defaultValue: 0) as int;
-          await box.put('moldo_gems', localGems + rewardGems);
+    final myUid = currentUserUid;
+    if (settlementId != null) {
+      final ledger = await docRef
+          .collection('attackLedger')
+          .orderBy('createdAt', descending: true)
+          .limit(550)
+          .get();
+      if (ledger.docs.length > 500) {
+        final batch = _firestore.batch();
+        for (final expired in ledger.docs.skip(500)) {
+          batch.delete(expired.reference);
         }
+        await batch.commit();
+      }
+    }
+    if (bossDefeated && rewardedMembers.contains(myUid)) {
+      final box = await Hive.openBox('settings_$myUid');
+      final localLedgerKey =
+          'boss_reward_local_${groupId}_${settlementId ?? bossName}';
+      if (box.get(localLedgerKey, defaultValue: false) != true) {
+        final localGems = box.get('moldo_gems', defaultValue: 0) as int;
+        await box.putAll({
+          'moldo_gems': localGems + rewardGems,
+          localLedgerKey: true,
+        });
+      }
+      final prefix = 'boss_reward_local_${groupId}_';
+      final localLedgerKeys = box.keys
+          .whereType<String>()
+          .where((key) => key.startsWith(prefix))
+          .toList()
+        ..sort();
+      for (final expired in localLedgerKeys.take(
+        max(0, localLedgerKeys.length - 500),
+      )) {
+        await box.delete(expired);
       }
     }
   }
@@ -362,6 +409,7 @@ class FirebaseSocialService implements SocialService {
       'bossMaxHp': newMaxHp,
       'bossCurrentHp': newMaxHp,
       'bossRewardGems': 100 + rand.nextInt(3) * 50,
+      'bossSpawnId': DateTime.now().microsecondsSinceEpoch.toString(),
     });
   }
 
@@ -399,61 +447,91 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> checkInGroup(String groupId, String uid,
-      {required bool isLate}) async {
+  Future<void> checkInGroup(
+    String groupId,
+    String uid, {
+    required bool isLate,
+    String? attendanceDay,
+  }) async {
     final docRef = _firestore.collection(_groupsCol).doc(groupId);
     final userBox = await Hive.openBox('settings_$uid');
     final nickname = userBox.get('nickname', defaultValue: '몰두 메이트') as String;
 
-    int penalty = 10;
-    int rewardGems = 5;
-
-    await _firestore.runTransaction((transaction) async {
+    final today =
+        attendanceDay ?? DateTime.now().toIso8601String().substring(0, 10);
+    final serverGems =
+        await _firestore.runTransaction<int>((transaction) async {
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) {
         throw FirebaseException(
             plugin: 'cloud_firestore', message: '모임을 찾을 수 없습니다.');
       }
-      final group = MoldoGroup.fromMap(snapshot.data() as Map<String, dynamic>);
-
-      if (group.checkedInMembers.contains(uid)) return; // 이미 출석함
-
-      penalty = group.penaltyGems;
-
-      final updatedCheckedIn = List<String>.from(group.checkedInMembers)
-        ..add(uid);
+      final rawGroup = snapshot.data() as Map<String, dynamic>;
+      final group = MoldoGroup.fromMap(rawGroup);
+      if (!group.members.contains(uid)) {
+        throw FirebaseException(
+          plugin: 'cloud_firestore',
+          message: '모임 멤버만 출석할 수 있습니다.',
+        );
+      }
+      final attendanceRef = docRef
+          .collection('attendanceUsers')
+          .doc(uid)
+          .collection('days')
+          .doc(today);
+      final attendanceSnapshot = await transaction.get(attendanceRef);
       final updatedGuestbook = List<Map<String, dynamic>>.from(group.guestbook);
-
-      // Firestore 유저 문서 젬 차감/증가 처리
       final userDocRef = _firestore.collection('users').doc(uid);
       final userSnapshot = await transaction.get(userDocRef);
-      int userGems = 0;
-      if (userSnapshot.exists) {
-        userGems = userSnapshot.data()?['gems'] ?? 0;
+      var userGems = userSnapshot.data()?['gems'] as int? ?? 0;
+      if (attendanceSnapshot.exists) {
+        return userGems;
+      }
+      final currentStateDay = rawGroup['checkedInDate'] as String? ?? '';
+      final legacyCheckedIn =
+          List<String>.from(rawGroup['checkedInMembers'] ?? const []);
+      if (currentStateDay == today && legacyCheckedIn.contains(uid)) {
+        transaction.set(attendanceRef, {
+          'uid': uid,
+          'attendanceDay': today,
+          'isLate': isLate,
+          'migrated': true,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        return userGems;
       }
 
       if (isLate) {
-        updatedGuestbook.add({
-          'uid': 'system',
-          'nickname': '🚨 몰두 시스템',
-          'message': '$nickname 님이 모임에 지각하여 벌금 💎$penalty 차감되었습니다. 😭',
-          'time': DateTime.now().toIso8601String(),
-        });
-        userGems = max(0, userGems - penalty);
+        userGems = max(0, userGems - group.penaltyGems);
       } else {
-        updatedGuestbook.add({
-          'uid': 'system',
-          'nickname': '🚨 몰두 시스템',
-          'message': '$nickname 님이 오늘 모임방에 출석 완료! 🌱 (출석 보상 💎5 지급)',
-          'time': DateTime.now().toIso8601String(),
-        });
-        userGems = userGems + rewardGems;
+        userGems += 5;
       }
 
-      transaction.update(docRef, {
-        'checkedInMembers': updatedCheckedIn,
-        'guestbook': updatedGuestbook,
+      transaction.set(attendanceRef, {
+        'uid': uid,
+        'attendanceDay': today,
+        'isLate': isLate,
+        'createdAt': FieldValue.serverTimestamp(),
       });
+      if (today.compareTo(currentStateDay) >= 0) {
+        final checkedInForDay = currentStateDay == today
+            ? List<String>.from(rawGroup['checkedInMembers'] ?? const [])
+            : <String>[];
+        if (!checkedInForDay.contains(uid)) checkedInForDay.add(uid);
+        updatedGuestbook.add({
+          'uid': 'system',
+          'nickname': '🚨 몰두 시스템',
+          'message': isLate
+              ? '$nickname 님이 모임에 지각하여 벌금 💎${group.penaltyGems} 차감되었습니다. 😭'
+              : '$nickname 님이 오늘 모임방에 출석 완료! 🌱 (출석 보상 💎5 지급)',
+          'time': DateTime.now().toIso8601String(),
+        });
+        transaction.update(docRef, {
+          'checkedInMembers': checkedInForDay,
+          'checkedInDate': today,
+          'guestbook': updatedGuestbook,
+        });
+      }
 
       transaction.set(
           userDocRef,
@@ -461,15 +539,24 @@ class FirebaseSocialService implements SocialService {
             'gems': userGems,
           },
           SetOptions(merge: true));
+      return userGems;
     });
 
-    // 내 로컬 젬도 동기화
-    final currentGems = userBox.get('moldo_gems', defaultValue: 0) as int;
-    if (isLate) {
-      await userBox.put('moldo_gems', max(0, currentGems - penalty));
-    } else {
-      await userBox.put('moldo_gems', currentGems + rewardGems);
+    final attendanceLedger = await docRef
+        .collection('attendanceUsers')
+        .doc(uid)
+        .collection('days')
+        .orderBy('attendanceDay', descending: true)
+        .limit(450)
+        .get();
+    if (attendanceLedger.docs.length > 400) {
+      final batch = _firestore.batch();
+      for (final expired in attendanceLedger.docs.skip(400)) {
+        batch.delete(expired.reference);
+      }
+      await batch.commit();
     }
+    await userBox.put('moldo_gems', serverGems);
   }
 
   @override
@@ -486,14 +573,6 @@ class FirebaseSocialService implements SocialService {
         'members': updatedMembers,
       });
     });
-
-    // 내 로컬에서도 가입중인 그룹 상태 해제
-    final userBox = await Hive.openBox('settings_$uid');
-    if (userBox.get('active_group_id') == groupId) {
-      await userBox.delete('active_group_id');
-      await userBox.delete('active_group_target_minutes');
-      await userBox.delete('active_group_name');
-    }
   }
 
   @override
@@ -583,6 +662,7 @@ class FirebaseSocialService implements SocialService {
 
       transaction.update(docRef, {
         'excusedMembers': updatedExcused,
+        'excusedDate': DateTime.now().toIso8601String().substring(0, 10),
         'guestbook': updatedGuestbook,
       });
     });
@@ -753,6 +833,7 @@ class MockSocialService implements SocialService {
   final Map<String, StreamController<MoldoGroup>> _groupDetailControllers = {};
 
   final Random _rand = Random();
+  final Set<String> _processedBossAttacks = {};
 
   MockSocialService() {
     _initMockMates();
@@ -1319,9 +1400,17 @@ class MockSocialService implements SocialService {
   // --- 게임 관련 Mock 구현 ---
 
   @override
-  Future<void> attackBoss(String groupId, int damage, String uid) async {
+  Future<void> attackBoss(
+    String groupId,
+    int damage,
+    String uid, {
+    String? settlementId,
+  }) async {
+    final attackKey = settlementId == null ? null : '$groupId|$settlementId';
+    if (attackKey != null && _processedBossAttacks.contains(attackKey)) return;
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
+      if (attackKey != null) _processedBossAttacks.add(attackKey);
       final group = _mockGroups[index];
       int nextHp = group.bossCurrentHp - damage;
       if (nextHp <= 0) {
@@ -1384,8 +1473,12 @@ class MockSocialService implements SocialService {
   }
 
   @override
-  Future<void> checkInGroup(String groupId, String uid,
-      {required bool isLate}) async {
+  Future<void> checkInGroup(
+    String groupId,
+    String uid, {
+    required bool isLate,
+    String? attendanceDay,
+  }) async {
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);
     if (index != -1) {
       final group = _mockGroups[index];
@@ -1438,13 +1531,6 @@ class MockSocialService implements SocialService {
       _mockGroups[index] = group.copyWith(members: updatedMembers);
       _broadcastGroups();
       _triggerGroupDetailUpdate(groupId);
-    }
-
-    final box = await Hive.openBox('settings_$uid');
-    if (box.get('active_group_id') == groupId) {
-      await box.delete('active_group_id');
-      await box.delete('active_group_target_minutes');
-      await box.delete('active_group_name');
     }
   }
 
