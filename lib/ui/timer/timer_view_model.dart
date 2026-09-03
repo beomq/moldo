@@ -82,6 +82,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   Duration _phaseBaseElapsed = Duration.zero;
   Duration _phaseBaseRemaining = Duration.zero;
   int _timerGeneration = 0;
+  Future<bool> _profileSyncTail = Future.value(true);
 
   DateTime? get phaseDeadline => _phaseDeadline;
 
@@ -668,7 +669,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       'streak': box.get('current_streak', defaultValue: 0) as int,
       'lastSuccessDate': box.get('last_success_date') as String?,
     });
-    await drainProfileSyncOutbox();
+    unawaited(drainProfileSyncOutbox());
     await loadSettings();
     await scheduleRetentionNotification();
     time = targetStudyTime;
@@ -682,6 +683,16 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<bool> drainProfileSyncOutbox() async {
+    final operation =
+        _profileSyncTail.then((_) => _drainProfileSyncOutboxNow());
+    _profileSyncTail = operation.then(
+      (value) => value,
+      onError: (_, __) => false,
+    );
+    return operation;
+  }
+
+  Future<bool> _drainProfileSyncOutboxNow() async {
     final box = await Hive.openBox('settings_${getUserUid()}');
     final raw = box.get('profile_sync_outbox_v1');
     if (raw is! Map) return true;
