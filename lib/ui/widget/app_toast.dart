@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
@@ -10,12 +12,12 @@ class AppToast {
   AppToast._();
 
   static OverlayEntry? _current;
+  static Timer? _dismissTimer;
 
   static void show(BuildContext context, String message,
       {AppToastType type = AppToastType.info}) {
     final overlay = Overlay.of(context, rootOverlay: true);
-    _current?.remove();
-    _current = null;
+    dismiss();
 
     final entry = OverlayEntry(
       builder: (ctx) => _ToastWidget(message: message, type: type),
@@ -23,12 +25,20 @@ class AppToast {
     _current = entry;
     overlay.insert(entry);
 
-    Future.delayed(const Duration(milliseconds: 2500), () {
+    _dismissTimer = Timer(const Duration(milliseconds: 2500), () {
       if (_current == entry) {
         entry.remove();
         _current = null;
+        _dismissTimer = null;
       }
     });
+  }
+
+  static void dismiss() {
+    _dismissTimer?.cancel();
+    _dismissTimer = null;
+    _current?.remove();
+    _current = null;
   }
 
   static Color colorFor(AppToastType type,

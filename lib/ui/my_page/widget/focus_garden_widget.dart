@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:moldo/core/admin_access.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/garden/avatar_catalog.dart';
+import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/garden/garden_engine.dart';
 import 'package:moldo/core/theme/app_colors.dart';
@@ -11,9 +16,18 @@ import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
+import 'package:moldo/ui/my_page/widget/avatar_preview.dart';
+import 'package:moldo/ui/my_page/widget/avatar_shop_dialog.dart';
 
 class FocusGardenWidget extends StatefulWidget {
-  const FocusGardenWidget({super.key});
+  const FocusGardenWidget({
+    super.key,
+    this.adminAccessProvider,
+    this.avatarShopRepository,
+  });
+
+  final AvatarAdminAccessProvider? adminAccessProvider;
+  final AvatarShopRepository? avatarShopRepository;
 
   @override
   State<FocusGardenWidget> createState() => _FocusGardenWidgetState();
@@ -21,6 +35,9 @@ class FocusGardenWidget extends StatefulWidget {
 
 class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   late final Box _settingsBox;
+  late final AvatarAdminAccessProvider _adminAccessProvider;
+  late final AvatarShopRepository _avatarShopRepository;
+  final AvatarGemSyncQueue _avatarGemSyncQueue = AvatarGemSyncQueue();
   bool _isInitialized = false;
 
   // 정원 데이터 상태
@@ -29,6 +46,8 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   int _level = 1;
   String _currentTheme = 'default';
   List<String> _unlockedThemes = ['default'];
+  AvatarShopState? _avatarShopState;
+  bool _hasAvatarAllAccess = false;
 
   // 미션 상태
   int _qProgress1 = 0; // 집중 시간(분)
@@ -41,19 +60,37 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   @override
   void initState() {
     super.initState();
+    _adminAccessProvider =
+        widget.adminAccessProvider ?? const FirebaseAvatarAdminAccessProvider();
+    _avatarShopRepository =
+        widget.avatarShopRepository ?? AvatarShopRepository();
     _initHive();
   }
 
   Future<void> _initHive() async {
     _settingsBox = await Hive.openBox('settings_$currentUserUid');
+    var hasAllAccess = false;
+    try {
+      hasAllAccess = await _adminAccessProvider.hasAllAccess();
+    } on Object catch (error) {
+      debugPrint('[AvatarShop] 관리자 권한 확인 실패: $error');
+    }
+    if (!mounted) return;
 
     _checkDailyReset(_settingsBox);
+    _hasAvatarAllAccess = hasAllAccess;
     _loadState();
 
-    if (mounted) {
-      setState(() {
-        _isInitialized = true;
-      });
+    setState(() {
+      _avatarShopState = _avatarShopRepository.readState(
+        _settingsBox,
+        hasAllAccess: _hasAvatarAllAccess,
+      );
+      _isInitialized = true;
+    });
+    final pendingGems = _avatarShopRepository.pendingGemSync(_settingsBox);
+    if (pendingGems != null) {
+      unawaited(_avatarGemSyncQueue.enqueue(pendingGems, _syncAvatarGems));
     }
   }
 
@@ -99,6 +136,12 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
           _settingsBox.get('quest_claimed_2', defaultValue: false) as bool;
       _qClaimed3 =
           _settingsBox.get('quest_claimed_3', defaultValue: false) as bool;
+      if (_avatarShopState != null) {
+        _avatarShopState = _avatarShopRepository.readState(
+          _settingsBox,
+          hasAllAccess: _hasAvatarAllAccess,
+        );
+      }
     });
   }
 
@@ -345,6 +388,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
               ),
               actions: [
                 SegaButton(
+                  key: const ValueKey('garden_avatar_shop_button'),
                   label: context.tr('common.confirm'),
                   variant: SegaButtonVariant.brand,
                   onPressed: () => Navigator.pop(context),
@@ -355,6 +399,69 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
         );
       },
     );
+  }
+
+  void _showAvatarShopDialog() {
+    final state = _avatarShopState;
+    if (state == null) return;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: _c.black.withValues(alpha: 0.8),
+      builder: (_) => AvatarShopDialog(
+        level: _level,
+        initialState: state,
+        onItemAction: _purchaseOrEquipAvatarItem,
+        onUnequip: _unequipAvatarSlot,
+      ),
+    );
+  }
+
+  Future<AvatarShopActionResult> _purchaseOrEquipAvatarItem(
+    AvatarDecoration item,
+  ) async {
+    final result = await _avatarShopRepository.purchaseOrEquip(
+      box: _settingsBox,
+      itemId: item.id,
+      hasAllAccess: _hasAvatarAllAccess,
+    );
+    if (mounted) {
+      setState(() {
+        _avatarShopState = result.state;
+        _gems = result.state.gems;
+      });
+    }
+    if (result.status == AvatarShopActionStatus.purchased) {
+      await _avatarGemSyncQueue.enqueue(result.state.gems, _syncAvatarGems);
+    }
+    return result;
+  }
+
+  Future<AvatarShopActionResult> _unequipAvatarSlot(
+    AvatarDecorationSlot slot,
+  ) async {
+    final result = await _avatarShopRepository.unequip(
+      box: _settingsBox,
+      slot: slot,
+      hasAllAccess: _hasAvatarAllAccess,
+    );
+    if (mounted) setState(() => _avatarShopState = result.state);
+    return result;
+  }
+
+  Future<void> _syncAvatarGems(int gems) async {
+    try {
+      await SocialServiceFactory.create().updateUserProfile(
+        currentUserUid,
+        gems: gems,
+      );
+      await _avatarShopRepository.markGemsSynced(
+        box: _settingsBox,
+        gems: gems,
+      );
+    } on Object catch (error) {
+      debugPrint('[AvatarShop] 젬 동기화 실패: $error');
+    }
   }
 
   @override
@@ -440,28 +547,32 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
 
                 // 성장 단계별 원석 아바타
                 Container(
-                  width: 90,
-                  height: 90,
+                  width: 112,
+                  height: 112,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: _c.neutralPrimarySoft,
                     border: Border.all(
                         color: _c.borderDefault.withValues(alpha: 0.5)),
                   ),
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Image.asset(
-                        GardenEngine.avatarAsset(_level),
-                        width: 82,
-                        height: 82,
-                        fit: BoxFit.contain,
-                        filterQuality: FilterQuality.none,
-                        semanticLabel:
-                            context.tr(GardenEngine.levelNameKey(_level)),
-                      ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: AvatarPreview(
+                      level: _level,
+                      equipped: _avatarShopState?.equipped ??
+                          const <AvatarDecorationSlot, String>{},
+                      semanticLabel:
+                          context.tr(GardenEngine.levelNameKey(_level)),
                     ),
                   ),
+                ),
+                const SizedBox(height: 12),
+                SegaButton(
+                  label: context.tr('garden.avatar_shop_btn'),
+                  variant: SegaButtonVariant.secondary,
+                  size: SegaButtonSize.xs,
+                  icon: const Icon(Icons.checkroom_rounded, size: 16),
+                  onPressed: _showAvatarShopDialog,
                 ),
                 const SizedBox(height: 16),
 

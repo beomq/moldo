@@ -108,6 +108,7 @@ flutter:
   assets:
     - assets/
     - assets/avatar/base/
+    - assets/avatar/deco/
     - assets/social/
     - assets/translations/
 
