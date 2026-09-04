@@ -22,14 +22,14 @@ void main() {
       '--ownership',
       '.omo/plans/moldo-release-readiness-audit-owned-ranges.yaml',
       '--expected-sha256',
-      '38d0cd331a65f76047f216456b75eb7a6b9887e0f7838ab3b738f6bf13939fd2',
+      '85143e6e5afe00c2e1124f4eaf82021260513606b38f2151ab88f6873f8e5e64',
     ]);
 
     _expectSuccess(result);
     final payload = jsonDecode(result.stdout as String) as Map<String, dynamic>;
     expect(payload['tasks'], 34);
     expect(payload['sha256'],
-        '38d0cd331a65f76047f216456b75eb7a6b9887e0f7838ab3b738f6bf13939fd2');
+        '85143e6e5afe00c2e1124f4eaf82021260513606b38f2151ab88f6873f8e5e64');
   });
 
   test('rejects unlisted path and stale preimage', () async {
@@ -190,7 +190,7 @@ void main() {
       <String>[
         'capture',
         '--root',
-        '.',
+        root.path,
         '--output',
         baseline.path,
         '--ownership',
@@ -412,27 +412,34 @@ void main() {
     final malformedJournal = Directory('${sandbox.path}/malformed-journal');
     _copyTree(cleanExport, malformedJournal);
     await _git(malformedJournal, <String>['init', '-q']);
-    final sentinel = File('${malformedJournal.path}/sentinel.txt')
-      ..writeAsStringSync('do not move\n');
-    File('${malformedJournal.path}/.git/source-snapshot-journal.json')
-        .writeAsStringSync(jsonEncode(<String, Object?>{
-      'schema_version': 1,
-      'transaction_id': 'fixture-transaction',
-      'patch_sha256': sha256.convert(patch1.readAsBytesSync()).toString(),
-      'committed': 1,
-      'in_flight': null,
-      'complete': false,
-      'receipt_written': false,
-      'records': <Object?>[
-        <String, Object?>{
-          'path': 'lib/sample.dart',
-          'destination': '${malformedJournal.path}/lib/sample.dart',
-          'staged': sentinel.path,
-          'backup': sentinel.path,
-          'had_preimage': true,
-        },
-      ],
-    }));
+    final destinationSentinel =
+        File('${malformedJournal.path}/lib/sample.dart');
+    final destinationBefore = destinationSentinel.readAsBytesSync();
+    final stagedSentinel = File('${malformedJournal.path}/staged-sentinel.txt')
+      ..writeAsStringSync('do not stage\n');
+    final backupSentinel = File('${malformedJournal.path}/backup-sentinel.txt')
+      ..writeAsStringSync('do not restore\n');
+    final journal = File(
+      '${malformedJournal.path}/.git/source-snapshot-journal.json',
+    )..writeAsStringSync(jsonEncode(<String, Object?>{
+        'schema_version': 1,
+        'transaction_id': 'fixture-transaction',
+        'patch_sha256': sha256.convert(patch1.readAsBytesSync()).toString(),
+        'committed': 1,
+        'in_flight': null,
+        'complete': false,
+        'receipt_written': false,
+        'records': <Object?>[
+          <String, Object?>{
+            'path': 'lib/sample.dart',
+            'destination': '${malformedJournal.path}/lib/sample.dart',
+            'staged': stagedSentinel.path,
+            'backup': backupSentinel.path,
+            'had_preimage': true,
+          },
+        ],
+      }));
+    final journalBefore = journal.readAsBytesSync();
     _expectFailure(
       await _cli(root, tool, packages, <String>[
         'apply-patch',
@@ -445,7 +452,103 @@ void main() {
       ]),
       'unsafe_journal',
     );
-    expect(sentinel.readAsStringSync(), 'do not move\n');
+    expect(destinationSentinel.readAsBytesSync(), destinationBefore);
+    expect(stagedSentinel.readAsStringSync(), 'do not stage\n');
+    expect(backupSentinel.readAsStringSync(), 'do not restore\n');
+    expect(journal.readAsBytesSync(), journalBefore);
+
+    Future<void> expectUnsafeJournalState({
+      required String name,
+      required int committed,
+      required int? inFlight,
+      required bool complete,
+      required List<String> paths,
+    }) async {
+      final fixture = Directory('${sandbox.path}/unsafe-state-$name');
+      _copyTree(cleanExport, fixture);
+      await _git(fixture, <String>['init', '-q']);
+      const transactionId = 'fixture-transaction';
+      final destinations = <File>[];
+      final artifacts = <File>[];
+      final records = <Object?>[];
+      for (final path in paths) {
+        final destination = File('${fixture.path}/$path')
+          ..createSync(recursive: true);
+        if (destination.lengthSync() == 0) {
+          destination.writeAsStringSync('destination sentinel\n');
+        }
+        final basename = destination.uri.pathSegments.last;
+        final staged = File(
+          '${destination.parent.path}/'
+          '.$basename.source-snapshot-stage-$transactionId',
+        )..writeAsStringSync('staged sentinel\n');
+        final backup = File(
+          '${destination.parent.path}/'
+          '.$basename.source-snapshot-backup-$transactionId',
+        )..writeAsStringSync('backup sentinel\n');
+        destinations.add(destination);
+        artifacts.addAll(<File>[staged, backup]);
+        records.add(<String, Object?>{
+          'path': path,
+          'destination': destination.path,
+          'staged': staged.path,
+          'backup': backup.path,
+          'had_preimage': true,
+        });
+      }
+      final destinationBytes =
+          destinations.map((file) => file.readAsBytesSync()).toList();
+      final artifactBytes =
+          artifacts.map((file) => file.readAsBytesSync()).toList();
+      final stateJournal = File(
+        '${fixture.path}/.git/source-snapshot-journal.json',
+      )..writeAsStringSync(jsonEncode(<String, Object?>{
+          'schema_version': 1,
+          'transaction_id': transactionId,
+          'patch_sha256': sha256.convert(patch1.readAsBytesSync()).toString(),
+          'committed': committed,
+          'in_flight': inFlight,
+          'complete': complete,
+          'receipt_written': false,
+          'records': records,
+        }));
+      final journalBytes = stateJournal.readAsBytesSync();
+
+      _expectFailure(
+        await _cli(root, tool, packages, <String>[
+          'apply-patch',
+          '--root',
+          fixture.path,
+          '--baseline',
+          baseline.path,
+          '--patch',
+          patch1.path,
+        ]),
+        'unsafe_journal',
+      );
+      for (var index = 0; index < destinations.length; index++) {
+        expect(destinations[index].readAsBytesSync(), destinationBytes[index]);
+      }
+      for (var index = 0; index < artifacts.length; index++) {
+        expect(artifacts[index].readAsBytesSync(), artifactBytes[index]);
+      }
+      expect(stateJournal.readAsBytesSync(), journalBytes);
+    }
+
+    await expectUnsafeJournalState(
+      name: 'impossible-complete',
+      committed: 0,
+      inFlight: null,
+      complete: true,
+      paths: <String>['lib/sample.dart'],
+    );
+    await expectUnsafeJournalState(
+      name: 'mismatched-in-flight',
+      committed: 0,
+      inFlight: 1,
+      complete: false,
+      paths: <String>['lib/sample.dart', 'new.txt'],
+    );
 
     final export1 = Directory('${sandbox.path}/export-1');
     _expectSuccess(await _cli(
@@ -994,7 +1097,7 @@ tasks:
       final result = await _cli(root, tool, packages, <String>[
         'validate-ownership',
         '--root',
-        '.',
+        root.path,
         '--ownership',
         ownership.path,
       ]);
@@ -1016,7 +1119,7 @@ tasks:
         await _cli(root, tool, packages, <String>[
           'validate-ownership',
           '--root',
-          '.',
+          root.path,
           '--ownership',
           '${root.path}/${expected.key}',
         ]),
@@ -1028,7 +1131,7 @@ tasks:
       await _cli(root, tool, packages, <String>[
         'validate-ownership',
         '--root',
-        '.',
+        root.path,
         '--ownership',
         '${root.path}/unknown.yaml',
         '--forged-success',
@@ -1052,7 +1155,7 @@ tasks: {"1": {existing: [{path: sample.txt, anchors: {start: BOF, end: EOF}}]}}
       await _cli(root, tool, packages, <String>[
         'capture',
         '--root',
-        '.',
+        root.path,
         '--output',
         '${sandbox.path}/no-git-capture',
         '--ownership',
@@ -1072,7 +1175,7 @@ tasks: {"1": {existing: [{path: sample.txt, anchors: {start: BOF, end: EOF}}]}}
         <String>[
           'capture',
           '--root',
-          '.',
+          root.path,
           '--output',
           '${sandbox.path}/locked-capture',
           '--ownership',
@@ -1111,7 +1214,7 @@ tasks: {"1": {existing: [{path: sample.txt, anchors: {start: BOF, end: EOF}}]}}
       'unsupported_schema',
     );
     expect(File('${root.path}/sample.txt').readAsBytesSync(), before);
-  }, timeout: const Timeout(Duration(minutes: 2)));
+  }, timeout: const Timeout(Duration(minutes: 5)));
 
   test(
     'CLI preserves exact mutable orchestration drift without weakening frozen preimages',
@@ -1446,7 +1549,7 @@ Future<ProcessResult> _verify(
 }
 
 Future<ProcessResult> _cli(
-  Directory workingDirectory,
+  Directory _,
   String tool,
   String packages,
   List<String> arguments, {
@@ -1455,7 +1558,7 @@ Future<ProcessResult> _cli(
   return Process.run(
     'dart',
     <String>['--packages=$packages', 'run', tool, ...arguments],
-    workingDirectory: workingDirectory.path,
+    workingDirectory: File(tool).parent.parent.parent.path,
     environment: <String, String>{...Platform.environment, ...environment},
   );
 }

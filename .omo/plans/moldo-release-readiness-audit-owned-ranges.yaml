@@ -153,9 +153,7 @@ tasks:
       - path: lib/ui/auth/auth_gate.dart
         ast_symbols: [_GlassmorphicLoginScreenState]
       - path: android/app/src/main/AndroidManifest.xml
-        anchors: {start: '<meta-data android:name="com.naver.sdk.clientId"', end: '<meta-data android:name="com.naver.sdk.clientName"'}
-      - path: android/app/src/main/res/values/strings.xml
-        anchors: {start: BOF, end: EOF}
+        anchors: {start: 'android:name="com.naver.sdk.clientId"', end: 'android:name="com.naver.sdk.clientName"'}
     new_files:
       - lib/data/service/auth_service.dart
       - functions/src/auth/verify-social-token.ts
@@ -256,7 +254,7 @@ tasks:
   "16":
     existing:
       - path: lib/timer/timer_engine.dart
-        ast_symbols: [TimerEngine, RewardCalculator, RewardResult]
+        ast_symbols: [TimerEngine]
       - path: lib/data/model/session_config.dart
         anchors: {start: BOF, end: EOF}
       - path: lib/ui/timer/timer_view_model.dart
@@ -311,8 +309,6 @@ tasks:
     existing:
       - path: lib/ui/timer/timer_screen.dart
         ast_symbols: [_TimerScreenState, TimerSettingPanel, BreakTimeRouletteWidget, _BreakTimeRouletteWidgetState]
-      - path: lib/ui/input/study_time_input_screen.dart
-        ast_symbols: [StudyTimeInputScreen, _StudyTimeInputScreenState]
       - path: integration_test/timer_flow_test.dart
         ast_symbols: [main]
     new_files:
@@ -399,8 +395,6 @@ tasks:
     existing:
       - path: lib/ui/timer/timer_screen.dart
         ast_symbols: [TimerScreen, _TimerScreenState, CircularTimerPainter, BreakTimeRouletteWidget, _BreakTimeRouletteWidgetState, _PresetChip, _RewardChip, TimerSettingPanel]
-      - path: lib/ui/input/study_time_input_screen.dart
-        ast_symbols: [StudyTimeInputScreen, _StudyTimeInputScreenState]
       - path: lib/ui/timer/widget/meditation_therapy_widget.dart
         ast_symbols: [MeditationTherapyWidget, _MeditationTherapyWidgetState]
     prior_task_files:

@@ -175,7 +175,6 @@ Map<String, String> _validEnvironment() => <String, String>{
     };
 
 String _mode(String path) {
-  final result = Process.runSync('stat', <String>['-f', '%Lp', path]);
-  expect(result.exitCode, 0, reason: '${result.stderr}');
-  return (result.stdout as String).trim();
+  final mode = FileStat.statSync(path).mode & 0x1ff;
+  return mode.toRadixString(8).padLeft(3, '0');
 }

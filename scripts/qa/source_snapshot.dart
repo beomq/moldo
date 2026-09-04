@@ -9,7 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 const _approvedOwnershipSha256 =
-    '38d0cd331a65f76047f216456b75eb7a6b9887e0f7838ab3b738f6bf13939fd2';
+    '85143e6e5afe00c2e1124f4eaf82021260513606b38f2151ab88f6873f8e5e64';
 const _canonicalOwnership =
     '.omo/plans/moldo-release-readiness-audit-owned-ranges.yaml';
 const _canonicalPlan = '.omo/plans/moldo-release-readiness-audit.md';
@@ -3270,16 +3270,74 @@ void _recoverInterruptedTransaction(Directory root, File journal) {
   final records = _objectList(map['records'], 'transaction records')
       .map(_TransactionRecord.fromJson)
       .toList();
+  if (committed < 0 || committed > records.length) {
+    throw const _SnapshotFailure(
+      'unsafe_journal',
+      'Transaction journal has an unsafe committed range.',
+    );
+  }
+  final inFlight = inFlightValue as int?;
+  if (inFlight != null && (inFlight < 0 || inFlight >= records.length)) {
+    throw const _SnapshotFailure(
+      'unsafe_journal',
+      'Transaction journal has an unsafe in_flight index.',
+    );
+  }
+  final hasImpossibleCompleteState =
+      complete && (committed != records.length || inFlight != null);
+  final hasMismatchedInFlight =
+      !complete && inFlight != null && inFlight != committed;
+  if (hasImpossibleCompleteState || hasMismatchedInFlight) {
+    throw const _SnapshotFailure(
+      'unsafe_journal',
+      'Transaction journal has an impossible state.',
+    );
+  }
+  final relevantPaths = <String>{};
+  String? journalTransactionId;
   for (final record in records) {
-    final expectedDestination = _safeEntity(root, record.path).path;
-    if (p.normalize(expectedDestination) != p.normalize(record.destination) ||
-        !p.isWithin(root.path, record.staged) ||
-        !p.isWithin(root.path, record.backup)) {
+    final String expectedDestination;
+    try {
+      _ownedPath(record.path, 'transaction path');
+      expectedDestination = _safeEntity(root, record.path).path;
+    } on _SnapshotFailure {
       throw const _SnapshotFailure(
         'unsafe_journal',
         'Transaction journal contains an unsafe path.',
       );
     }
+    final directory = p.dirname(expectedDestination);
+    final basename = p.basename(expectedDestination);
+    final stagedPrefix = p.join(
+      directory,
+      '.$basename.source-snapshot-stage-',
+    );
+    final transactionId = record.staged.startsWith(stagedPrefix)
+        ? record.staged.substring(stagedPrefix.length)
+        : '';
+    final expectedStaged = p.join(
+      directory,
+      '.$basename.source-snapshot-stage-$transactionId',
+    );
+    final expectedBackup = p.join(
+      directory,
+      '.$basename.source-snapshot-backup-$transactionId',
+    );
+    if (record.destination != expectedDestination ||
+        transactionId.isEmpty ||
+        p.split(transactionId).length != 1 ||
+        journalTransactionId != null && journalTransactionId != transactionId ||
+        record.staged != expectedStaged ||
+        record.backup != expectedBackup ||
+        !relevantPaths.add(record.destination) ||
+        !relevantPaths.add(record.staged) ||
+        !relevantPaths.add(record.backup)) {
+      throw const _SnapshotFailure(
+        'unsafe_journal',
+        'Transaction journal contains an unsafe path.',
+      );
+    }
+    journalTransactionId = transactionId;
   }
   if (complete) {
     for (final record in records) {
@@ -3287,7 +3345,7 @@ void _recoverInterruptedTransaction(Directory root, File journal) {
       _deleteEntity(record.backup);
     }
   } else {
-    _rollbackTransaction(records, committed, inFlightValue as int?);
+    _rollbackTransaction(records, committed, inFlight);
   }
   journal.deleteSync();
 }

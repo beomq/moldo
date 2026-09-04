@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:xml/xml.dart';
+
 const _defaultAppBundleId = 'com.beomseok.moldo';
 const _defaultWidgetBundleId = 'com.beomseok.moldo.TimerWidget';
 const _defaultAppGroup = 'group.com.beomseok.moldo.shared';
@@ -100,7 +102,7 @@ Future<void> _verifyProject(
     widgetEntitlements,
   ]) {
     _require(file.existsSync(), 'missing_capability_file');
-    await _requireValidPlist(file);
+    _requireValidPlist(file);
   }
 
   final runnerXml = runnerEntitlements.readAsStringSync();
@@ -370,9 +372,145 @@ Future<String> _plistRaw(File plist, String keyPath) async {
   return result.stdout.toString().trim();
 }
 
-Future<void> _requireValidPlist(File plist) async {
-  final result = await Process.run('plutil', <String>['-lint', plist.path]);
-  _require(result.exitCode == 0, 'invalid_plist');
+void _requireValidPlist(File plist) {
+  try {
+    final document = XmlDocument.parse(plist.readAsStringSync());
+    final doctype = document.doctypeElement;
+    _require(
+      doctype == null ||
+          (doctype.name == 'plist' && doctype.internalSubset == null),
+      'invalid_plist',
+    );
+
+    final root = document.rootElement;
+    _require(root.name.qualified == 'plist', 'invalid_plist');
+    _require(
+      root.attributes.length == 1 && root.getAttribute('version') == '1.0',
+      'invalid_plist',
+    );
+    final values = _plistChildElements(root);
+    _require(values.length == 1, 'invalid_plist');
+    _validatePlistValue(values.single);
+  } on XmlException {
+    throw const _VerificationException('invalid_plist');
+  } on FormatException {
+    throw const _VerificationException('invalid_plist');
+  } on StateError {
+    throw const _VerificationException('invalid_plist');
+  }
+}
+
+List<XmlElement> _plistChildElements(XmlElement element) {
+  final children = <XmlElement>[];
+  for (final child in element.children) {
+    if (child is XmlElement) {
+      children.add(child);
+    } else if (child is XmlText) {
+      _require(child.value.trim().isEmpty, 'invalid_plist');
+    } else if (child is! XmlComment) {
+      _require(false, 'invalid_plist');
+    }
+  }
+  return children;
+}
+
+void _validatePlistValue(XmlElement element) {
+  _require(element.attributes.isEmpty, 'invalid_plist');
+  switch (element.name.qualified) {
+    case 'dict':
+      final children = _plistChildElements(element);
+      _require(children.length.isEven, 'invalid_plist');
+      for (var index = 0; index < children.length; index += 2) {
+        _validatePlistScalar(children[index], expectedTag: 'key');
+        _validatePlistValue(children[index + 1]);
+      }
+    case 'array':
+      for (final child in _plistChildElements(element)) {
+        _validatePlistValue(child);
+      }
+    case 'string':
+      _validatePlistScalar(element);
+    case 'integer':
+      final value = _validatePlistScalar(element).trim();
+      _require(RegExp(r'^[+-]?[0-9]+$').hasMatch(value), 'invalid_plist');
+    case 'real':
+      final value = _validatePlistScalar(element).trim();
+      _require(
+        RegExp(
+          r'^[+-]?(?:(?:[0-9]+(?:\.[0-9]*)?)|(?:\.[0-9]+))(?:[eE][+-]?[0-9]+)?$',
+        ).hasMatch(value),
+        'invalid_plist',
+      );
+    case 'date':
+      final value = _validatePlistScalar(element).trim();
+      _require(_isPlistDate(value), 'invalid_plist');
+    case 'data':
+      final value = _validatePlistScalar(element);
+      _require(_isBase64(value), 'invalid_plist');
+    case 'true':
+    case 'false':
+      _require(element.children.isEmpty, 'invalid_plist');
+    default:
+      _require(false, 'invalid_plist');
+  }
+}
+
+String _validatePlistScalar(
+  XmlElement element, {
+  String? expectedTag,
+}) {
+  if (expectedTag != null) {
+    _require(element.name.qualified == expectedTag, 'invalid_plist');
+  }
+  _require(element.attributes.isEmpty, 'invalid_plist');
+  final value = StringBuffer();
+  for (final child in element.children) {
+    if (child is XmlText || child is XmlCDATA) {
+      value.write(child.value);
+    } else if (child is! XmlComment) {
+      _require(false, 'invalid_plist');
+    }
+  }
+  return value.toString();
+}
+
+bool _isPlistDate(String value) {
+  final match = RegExp(
+    r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$',
+  ).firstMatch(value);
+  if (match == null) return false;
+  final parts = <int>[
+    for (var index = 1; index <= 6; index++) int.parse(match.group(index)!),
+  ];
+  final date = DateTime.utc(
+    parts[0],
+    parts[1],
+    parts[2],
+    parts[3],
+    parts[4],
+    parts[5],
+  );
+  return date.year == parts[0] &&
+      date.month == parts[1] &&
+      date.day == parts[2] &&
+      date.hour == parts[3] &&
+      date.minute == parts[4] &&
+      date.second == parts[5];
+}
+
+bool _isBase64(String value) {
+  final encoded = value.replaceAll(RegExp(r'[\t\n\r ]'), '');
+  if (!RegExp(
+    r'^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$',
+  ).hasMatch(encoded)) {
+    return false;
+  }
+  try {
+    base64.decode(encoded);
+    return true;
+  } on FormatException {
+    return false;
+  }
 }
 
 List<String> _arrayForKey(String xml, String key) {
