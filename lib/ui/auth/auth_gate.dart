@@ -11,6 +11,7 @@ import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/apple_sign_in_credential.dart';
 import 'package:moldo/core/mock_auth_session.dart';
 import 'package:moldo/core/social_login_profile.dart';
+import 'package:moldo/data/service/user_profile_sync.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
@@ -229,10 +230,9 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
 
     final user = result.user;
     if (user != null) {
-      await syncSocialLoginProfile(
-        profile: profile,
-        updateDisplayName: user.updateDisplayName,
-        updatePhotoUrl: user.updatePhotoURL,
+      await synchronizeUserProfile(
+        user: user,
+        socialNickname: profile.displayName,
       );
     }
   }

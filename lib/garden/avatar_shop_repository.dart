@@ -68,33 +68,23 @@ final class AvatarShopRepository {
             .where((id) => AvatarCatalog.find(id) != null)
             .toSet()
         : <String>{};
-    final equipped = <AvatarDecorationSlot, String>{};
-    final rawEquipped = box.get(
-      equippedItemsKey,
-      defaultValue: const <String, String>{},
-    );
-    if (rawEquipped is Map) {
-      for (final entry in rawEquipped.entries) {
-        if (entry.key is! String || entry.value is! String) continue;
-        final slot = AvatarDecorationSlot.values
-            .where((candidate) => candidate.storageKey == entry.key)
-            .firstOrNull;
-        final item = AvatarCatalog.find(entry.value as String);
-        if (slot == null ||
-            item == null ||
-            item.slot != slot ||
-            !hasAllAccess && !owned.contains(item.id)) {
-          continue;
-        }
-        equipped[slot] = item.id;
-      }
-    }
+    final equipped = readEquipped(box)
+      ..removeWhere(
+        (_, itemId) => !hasAllAccess && !owned.contains(itemId),
+      );
     return AvatarShopState(
       gems: box.get(gemsKey, defaultValue: 0) as int,
       ownedItemIds: owned,
       equipped: equipped,
       hasAllAccess: hasAllAccess,
     );
+  }
+
+  Map<AvatarDecorationSlot, String> readEquipped(Box<dynamic> box) {
+    return AvatarCatalog.decodeEquipped(box.get(
+      equippedItemsKey,
+      defaultValue: const <String, String>{},
+    ));
   }
 
   Future<AvatarShopActionResult> purchaseOrEquip({
@@ -199,14 +189,5 @@ final class AvatarShopRepository {
   Map<String, String> _encodeEquipped(
     Map<AvatarDecorationSlot, String> equipped,
   ) =>
-      {
-        for (final entry in equipped.entries) entry.key.storageKey: entry.value,
-      };
-}
-
-extension<T> on Iterable<T> {
-  T? get firstOrNull {
-    final iterator = this.iterator;
-    return iterator.moveNext() ? iterator.current : null;
-  }
+      AvatarCatalog.encodeEquipped(equipped);
 }

@@ -4,6 +4,7 @@ import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/data/model/mate_status.dart';
+import 'package:moldo/ui/my_page/widget/avatar_preview.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
@@ -33,18 +34,13 @@ class MateProfileDialog extends StatelessWidget {
             children: [
               Hero(
                 tag: 'avatar_${mate.uid}_feed',
-                child: CircleAvatar(
-                  radius: 28,
+                child: StoneAvatar(
+                  level: mate.avatarLevel,
+                  equipped: mate.equippedAvatar,
+                  size: 56,
                   backgroundColor: c.neutralPrimaryStrong,
-                  backgroundImage: mate.profileUrl != null
-                      ? NetworkImage(mate.profileUrl!)
-                      : null,
-                  child: mate.profileUrl == null
-                      ? Text(
-                          mate.nickname.substring(0, 1),
-                          style: SegaTextStyles.h6.copyWith(color: c.heading),
-                        )
-                      : null,
+                  borderColor: c.borderDefault,
+                  semanticLabel: '${mate.nickname} 원석 캐릭터',
                 ),
               ),
               const SizedBox(width: 14),

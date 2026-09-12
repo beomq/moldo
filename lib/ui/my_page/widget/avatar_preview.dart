@@ -49,3 +49,42 @@ class AvatarPreview extends StatelessWidget {
     return AvatarCatalog.find(itemId)?.assetPath;
   }
 }
+
+class StoneAvatar extends StatelessWidget {
+  const StoneAvatar({
+    super.key,
+    required this.level,
+    required this.equipped,
+    required this.size,
+    required this.backgroundColor,
+    this.borderColor,
+    this.semanticLabel,
+  });
+
+  final int level;
+  final Map<AvatarDecorationSlot, String> equipped;
+  final double size;
+  final Color backgroundColor;
+  final Color? borderColor;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      padding: EdgeInsets.all(size >= 48 ? 3 : 2),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: backgroundColor,
+        border: borderColor == null ? null : Border.all(color: borderColor!),
+      ),
+      child: AvatarPreview(
+        level: level,
+        equipped: equipped,
+        semanticLabel: semanticLabel,
+      ),
+    );
+  }
+}

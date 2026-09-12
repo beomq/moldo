@@ -12,7 +12,6 @@ struct TimerAttributes: ActivityAttributes {
     var totalDuration: String
 }
 
-@main
 struct TimerWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimerAttributes.self) { context in

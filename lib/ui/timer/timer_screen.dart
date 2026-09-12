@@ -18,6 +18,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:moldo/ui/settings/game_zone_screen.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/model/weekly_routine.dart';
@@ -51,6 +52,7 @@ class TimerScreen extends StatefulWidget {
   final String presetType;
   final bool isActive;
   final Function(bool)? onStatusChanged;
+  final int openStartSettingsRequest;
 
   const TimerScreen({
     super.key,
@@ -63,6 +65,7 @@ class TimerScreen extends StatefulWidget {
     required this.presetType,
     this.isActive = true,
     this.onStatusChanged,
+    this.openStartSettingsRequest = 0,
   });
 
   @override
@@ -95,6 +98,7 @@ class _TimerScreenState extends State<TimerScreen> {
   Future<void> _socialStateTail = Future.value();
   Future<void> _syncOutboxTail = Future.value();
   final List<Map<String, dynamic>> _pendingWatchCommands = [];
+  int _lastHandledWidgetStartSettingsRequest = 0;
 
   SegaColorTokens get _c =>
       SegaColorTokens.forBrightness(Theme.of(context).brightness);
@@ -144,6 +148,7 @@ class _TimerScreenState extends State<TimerScreen> {
           setState(() => _isRecoveringSession = false);
           await _drainPendingWatchCommands();
           unawaited(_drainSyncOutboxes());
+          _handleWidgetStartSettingsRequest();
         }
       }
     });
@@ -666,9 +671,30 @@ class _TimerScreenState extends State<TimerScreen> {
     await _viewModel.saveSessionConfig(config);
   }
 
+  void _handleWidgetStartSettingsRequest() {
+    final request = widget.openStartSettingsRequest;
+    if (request <= _lastHandledWidgetStartSettingsRequest) return;
+    _lastHandledWidgetStartSettingsRequest = request;
+    if (!mounted ||
+        !widget.isActive ||
+        _isRecoveringSession ||
+        _isStartingSession ||
+        _isCompletingSession ||
+        _activeSettlementId != null ||
+        _viewModel.currentPhase != TimerPhase.idle) {
+      return;
+    }
+    _startStudyWithDialog();
+  }
+
   @override
   void didUpdateWidget(covariant TimerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.openStartSettingsRequest != widget.openStartSettingsRequest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _handleWidgetStartSettingsRequest();
+      });
+    }
     if (!oldWidget.isActive && widget.isActive) {
       unawaited(_refreshGoalState());
     }
@@ -760,8 +786,6 @@ class _TimerScreenState extends State<TimerScreen> {
         ? statusMessage ?? context.tr('session_start.focusing')
         : context.tr('session_start.resting');
     final uid = currentUserUid;
-    final nickname = currentUserDisplayName;
-    final profileUrl = currentUserPhotoUrl;
 
     // 오늘 누적 공부 분 구하기
     int todayFocusMinutes = 0;
@@ -814,6 +838,12 @@ class _TimerScreenState extends State<TimerScreen> {
 
     final todayKey = DateTime.now().toIso8601String().substring(0, 10);
     final settingsBox = await Hive.openBox('settings_$uid');
+    final nickname = settingsBox.get(
+      'nickname',
+      defaultValue: currentUserDisplayName,
+    ) as String;
+    final avatarLevel = settingsBox.get('garden_level', defaultValue: 1) as int;
+    final equippedAvatar = AvatarShopRepository().readEquipped(settingsBox);
     final rawGroupFocus = settingsBox.get('group_focus_seconds_$todayKey');
     final groupFocusSeconds = rawGroupFocus is Map
         ? rawGroupFocus.map(
@@ -824,7 +854,7 @@ class _TimerScreenState extends State<TimerScreen> {
     final myStatus = MateStatus(
       uid: uid,
       nickname: nickname,
-      profileUrl: profileUrl,
+      profileUrl: null,
       focusSubject: isFocusing ? resolvedFocusSubject : '',
       statusMessage: resolvedStatusMessage,
       category: category ?? '기타',
@@ -833,6 +863,8 @@ class _TimerScreenState extends State<TimerScreen> {
       todayFocusMinutes: todayFocusMinutes,
       weeklyGardenData: weeklyGardenData,
       reactionCount: 0,
+      avatarLevel: avatarLevel,
+      equippedAvatar: equippedAvatar,
       timerState: timerState,
       targetDurationMinutes: targetDurationMinutes,
       currentSessionStartTime: currentSessionStartTime,

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:moldo/core/current_user.dart';
+import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/status.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/live_activity_manager.dart';
@@ -185,6 +186,10 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final box = await Hive.openBox('settings_${getUserUid()}');
     await personalGoalStore.write(box, seconds);
     await loadSettings();
+    IosHomeWidgetService.requestSyncForUser(
+      uid: getUserUid(),
+      fallbackNickname: currentUserDisplayName,
+    );
   }
 
   void applyActiveSessionGoal(int seconds, {required bool isOneTime}) {
@@ -679,6 +684,11 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     elapsedStudyTime = Duration.zero;
     elapsedBreakTime = Duration.zero;
     notifyListeners();
+    IosHomeWidgetService.requestSyncForUser(
+      uid: getUserUid(),
+      fallbackNickname: currentUserDisplayName,
+      renderAvatar: true,
+    );
     return reward;
   }
 

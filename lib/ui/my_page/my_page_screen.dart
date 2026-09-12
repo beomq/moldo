@@ -11,6 +11,9 @@ import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/garden/garden_engine.dart';
+import 'package:moldo/garden/avatar_catalog.dart';
+import 'package:moldo/garden/avatar_shop_repository.dart';
+import 'package:moldo/ui/my_page/widget/avatar_preview.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
@@ -41,6 +44,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
   int currentStreak = 0;
   int gardenExp = 0;
   int gardenLevel = 1;
+  String _nickname = '몰두 사용자';
+  Map<AvatarDecorationSlot, String> _equippedAvatar = const {};
+  final AvatarShopRepository _avatarShopRepository = AvatarShopRepository();
   List<WeeklyRoutine> _weeklyRoutines = [];
   Box<dynamic>? _settingsBox;
   int _refreshGeneration = 0;
@@ -70,6 +76,11 @@ class _MyPageScreenState extends State<MyPageScreen> {
     _settingsBox = settingsBox;
     gardenExp = settingsBox.get('garden_exp', defaultValue: 0) as int;
     gardenLevel = settingsBox.get('garden_level', defaultValue: 1) as int;
+    _nickname = settingsBox.get(
+      'nickname',
+      defaultValue: model.getNickname(),
+    ) as String;
+    _equippedAvatar = _avatarShopRepository.readEquipped(settingsBox);
 
     final loadedUserTargetGoal = await model.getUserTargetGoal();
     final loadedCurrentStreak = await model.getCurrentStreak();
@@ -241,7 +252,6 @@ class _MyPageScreenState extends State<MyPageScreen> {
 
         final recentData = _getRecentData(allData, 7);
         final settledSessions = _getSettledSessions();
-        final profileImageUrl = model.getProfileImageUrl();
         final analysis = model.getGoldilocksAnalysis(allData);
         final roadmap = GardenEngine.getProgressRoadmap(
           currentLevel: gardenLevel,
@@ -271,19 +281,12 @@ class _MyPageScreenState extends State<MyPageScreen> {
                               colors: [c.brand, c.secondaryBrand],
                             ),
                           ),
-                          child: CircleAvatar(
-                            radius: 28,
-                            backgroundImage: profileImageUrl == null
-                                ? null
-                                : NetworkImage(profileImageUrl),
-                            child: profileImageUrl == null
-                                ? Text(
-                                    model.getNickname().characters.first,
-                                    style: SegaTextStyles.pixelH4.copyWith(
-                                      color: c.heading,
-                                    ),
-                                  )
-                                : null,
+                          child: StoneAvatar(
+                            level: gardenLevel,
+                            equipped: _equippedAvatar,
+                            size: 56,
+                            backgroundColor: c.neutralPrimaryStrong,
+                            semanticLabel: '$_nickname 원석 캐릭터',
                           ),
                         ),
                         const SizedBox(width: 14),
@@ -291,12 +294,30 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                '${model.getNickname()}${'main.title_suffix'.tr()}',
-                                style: SegaTextStyles.pixelH4.copyWith(
-                                  color: c.heading,
-                                ),
-                                overflow: TextOverflow.ellipsis,
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '$_nickname${'main.title_suffix'.tr()}',
+                                      style: SegaTextStyles.pixelH4.copyWith(
+                                        color: c.heading,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    key: const ValueKey('edit_nickname_button'),
+                                    tooltip: '닉네임 수정',
+                                    visualDensity: VisualDensity.compact,
+                                    icon: Icon(
+                                      Icons.edit_outlined,
+                                      color: c.bodySubtle,
+                                      size: 18,
+                                    ),
+                                    onPressed: () =>
+                                        _showNicknameDialog(context),
+                                  ),
+                                ],
                               ),
                               const SizedBox(height: 4),
                               Text(
@@ -957,6 +978,73 @@ class _MyPageScreenState extends State<MyPageScreen> {
         ],
       ),
     );
+  }
+
+  void _showNicknameDialog(BuildContext context) {
+    final controller = TextEditingController(text: _nickname);
+    String? errorText;
+    var isSaving = false;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => SegaDialog(
+          title: '닉네임 수정',
+          body: SegaTextField(
+            key: const ValueKey('nickname_field'),
+            controller: controller,
+            label: '닉네임',
+            hint: '1~12자로 입력해 주세요',
+            errorText: errorText,
+            enabled: !isSaving,
+            textInputAction: TextInputAction.done,
+          ),
+          actions: [
+            SegaButton(
+              label: '취소',
+              variant: SegaButtonVariant.ghost,
+              onPressed: isSaving ? null : () => Navigator.pop(dialogContext),
+            ),
+            SegaButton(
+              key: const ValueKey('save_nickname_button'),
+              label: isSaving ? '저장 중' : '저장',
+              variant: SegaButtonVariant.brand,
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      final nickname = controller.text.trim();
+                      if (nickname.isEmpty || nickname.characters.length > 12) {
+                        setDialogState(() {
+                          errorText = '닉네임은 1~12자로 입력해 주세요.';
+                        });
+                        return;
+                      }
+                      setDialogState(() {
+                        isSaving = true;
+                        errorText = null;
+                      });
+                      try {
+                        await model.updateNickname(nickname);
+                        if (!mounted || !dialogContext.mounted) return;
+                        setState(() => _nickname = nickname);
+                        Navigator.pop(dialogContext);
+                        AppToast.show(
+                          this.context,
+                          '닉네임이 변경되었습니다.',
+                          type: AppToastType.success,
+                        );
+                      } on Object catch (_) {
+                        if (!dialogContext.mounted) return;
+                        setDialogState(() {
+                          isSaving = false;
+                          errorText = '저장하지 못했습니다. 다시 시도해 주세요.';
+                        });
+                      }
+                    },
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(controller.dispose);
   }
 
   void _showTargetGoalDialog(BuildContext context) {

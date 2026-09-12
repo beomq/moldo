@@ -17,6 +17,8 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		A5000001A5000001A5000001 /* TimerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5000011A5000011A5000011 /* TimerWidget.swift */; };
 		A5000002A5000002A5000002 /* TimerWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5000012A5000012A5000012 /* TimerWidgetBundle.swift */; };
+		A5000006A5000006A5000006 /* MoldoHomeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5000019A5000019A5000019 /* MoldoHomeWidget.swift */; };
+		A5000007A5000007A5000007 /* MoldoWidgetDefaultAvatar.png in Resources */ = {isa = PBXBuildFile; fileRef = A500001AA500001AA500001A /* MoldoWidgetDefaultAvatar.png */; };
 		A5000003A5000003A5000003 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A5000016A5000016A5000016 /* WidgetKit.framework */; };
 		A5000004A5000004A5000004 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A5000017A5000017A5000017 /* SwiftUI.framework */; };
 		A5000005A5000005A5000005 /* TimerWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A5000015A5000015A5000015 /* TimerWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -95,6 +97,8 @@
 		A5000016A5000016A5000016 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		A5000017A5000017A5000017 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		A5000018A5000018A5000018 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
+		A5000019A5000019A5000019 /* MoldoHomeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoldoHomeWidget.swift; sourceTree = "<group>"; };
+		A500001AA500001AA500001A /* MoldoWidgetDefaultAvatar.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = MoldoWidgetDefaultAvatar.png; sourceTree = "<group>"; };
 		B477FED787A8C0F051C0015F /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		CC324BD58768F8F4F269172A /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		E734143D624E9487395EF7FE /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
@@ -193,6 +197,8 @@
 			children = (
 				A5000011A5000011A5000011 /* TimerWidget.swift */,
 				A5000012A5000012A5000012 /* TimerWidgetBundle.swift */,
+				A5000019A5000019A5000019 /* MoldoHomeWidget.swift */,
+				A500001AA500001AA500001A /* MoldoWidgetDefaultAvatar.png */,
 				A5000013A5000013A5000013 /* Info.plist */,
 				A5000014A5000014A5000014 /* TimerWidget.entitlements */,
 			);
@@ -366,6 +372,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A5000007A5000007A5000007 /* MoldoWidgetDefaultAvatar.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -507,6 +514,7 @@
 			files = (
 				A5000001A5000001A5000001 /* TimerWidget.swift in Sources */,
 				A5000002A5000002A5000002 /* TimerWidgetBundle.swift in Sources */,
+				A5000006A5000006A5000006 /* MoldoHomeWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

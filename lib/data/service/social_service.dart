@@ -7,6 +7,10 @@ import 'package:moldo/core/utils/meet_day_helper.dart';
 import 'package:moldo/core/constants.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/moldo_group.dart';
+import 'package:moldo/garden/avatar_catalog.dart';
+
+SetOptions profileSetOptions(Map<String, dynamic> updates) =>
+    SetOptions(mergeFields: updates.keys.toList(growable: false));
 
 /// 재사용 가능한 SocialService 팩토리.
 /// 환경, Firebase 초기화 상태, 로그인 여부에 따라 적절한 구현체를 반환합니다.
@@ -86,8 +90,16 @@ abstract class SocialService {
       String groupId, String uid, String gameId, int score);
 
   // 유저 프로필 서버 권위 SSOT 연동 계약 [NEW]
-  Future<void> updateUserProfile(String uid,
-      {int? gems, int? exp, int? level, int? streak, String? lastSuccessDate});
+  Future<void> updateUserProfile(
+    String uid, {
+    int? gems,
+    int? exp,
+    int? level,
+    int? streak,
+    String? lastSuccessDate,
+    String? nickname,
+    Map<String, String>? equippedAvatarItems,
+  });
   Future<Map<String, dynamic>?> getUserProfile(String uid);
   Future<void> migrateLocalDataToServer(
       String uid, Map<String, dynamic> localData);
@@ -738,25 +750,51 @@ class FirebaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> updateUserProfile(String uid,
-      {int? gems,
-      int? exp,
-      int? level,
-      int? streak,
-      String? lastSuccessDate}) async {
-    final Map<String, dynamic> updates = {};
-    if (gems != null) updates['gems'] = gems;
-    if (exp != null) updates['exp'] = exp;
-    if (level != null) updates['level'] = level;
-    if (streak != null) updates['streak'] = streak;
-    if (lastSuccessDate != null) updates['lastSuccessDate'] = lastSuccessDate;
-
-    if (updates.isNotEmpty) {
-      await _firestore
-          .collection('users')
-          .doc(uid)
-          .set(updates, SetOptions(merge: true));
+  Future<void> updateUserProfile(
+    String uid, {
+    int? gems,
+    int? exp,
+    int? level,
+    int? streak,
+    String? lastSuccessDate,
+    String? nickname,
+    Map<String, String>? equippedAvatarItems,
+  }) async {
+    final userUpdates = <String, dynamic>{};
+    if (gems != null) userUpdates['gems'] = gems;
+    if (exp != null) userUpdates['exp'] = exp;
+    if (level != null) userUpdates['level'] = level;
+    if (streak != null) userUpdates['streak'] = streak;
+    if (lastSuccessDate != null) {
+      userUpdates['lastSuccessDate'] = lastSuccessDate;
     }
+    if (nickname != null) userUpdates['nickname'] = nickname;
+    if (equippedAvatarItems != null) {
+      userUpdates['equippedAvatarItems'] = equippedAvatarItems;
+    }
+
+    final mateUpdates = <String, dynamic>{'uid': uid};
+    if (nickname != null) mateUpdates['nickname'] = nickname;
+    if (level != null) mateUpdates['avatarLevel'] = level;
+    if (equippedAvatarItems != null) {
+      mateUpdates['equippedAvatarItems'] = equippedAvatarItems;
+    }
+
+    if (userUpdates.isEmpty) return;
+    final batch = _firestore.batch();
+    batch.set(
+      _firestore.collection('users').doc(uid),
+      userUpdates,
+      profileSetOptions(userUpdates),
+    );
+    if (mateUpdates.length > 1) {
+      batch.set(
+        _firestore.collection(_matesCol).doc(uid),
+        mateUpdates,
+        profileSetOptions(mateUpdates),
+      );
+    }
+    await batch.commit();
   }
 
   @override
@@ -1688,12 +1726,16 @@ class MockSocialService implements SocialService {
   }
 
   @override
-  Future<void> updateUserProfile(String uid,
-      {int? gems,
-      int? exp,
-      int? level,
-      int? streak,
-      String? lastSuccessDate}) async {
+  Future<void> updateUserProfile(
+    String uid, {
+    int? gems,
+    int? exp,
+    int? level,
+    int? streak,
+    String? lastSuccessDate,
+    String? nickname,
+    Map<String, String>? equippedAvatarItems,
+  }) async {
     final box = await Hive.openBox('settings_$uid');
     if (gems != null) await box.put('moldo_gems', gems);
     if (exp != null) await box.put('garden_exp', exp);
@@ -1701,6 +1743,22 @@ class MockSocialService implements SocialService {
     if (streak != null) await box.put('streak_count', streak);
     if (lastSuccessDate != null) {
       await box.put('last_success_date', lastSuccessDate);
+    }
+    if (nickname != null) await box.put('nickname', nickname);
+    if (equippedAvatarItems != null) {
+      await box.put('avatar_equipped_items_v1', equippedAvatarItems);
+    }
+    final mateIndex = _mockMates.indexWhere((mate) => mate.uid == uid);
+    if (mateIndex != -1) {
+      _mockMates[mateIndex] = _mockMates[mateIndex].copyWith(
+        nickname: nickname,
+        avatarLevel: level,
+        equippedAvatar: equippedAvatarItems == null
+            ? null
+            : AvatarCatalog.decodeEquipped(equippedAvatarItems),
+      );
+      _broadcastLiveMates();
+      _broadcastLeagueMates();
     }
   }
 
@@ -1714,6 +1772,12 @@ class MockSocialService implements SocialService {
       'streak': box.get('streak_count', defaultValue: 0) as int,
       'lastSuccessDate':
           box.get('last_success_date', defaultValue: '') as String,
+      'nickname': box.get('nickname'),
+      'avatarLevel': box.get('garden_level', defaultValue: 1) as int,
+      'equippedAvatarItems': box.get(
+        'avatar_equipped_items_v1',
+        defaultValue: const <String, String>{},
+      ),
     };
   }
 

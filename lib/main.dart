@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_performance/firebase_performance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:moldo/core/ios_home_widget_service.dart';
+import 'package:moldo/core/mock_auth_session.dart';
 import 'package:moldo/core/theme/app_theme.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
 import 'package:moldo/data/model/study_data.dart';
+import 'package:moldo/data/service/user_profile_sync.dart';
 import 'package:moldo/firebase_options.dart';
 import 'package:moldo/ui/auth/auth_gate.dart';
 import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart' as kakao;
@@ -101,14 +106,84 @@ class MyApp extends StatefulWidget {
     final userUid = user?.uid ?? 'local_test_user';
     datas = await Hive.openBox<StudyData>(userUid);
     await Hive.openBox('moldo_bio_settings');
+    if (user != null) {
+      try {
+        await synchronizeUserProfile(user: user);
+      } on Object catch (error) {
+        debugPrint('[ProfileSync] 시작 프로필 동기화 실패: $error');
+      }
+    }
   }
 
   @override
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   bool _isRetryingFirebase = false;
+  StreamSubscription<User?>? _authSubscription;
+  VoidCallback? _mockAuthListener;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_initializeHomeWidget());
+    });
+  }
+
+  Future<void> _initializeHomeWidget() async {
+    await IosHomeWidgetService.initialize();
+    if (isMockMode) {
+      void listener() => unawaited(
+            _publishWidgetUser(
+              MockAuthSession.isSignedIn.value ? 'local_test_user' : null,
+              '몰두 사용자',
+            ),
+          );
+
+      _mockAuthListener = listener;
+      MockAuthSession.isSignedIn.addListener(listener);
+      listener();
+      return;
+    }
+    _listenToFirebaseAuth();
+  }
+
+  void _listenToFirebaseAuth() {
+    if (!isFirebaseInitialized || _authSubscription != null) return;
+    _authSubscription = FirebaseAuth.instance.authStateChanges().listen(
+          (user) => unawaited(
+            _publishWidgetUser(user?.uid, user?.displayName ?? '몰두 사용자'),
+          ),
+        );
+  }
+
+  Future<void> _publishWidgetUser(String? uid, String fallbackNickname) =>
+      IosHomeWidgetService.setActiveUser(
+        uid: uid,
+        fallbackNickname: fallbackNickname,
+        renderAvatar: true,
+      );
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.paused) {
+      unawaited(IosHomeWidgetService.recordAppForeground());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_authSubscription?.cancel());
+    if (_mockAuthListener case final listener?) {
+      MockAuthSession.isSignedIn.removeListener(listener);
+    }
+    super.dispose();
+  }
 
   Future<void> _retryFirebaseInitialization() async {
     if (_isRetryingFirebase) {
@@ -118,6 +193,7 @@ class _MyAppState extends State<MyApp> {
     setState(() => _isRetryingFirebase = true);
     try {
       await MyApp.initializeFirebase();
+      _listenToFirebaseAuth();
     } catch (_) {
       // AuthGate remains on the blocking retry surface.
     } finally {

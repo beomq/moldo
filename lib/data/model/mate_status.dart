@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:moldo/garden/avatar_catalog.dart';
+
 class MateStatus {
   final String uid;
   final String nickname;
@@ -12,6 +14,8 @@ class MateStatus {
   final int todayFocusMinutes; // 오늘 총 누적 집중 시간 (분)
   final List<int> weeklyGardenData; // 최근 7일 동안 심은 잔디 강도 (0 ~ 4)
   final int reactionCount;
+  final int avatarLevel;
+  final Map<AvatarDecorationSlot, String> equippedAvatar;
 
   // 실시간 타이머 연동 추가 속성
   final String timerState; // 'idle', 'focusing', 'breaking'
@@ -36,6 +40,8 @@ class MateStatus {
     required this.todayFocusMinutes,
     required this.weeklyGardenData,
     required this.reactionCount,
+    this.avatarLevel = 1,
+    this.equippedAvatar = const {},
     this.timerState = 'idle',
     this.targetDurationMinutes = 0,
     this.currentSessionStartTime,
@@ -57,6 +63,8 @@ class MateStatus {
       'todayFocusMinutes': todayFocusMinutes,
       'weeklyGardenData': weeklyGardenData,
       'reactionCount': reactionCount,
+      'avatarLevel': avatarLevel,
+      'equippedAvatarItems': AvatarCatalog.encodeEquipped(equippedAvatar),
       'timerState': timerState,
       'targetDurationMinutes': targetDurationMinutes,
       'currentSessionStartTime': currentSessionStartTime?.toIso8601String(),
@@ -77,11 +85,16 @@ class MateStatus {
       isFocusing: map['isFocusing'] ?? false,
       startTime: map['startTime'] != null
           ? DateTime.parse(map['startTime'])
-          : DateTime.now(),
+          : DateTime.fromMillisecondsSinceEpoch(0),
       todayFocusMinutes: map['todayFocusMinutes'] ?? 0,
       weeklyGardenData:
           List<int>.from(map['weeklyGardenData'] ?? [0, 0, 0, 0, 0, 0, 0]),
       reactionCount: map['reactionCount'] ?? 0,
+      avatarLevel: switch (map['avatarLevel']) {
+        final num level when level >= 1 => level.toInt(),
+        _ => 1,
+      },
+      equippedAvatar: AvatarCatalog.decodeEquipped(map['equippedAvatarItems']),
       timerState: map['timerState'] ?? 'idle',
       targetDurationMinutes: map['targetDurationMinutes'] ?? 0,
       currentSessionStartTime: map['currentSessionStartTime'] != null
@@ -111,6 +124,8 @@ class MateStatus {
     int? todayFocusMinutes,
     List<int>? weeklyGardenData,
     int? reactionCount,
+    int? avatarLevel,
+    Map<AvatarDecorationSlot, String>? equippedAvatar,
     String? timerState,
     int? targetDurationMinutes,
     DateTime? currentSessionStartTime,
@@ -130,6 +145,8 @@ class MateStatus {
       todayFocusMinutes: todayFocusMinutes ?? this.todayFocusMinutes,
       weeklyGardenData: weeklyGardenData ?? this.weeklyGardenData,
       reactionCount: reactionCount ?? this.reactionCount,
+      avatarLevel: avatarLevel ?? this.avatarLevel,
+      equippedAvatar: equippedAvatar ?? this.equippedAvatar,
       timerState: timerState ?? this.timerState,
       targetDurationMinutes:
           targetDurationMinutes ?? this.targetDurationMinutes,

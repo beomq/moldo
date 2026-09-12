@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:moldo/core/constants.dart';
 import 'package:moldo/data/model/study_data.dart';
+import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/ui/my_page/my_page_view_model.dart';
 
 void main() {
@@ -10,6 +14,32 @@ void main() {
 
     expect(viewModel.getNickname(), '몰두 사용자');
     expect(viewModel.getProfileImageUrl(), isNull);
+  });
+
+  test('서버 저장 실패 시 닉네임을 로컬이나 인증 프로필에 반영하지 않는다', () async {
+    final tempDirectory =
+        await Directory.systemTemp.createTemp('nickname_failure_test_');
+    Hive.init(tempDirectory.path);
+    final box = await Hive.openBox<dynamic>('settings_user-1');
+    await box.put('nickname', '기존 이름');
+    var authUpdated = false;
+    final viewModel = MyPageViewModel(
+      userUid: () => 'user-1',
+      authDisplayNameUpdater: (_) async => authUpdated = true,
+      socialServiceFactory: () => _FailingProfileService(),
+    );
+
+    try {
+      await expectLater(
+        viewModel.updateNickname('새 이름'),
+        throwsStateError,
+      );
+      expect(box.get('nickname'), '기존 이름');
+      expect(authUpdated, isFalse);
+    } finally {
+      await Hive.close();
+      await tempDirectory.delete(recursive: true);
+    }
   });
 
   test('집중도 평가가 없는 인터벌 기록도 리듬 분석에 포함한다', () {
@@ -37,4 +67,23 @@ void main() {
     expect(analysis['avgStudyMinutes'], 35);
     expect(analysis['avgBreakMinutes'], 8);
   });
+}
+
+final class _FailingProfileService implements SocialService {
+  @override
+  Future<void> updateUserProfile(
+    String uid, {
+    int? gems,
+    int? exp,
+    int? level,
+    int? streak,
+    String? lastSuccessDate,
+    String? nickname,
+    Map<String, String>? equippedAvatarItems,
+  }) {
+    throw StateError('offline');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
