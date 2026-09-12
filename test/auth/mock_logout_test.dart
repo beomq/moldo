@@ -9,6 +9,18 @@ import 'package:moldo/ui/settings/settings_view_model.dart';
 void main() {
   setUp(MockAuthSession.reset);
 
+  test('위젯 데이터 삭제 실패와 무관하게 인증 로그아웃을 완료한다', () async {
+    var signedOut = false;
+    final viewModel = SettingsViewModel(
+      widgetClear: () => Future<void>.error(StateError('plugin failed')),
+      authSignOut: () async => signedOut = true,
+    );
+
+    await expectLater(viewModel.logout(), completes);
+
+    expect(signedOut, isTrue);
+  });
+
   testWidgets('mock 로그아웃은 테스트 데이터 대신 세션만 종료한다', (WidgetTester tester) async {
     expect(appEnvironment, AppEnvironment.mock);
 

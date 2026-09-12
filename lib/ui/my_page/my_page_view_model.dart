@@ -3,6 +3,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/current_user.dart';
+import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 
@@ -19,27 +20,44 @@ class MyPageViewModel {
   final Future<void> Function(String)? _authDisplayNameUpdater;
   final SocialService Function()? _socialServiceFactory;
 
-  void logout() async {
+  Future<void> logout() async {
+    try {
+      await IosHomeWidgetService.clearPrivateData();
+    } catch (_) {}
     try {
       await FirebaseAuth.instance.signOut();
     } catch (_) {}
   }
 
-  void unregister() async {
+  Future<void> unregister() async {
+    try {
+      await IosHomeWidgetService.clearPrivateData();
+    } catch (_) {}
     try {
       await FirebaseAuth.instance.currentUser?.delete();
     } catch (_) {}
   }
 
-  void allDelete() async {
+  Future<void> allDelete() async {
     var box = Hive.box<StudyData>(getUserUid());
     await box.clear();
+    IosHomeWidgetService.requestSyncForUser(
+      uid: getUserUid(),
+      fallbackNickname: currentUserDisplayName,
+      renderAvatar: false,
+    );
   }
 
-  void deleteItemAtIndex(int index) async {
-    var box = Hive.box<StudyData>(getUserUid());
-    if (index < box.length) {
+  Future<void> deleteItemAtIndex(int index) async {
+    final uid = getUserUid();
+    final box = Hive.box<StudyData>(uid);
+    if (index >= 0 && index < box.length) {
       await box.deleteAt(index);
+      IosHomeWidgetService.requestSyncForUser(
+        uid: uid,
+        fallbackNickname: currentUserDisplayName,
+        renderAvatar: false,
+      );
     }
   }
 
@@ -72,6 +90,11 @@ class MyPageViewModel {
 
     final box = await Hive.openBox<dynamic>('settings_$uid');
     await box.put('nickname', normalized);
+    IosHomeWidgetService.requestSyncForUser(
+      uid: uid,
+      fallbackNickname: normalized,
+      renderAvatar: false,
+    );
   }
 
   String getUserUid() {
@@ -184,6 +207,11 @@ class MyPageViewModel {
   Future<void> setUserTargetGoal(int seconds) async {
     final box = await Hive.openBox('settings_${getUserUid()}');
     await personalGoalStore.write(box, seconds);
+    IosHomeWidgetService.requestSyncForUser(
+      uid: getUserUid(),
+      fallbackNickname: currentUserDisplayName,
+      renderAvatar: false,
+    );
   }
 
   // 현재 스트릭 가져오기

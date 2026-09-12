@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/ui/timer/timer_screen.dart';
 import 'package:moldo/ui/my_page/my_page_screen.dart';
 import 'package:moldo/ui/garden/garden_screen.dart';
@@ -20,6 +21,34 @@ class _TabPageState extends State<TabPage> {
   Duration? maxBreakTime;
   String? presetType;
   bool _isTimerRunning = false;
+  late int _widgetStartSettingsRequest;
+
+  @override
+  void initState() {
+    super.initState();
+    _widgetStartSettingsRequest =
+        IosHomeWidgetService.startSettingsRequests.value;
+    IosHomeWidgetService.startSettingsRequests.addListener(
+      _handleWidgetStartSettingsRequest,
+    );
+  }
+
+  void _handleWidgetStartSettingsRequest() {
+    if (!mounted) return;
+    setState(() {
+      _widgetStartSettingsRequest =
+          IosHomeWidgetService.startSettingsRequests.value;
+      _currentIndex = 0;
+    });
+  }
+
+  @override
+  void dispose() {
+    IosHomeWidgetService.startSettingsRequests.removeListener(
+      _handleWidgetStartSettingsRequest,
+    );
+    super.dispose();
+  }
 
   void _onStudyStart(
       Duration total, Duration min, Duration max, String preset) {
@@ -62,6 +91,7 @@ class _TabPageState extends State<TabPage> {
             onMyPage: _onMyPage,
             onGarden: _onGarden,
             onStudyStart: _onStudyStart,
+            openStartSettingsRequest: _widgetStartSettingsRequest,
             onStatusChanged: (isRunning) {
               if (_isTimerRunning != isRunning) {
                 setState(() {

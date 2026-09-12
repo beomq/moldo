@@ -2,13 +2,21 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:moldo/core/current_user.dart';
+import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/mock_auth_session.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
 
 class SettingsViewModel {
-  SettingsViewModel();
+  SettingsViewModel({
+    Future<void> Function()? widgetClear,
+    Future<void> Function()? authSignOut,
+  })  : _widgetClear = widgetClear ?? IosHomeWidgetService.clearPrivateData,
+        _authSignOut = authSignOut;
+
+  final Future<void> Function() _widgetClear;
+  final Future<void> Function()? _authSignOut;
 
   String _uid() {
     return currentUserUid;
@@ -35,12 +43,19 @@ class SettingsViewModel {
 
   // 현재 로그아웃 처리
   Future<void> logout() async {
-    if (isMockMode) {
-      MockAuthSession.signOut();
-      return;
+    try {
+      await _widgetClear();
+    } on Object catch (error) {
+      debugPrint('[HomeWidget] 로그아웃 데이터 삭제 실패: $error');
     }
-
-    await FirebaseAuth.instance.signOut();
+    final injectedSignOut = _authSignOut;
+    if (injectedSignOut != null) {
+      await injectedSignOut();
+    } else if (isMockMode) {
+      MockAuthSession.signOut();
+    } else {
+      await FirebaseAuth.instance.signOut();
+    }
   }
 
   // 테마 모드 조회 및 변경
@@ -53,6 +68,7 @@ class SettingsViewModel {
   // 회원 탈퇴 처리
   Future<void> unregister() async {
     try {
+      await IosHomeWidgetService.clearPrivateData();
       await FirebaseAuth.instance.currentUser?.delete();
     } catch (_) {}
   }

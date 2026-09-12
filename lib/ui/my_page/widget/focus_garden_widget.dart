@@ -5,6 +5,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/admin_access.dart';
 import 'package:moldo/core/current_user.dart';
+import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
@@ -435,6 +436,11 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
       await _avatarGemSyncQueue.enqueue(result.state.gems, _syncAvatarGems);
     }
     if (result.status != AvatarShopActionStatus.insufficientGems) {
+      IosHomeWidgetService.requestSyncForUser(
+        uid: currentUserUid,
+        fallbackNickname: currentUserDisplayName,
+        renderAvatar: true,
+      );
       await _syncAvatarProfile(result.state);
     }
     return result;
@@ -449,6 +455,11 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
       hasAllAccess: _hasAvatarAllAccess,
     );
     if (mounted) setState(() => _avatarShopState = result.state);
+    IosHomeWidgetService.requestSyncForUser(
+      uid: currentUserUid,
+      fallbackNickname: currentUserDisplayName,
+      renderAvatar: true,
+    );
     await _syncAvatarProfile(result.state);
     return result;
   }

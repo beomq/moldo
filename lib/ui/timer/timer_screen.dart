@@ -52,6 +52,7 @@ class TimerScreen extends StatefulWidget {
   final String presetType;
   final bool isActive;
   final Function(bool)? onStatusChanged;
+  final int openStartSettingsRequest;
 
   const TimerScreen({
     super.key,
@@ -64,6 +65,7 @@ class TimerScreen extends StatefulWidget {
     required this.presetType,
     this.isActive = true,
     this.onStatusChanged,
+    this.openStartSettingsRequest = 0,
   });
 
   @override
@@ -96,6 +98,7 @@ class _TimerScreenState extends State<TimerScreen> {
   Future<void> _socialStateTail = Future.value();
   Future<void> _syncOutboxTail = Future.value();
   final List<Map<String, dynamic>> _pendingWatchCommands = [];
+  int _lastHandledWidgetStartSettingsRequest = 0;
 
   SegaColorTokens get _c =>
       SegaColorTokens.forBrightness(Theme.of(context).brightness);
@@ -145,6 +148,7 @@ class _TimerScreenState extends State<TimerScreen> {
           setState(() => _isRecoveringSession = false);
           await _drainPendingWatchCommands();
           unawaited(_drainSyncOutboxes());
+          _handleWidgetStartSettingsRequest();
         }
       }
     });
@@ -667,9 +671,30 @@ class _TimerScreenState extends State<TimerScreen> {
     await _viewModel.saveSessionConfig(config);
   }
 
+  void _handleWidgetStartSettingsRequest() {
+    final request = widget.openStartSettingsRequest;
+    if (request <= _lastHandledWidgetStartSettingsRequest) return;
+    _lastHandledWidgetStartSettingsRequest = request;
+    if (!mounted ||
+        !widget.isActive ||
+        _isRecoveringSession ||
+        _isStartingSession ||
+        _isCompletingSession ||
+        _activeSettlementId != null ||
+        _viewModel.currentPhase != TimerPhase.idle) {
+      return;
+    }
+    _startStudyWithDialog();
+  }
+
   @override
   void didUpdateWidget(covariant TimerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.openStartSettingsRequest != widget.openStartSettingsRequest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _handleWidgetStartSettingsRequest();
+      });
+    }
     if (!oldWidget.isActive && widget.isActive) {
       unawaited(_refreshGoalState());
     }
