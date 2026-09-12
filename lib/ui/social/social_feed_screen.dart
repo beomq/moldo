@@ -25,6 +25,7 @@ import 'package:moldo/ui/social/widget/group_form/meet_time_selector.dart';
 import 'package:moldo/ui/social/widget/group_form/focus_goal_time_selector.dart';
 import 'package:moldo/ui/social/widget/group_form/focus_schedule_list.dart';
 import 'package:moldo/ui/social/widget/mate_profile_dialog.dart';
+import 'package:moldo/ui/my_page/widget/avatar_preview.dart';
 import 'package:moldo/ui/social/widget/group_create_dialog.dart';
 import 'package:moldo/ui/settings/game_zone_screen.dart';
 
@@ -855,8 +856,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                         onPressed: selectedMemberUid == null
                             ? null
                             : () async {
-                                Navigator.pop(context); // 다이얼로그 닫기
-                                Navigator.pop(context); // 상세 대시보드 먼저 닫기
+                                Navigator.pop(context); // 위임 확인창 닫기
 
                                 try {
                                   // 1. 방장 위임
@@ -868,6 +868,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                   await widget.socialService
                                       .leaveGroup(group.groupId, widget.myUid);
                                   if (mounted) {
+                                    Navigator.of(this.context).pop();
                                     AppToast.show(this.context,
                                         '방장 권한을 위임하고 ${group.groupName}에서 퇴장했습니다.',
                                         type: AppToastType.success);
@@ -905,7 +906,6 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
             confirmText: actionBtnText,
             isDangerous: true,
             onConfirm: () {
-              Navigator.pop(context);
               Navigator.pop(context);
 
               Future<void> actionFuture = isCreator
@@ -2103,16 +2103,12 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                     ),
                   ),
                   const SizedBox(width: 8),
-                  CircleAvatar(
-                    radius: 16,
+                  StoneAvatar(
+                    level: mate.avatarLevel,
+                    equipped: mate.equippedAvatar,
+                    size: 32,
                     backgroundColor: _c.neutralPrimaryMedium,
-                    backgroundImage: mate.profileUrl != null
-                        ? NetworkImage(mate.profileUrl!)
-                        : null,
-                    child: mate.profileUrl == null
-                        ? Text(mate.nickname.substring(0, 1),
-                            style: TextStyle(color: _c.heading, fontSize: 11))
-                        : null,
+                    semanticLabel: '${mate.nickname} 원석 캐릭터',
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -2292,17 +2288,12 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                             ),
                           ),
                           const SizedBox(width: 8),
-                          CircleAvatar(
-                            radius: 14,
+                          StoneAvatar(
+                            level: mate?.avatarLevel ?? 1,
+                            equipped: mate?.equippedAvatar ?? const {},
+                            size: 28,
                             backgroundColor: _c.neutralPrimaryMedium,
-                            backgroundImage: (mate?.profileUrl != null)
-                                ? NetworkImage(mate!.profileUrl!)
-                                : null,
-                            child: (mate?.profileUrl == null)
-                                ? Text(nickname.substring(0, 1),
-                                    style: TextStyle(
-                                        color: _c.heading, fontSize: 10))
-                                : null,
+                            semanticLabel: '$nickname 원석 캐릭터',
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -2560,19 +2551,12 @@ class _MeteGridItemState extends State<_MeteGridItem> {
                         valueColor: AlwaysStoppedAnimation<Color>(ringColor),
                       ),
                     ),
-                  CircleAvatar(
-                    radius: 18,
+                  StoneAvatar(
+                    level: mate.avatarLevel,
+                    equipped: mate.equippedAvatar,
+                    size: 36,
                     backgroundColor: _c.neutralPrimaryMedium,
-                    backgroundImage: mate.profileUrl != null
-                        ? NetworkImage(mate.profileUrl!)
-                        : null,
-                    child: mate.profileUrl == null
-                        ? Text(mate.nickname.substring(0, 1),
-                            style: TextStyle(
-                                color: _c.heading,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold))
-                        : null,
+                    semanticLabel: '${mate.nickname} 원석 캐릭터',
                   ),
                 ],
               ),

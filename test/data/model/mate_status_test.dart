@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldo/data/model/mate_status.dart';
+import 'package:moldo/garden/avatar_catalog.dart';
 
 void main() {
   MateStatus status({
@@ -49,5 +50,47 @@ void main() {
 
   test('구버전 상태는 모든 모임 활동으로 호환한다', () {
     expect(status().targetsGroup('any-group'), isTrue);
+  });
+
+  test('원석 레벨과 장착 ID를 멤버 스트림 문서에 직렬화한다', () {
+    final restored = MateStatus.fromMap(
+      status().copyWith(
+        avatarLevel: 4,
+        equippedAvatar: const {
+          AvatarDecorationSlot.head: 'head_crown',
+          AvatarDecorationSlot.face: 'face_glasses',
+        },
+      ).toMap(),
+    );
+
+    expect(restored.avatarLevel, 4);
+    expect(restored.equippedAvatar, {
+      AvatarDecorationSlot.head: 'head_crown',
+      AvatarDecorationSlot.face: 'face_glasses',
+    });
+  });
+
+  test('캐릭터 렌더링 단계보다 높은 실제 진행 레벨도 보존한다', () {
+    final restored = MateStatus.fromMap(
+      status().copyWith(avatarLevel: 12).toMap(),
+    );
+
+    expect(restored.avatarLevel, 12);
+  });
+
+  test('구버전 또는 잘못된 캐릭터 데이터는 기본 원석으로 안전하게 복원한다', () {
+    final map = status().toMap()
+      ..remove('avatarLevel')
+      ..remove('startTime')
+      ..['equippedAvatarItems'] = {
+        'head': 'missing_item',
+        'wrong': 'head_crown',
+      };
+
+    final restored = MateStatus.fromMap(map);
+
+    expect(restored.avatarLevel, 1);
+    expect(restored.equippedAvatar, isEmpty);
+    expect(restored.startTime.isBefore(DateTime(2000)), isTrue);
   });
 }

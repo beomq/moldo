@@ -10,10 +10,15 @@ class SocialLoginProfile {
 
 Future<void> syncSocialLoginProfile({
   required SocialLoginProfile profile,
+  String? preservedDisplayName,
   required Future<void> Function(String?) updateDisplayName,
   required Future<void> Function(String?) updatePhotoUrl,
 }) async {
-  final displayName = profile.displayName?.trim();
+  final preservedName = preservedDisplayName?.trim();
+  final socialName = profile.displayName?.trim();
+  final displayName = preservedName != null && preservedName.isNotEmpty
+      ? preservedName
+      : socialName;
   if (displayName != null && displayName.isNotEmpty) {
     await updateDisplayName(displayName);
   }

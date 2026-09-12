@@ -32,4 +32,17 @@ void main() {
     expect(nameUpdates, 0);
     expect(photoUpdates, 0);
   });
+
+  test('사용자가 저장한 닉네임은 소셜 재로그인 이름보다 우선한다', () async {
+    String? savedName;
+
+    await syncSocialLoginProfile(
+      profile: const SocialLoginProfile(displayName: '카카오 이름'),
+      preservedDisplayName: '내 몰두 이름',
+      updateDisplayName: (value) async => savedName = value,
+      updatePhotoUrl: (_) async {},
+    );
+
+    expect(savedName, '내 몰두 이름');
+  });
 }

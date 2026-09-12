@@ -199,4 +199,16 @@ void main() {
       AvatarDecorationSlot.values.toSet(),
     );
   });
+
+  test('저장된 장착 ID는 재시작 후에도 유효한 슬롯만 복원한다', () async {
+    await box.put(AvatarShopRepository.equippedItemsKey, <String, String>{
+      'head': 'head_crown',
+      'face': 'missing_item',
+      'unknown_slot': 'neck_scarf',
+    });
+
+    expect(repository.readEquipped(box), {
+      AvatarDecorationSlot.head: 'head_crown',
+    });
+  });
 }

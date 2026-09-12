@@ -131,6 +131,35 @@ abstract final class AvatarCatalog {
 
   static AvatarDecoration? find(String id) => _byId[id];
 
+  static Map<AvatarDecorationSlot, String> decodeEquipped(dynamic raw) {
+    final equipped = <AvatarDecorationSlot, String>{};
+    if (raw is! Map) return equipped;
+    for (final entry in raw.entries) {
+      if (entry.key is! String || entry.value is! String) continue;
+      final slot = AvatarDecorationSlot.values
+          .where((candidate) => candidate.storageKey == entry.key)
+          .firstOrNull;
+      final item = find(entry.value as String);
+      if (slot == null || item == null || item.slot != slot) continue;
+      equipped[slot] = item.id;
+    }
+    return equipped;
+  }
+
+  static Map<String, String> encodeEquipped(
+    Map<AvatarDecorationSlot, String> equipped,
+  ) =>
+      {
+        for (final entry in equipped.entries) entry.key.storageKey: entry.value,
+      };
+
   static List<AvatarDecoration> itemsFor(AvatarDecorationSlot slot) =>
       items.where((item) => item.slot == slot).toList(growable: false);
+}
+
+extension<T> on Iterable<T> {
+  T? get firstOrNull {
+    final iterator = this.iterator;
+    return iterator.moveNext() ? iterator.current : null;
+  }
 }

@@ -8,6 +8,7 @@ import 'package:moldo/core/theme/app_theme.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
 import 'package:moldo/data/model/study_data.dart';
+import 'package:moldo/data/service/user_profile_sync.dart';
 import 'package:moldo/firebase_options.dart';
 import 'package:moldo/ui/auth/auth_gate.dart';
 import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart' as kakao;
@@ -101,6 +102,13 @@ class MyApp extends StatefulWidget {
     final userUid = user?.uid ?? 'local_test_user';
     datas = await Hive.openBox<StudyData>(userUid);
     await Hive.openBox('moldo_bio_settings');
+    if (user != null) {
+      try {
+        await synchronizeUserProfile(user: user);
+      } on Object catch (error) {
+        debugPrint('[ProfileSync] 시작 프로필 동기화 실패: $error');
+      }
+    }
   }
 
   @override
