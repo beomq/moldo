@@ -1,4 +1,5 @@
 import 'package:hive/hive.dart';
+import 'package:moldo/data/model/session_config.dart';
 import 'package:moldo/timer/session_choice.dart';
 
 class ActiveSessionSnapshot {
@@ -11,12 +12,17 @@ class ActiveSessionSnapshot {
     required this.phaseDeadline,
     required this.elapsedFocusBeforePhase,
     required this.phaseElapsedFocus,
+    this.elapsedBreakBeforePhase = Duration.zero,
+    this.phaseElapsedBreak = Duration.zero,
     required this.phaseRemaining,
     required this.primaryGoal,
     required this.targetGroups,
+    this.timeline = const [],
+    this.config,
+    this.currentBreakDuration = Duration.zero,
   });
 
-  static const version = 1;
+  static const version = 3;
 
   final String userId;
   final String settlementId;
@@ -26,9 +32,14 @@ class ActiveSessionSnapshot {
   final DateTime? phaseDeadline;
   final Duration elapsedFocusBeforePhase;
   final Duration phaseElapsedFocus;
+  final Duration elapsedBreakBeforePhase;
+  final Duration phaseElapsedBreak;
   final Duration phaseRemaining;
   final SessionGoal primaryGoal;
   final List<SessionGoal> targetGroups;
+  final List<Duration> timeline;
+  final SessionConfig? config;
+  final Duration currentBreakDuration;
 
   SessionStartPlan get plan => SessionStartPlan(
         primaryGoal: primaryGoal,
@@ -45,13 +56,22 @@ class ActiveSessionSnapshot {
         'phaseDeadline': phaseDeadline?.toUtc().toIso8601String(),
         'elapsedFocusBeforePhase': elapsedFocusBeforePhase.inMilliseconds,
         'phaseElapsedFocus': phaseElapsedFocus.inMilliseconds,
+        'elapsedBreakBeforePhase': elapsedBreakBeforePhase.inMilliseconds,
+        'phaseElapsedBreak': phaseElapsedBreak.inMilliseconds,
         'phaseRemaining': phaseRemaining.inMilliseconds,
         'primaryGoal': _goalToMap(primaryGoal),
         'targetGroups': targetGroups.map(_goalToMap).toList(growable: false),
+        'timeline': timeline
+            .map((duration) => duration.inMilliseconds)
+            .toList(growable: false),
+        'config': config?.toMap(),
+        'currentBreakDuration': currentBreakDuration.inMilliseconds,
       };
 
   factory ActiveSessionSnapshot.fromMap(Map<dynamic, dynamic> map) {
-    if (map['version'] != version) {
+    final snapshotVersion = map['version'];
+    if (snapshotVersion != 1 && snapshotVersion != 2 &&
+        snapshotVersion != version) {
       throw const FormatException('지원하지 않는 세션 스냅샷 버전입니다.');
     }
     try {
@@ -69,6 +89,12 @@ class ActiveSessionSnapshot {
             Duration(milliseconds: map['elapsedFocusBeforePhase'] as int),
         phaseElapsedFocus:
             Duration(milliseconds: map['phaseElapsedFocus'] as int),
+        elapsedBreakBeforePhase: Duration(
+          milliseconds: map['elapsedBreakBeforePhase'] as int? ?? 0,
+        ),
+        phaseElapsedBreak: Duration(
+          milliseconds: map['phaseElapsedBreak'] as int? ?? 0,
+        ),
         phaseRemaining: Duration(milliseconds: map['phaseRemaining'] as int),
         primaryGoal: _goalFromMap(
           Map<dynamic, dynamic>.from(map['primaryGoal'] as Map),
@@ -78,10 +104,35 @@ class ActiveSessionSnapshot {
               (value) => _goalFromMap(Map<dynamic, dynamic>.from(value as Map)),
             )
             .toList(growable: false),
+        timeline: snapshotVersion >= 3
+            ? (map['timeline'] as Iterable)
+                .map((value) => Duration(milliseconds: value as int))
+                .toList(growable: false)
+            : _legacyTimeline(map),
+        config: snapshotVersion >= 3 && map['config'] is Map
+            ? SessionConfig.fromMap(
+                Map<String, dynamic>.from(map['config'] as Map),
+              )
+            : null,
+        currentBreakDuration: Duration(
+          milliseconds: map['currentBreakDuration'] as int? ?? 0,
+        ),
       );
     } on Object catch (error) {
       throw FormatException('손상된 세션 스냅샷입니다.', error);
     }
+  }
+
+  static List<Duration> _legacyTimeline(Map<dynamic, dynamic> map) {
+    final focus = Duration(
+      milliseconds: map['elapsedFocusBeforePhase'] as int,
+    );
+    final rest = Duration(
+      milliseconds: map['elapsedBreakBeforePhase'] as int? ?? 0,
+    );
+    return focus == Duration.zero && rest == Duration.zero
+        ? const []
+        : [focus, rest];
   }
 
   static Map<String, dynamic> _goalToMap(SessionGoal goal) => {

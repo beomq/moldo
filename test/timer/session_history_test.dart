@@ -17,9 +17,10 @@ void main() {
     await tempDirectory.delete(recursive: true);
   });
 
-  test('1분 미만 세션은 기록하지 않는다', () {
-    expect(isRecordableSession(const Duration(seconds: 59)), isFalse);
-    expect(isRecordableSession(const Duration(minutes: 1)), isTrue);
+  test('실제 집중이 있으면 1분 미만도 기록한다', () {
+    expect(isRecordableSession(Duration.zero), isFalse);
+    expect(isRecordableSession(const Duration(seconds: 1)), isTrue);
+    expect(isRecordableSession(const Duration(seconds: 59)), isTrue);
   });
 
   test('정산 세션이 개인 목표와 모임 라벨을 보존한다', () {

@@ -5,7 +5,9 @@ import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 
 class GardenScreen extends StatelessWidget {
-  const GardenScreen({super.key});
+  const GardenScreen({super.key, this.isActive = true});
+
+  final bool isActive;
 
   @override
   Widget build(BuildContext context) {
@@ -32,11 +34,11 @@ class GardenScreen extends StatelessWidget {
           ],
         ),
       ),
-      body: const SafeArea(
+      body: SafeArea(
         child: SingleChildScrollView(
-          physics: BouncingScrollPhysics(),
-          padding: EdgeInsets.symmetric(vertical: 12.0),
-          child: FocusGardenWidget(),
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.symmetric(vertical: 12.0),
+          child: FocusGardenWidget(isActive: isActive),
         ),
       ),
     );

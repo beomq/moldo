@@ -101,7 +101,7 @@ class _TabPageState extends State<TabPage> {
             },
           ),
           const SocialFeedScreen(),
-          const GardenScreen(),
+          GardenScreen(isActive: _currentIndex == 2),
           MyPageScreen(isActive: _currentIndex == 3),
         ],
       ),

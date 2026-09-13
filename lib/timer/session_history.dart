@@ -1,7 +1,6 @@
 import 'package:hive/hive.dart';
 
-bool isRecordableSession(Duration focused) =>
-    focused >= const Duration(minutes: 1);
+bool isRecordableSession(Duration focused) => focused > Duration.zero;
 
 class SettledSessionSummary {
   const SettledSessionSummary({

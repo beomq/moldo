@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:moldo/data/model/session_config.dart';
 import 'package:moldo/timer/active_session_snapshot.dart';
 import 'package:moldo/timer/session_choice.dart';
 
@@ -28,9 +29,24 @@ void main() {
     phaseDeadline: DateTime.utc(2026, 9, 3, 12, 25),
     elapsedFocusBeforePhase: const Duration(minutes: 10),
     phaseElapsedFocus: const Duration(minutes: 5),
+    elapsedBreakBeforePhase: const Duration(minutes: 3),
+    phaseElapsedBreak: const Duration(minutes: 2),
     phaseRemaining: const Duration(minutes: 20),
     primaryGoal: primary,
     targetGroups: const [groupGoal],
+    timeline: const [
+      Duration(minutes: 10),
+      Duration(minutes: 3),
+      Duration(minutes: 4),
+    ],
+    config: SessionConfig(
+      subjectId: '공부',
+      focusSeconds: 1500,
+      breakMin: 5,
+      breakMax: 9,
+      preset: 'study',
+    ),
+    currentBreakDuration: const Duration(minutes: 7),
   );
 
   test('스냅샷 왕복이 세션 선택과 시간 상태를 보존한다', () {
@@ -42,6 +58,12 @@ void main() {
     expect(restored.phase, snapshot.phase);
     expect(restored.phaseDeadline, snapshot.phaseDeadline);
     expect(restored.elapsedFocusBeforePhase, snapshot.elapsedFocusBeforePhase);
+    expect(restored.elapsedBreakBeforePhase, const Duration(minutes: 3));
+    expect(restored.phaseElapsedBreak, const Duration(minutes: 2));
+    expect(restored.timeline, snapshot.timeline);
+    expect(restored.config?.focusSeconds, 1500);
+    expect(restored.config?.breakMax, 9);
+    expect(restored.currentBreakDuration, const Duration(minutes: 7));
     expect(restored.primaryGoal.id, 'direct');
     expect(restored.primaryGoal.targetSeconds, 1800);
     expect(restored.targetGroups.single.groupId, 'g1');
@@ -49,6 +71,31 @@ void main() {
       restored.plan.resultGoals.map((goal) => goal.id),
       ['direct', 'group:g1'],
     );
+  });
+
+  test('버전 1·2 스냅샷은 집계 시간을 호환 타임라인으로 마이그레이션한다', () {
+    final v1 = snapshot.toMap()
+      ..['version'] = 1
+      ..remove('elapsedBreakBeforePhase')
+      ..remove('phaseElapsedBreak')
+      ..remove('timeline')
+      ..remove('config')
+      ..remove('currentBreakDuration');
+    final v2 = snapshot.toMap()
+      ..['version'] = 2
+      ..remove('timeline')
+      ..remove('config')
+      ..remove('currentBreakDuration');
+
+    final restoredV1 = ActiveSessionSnapshot.fromMap(v1);
+    final restoredV2 = ActiveSessionSnapshot.fromMap(v2);
+
+    expect(restoredV1.timeline,
+        const [Duration(minutes: 10), Duration.zero]);
+    expect(restoredV1.phaseElapsedBreak, Duration.zero);
+    expect(restoredV1.config, isNull);
+    expect(restoredV2.timeline,
+        const [Duration(minutes: 10), Duration(minutes: 3)]);
   });
 
   test('지원하지 않는 버전은 거부한다', () {

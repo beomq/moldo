@@ -203,6 +203,8 @@
     "live_notification_label": "실시간 알림",
     "live_notification_desc": "백그라운드에서 남은 시간을 실시간으로 알려드려요",
     "live_notification_denied": "알림 권한이 거부되어 실시간 알림을 켤 수 없습니다. 기기 설정에서 알림을 허용해 주세요.",
+    "live_activity_disabled": "실시간 현황이 꺼져 있습니다. 기기 설정에서 몰두의 실시간 현황을 켜 주세요.",
+    "live_activity_unsupported": "이 기기에서는 실시간 현황을 사용할 수 없습니다.",
     "live_notification_enabled": "실시간 알림이 켜졌습니다.",
     "live_notification_disabled": "실시간 알림이 꺼졌습니다.",
     "biometric_label": "Face ID / 생체인식 로그인",

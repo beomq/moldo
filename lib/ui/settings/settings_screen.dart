@@ -9,21 +9,38 @@ import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
 
+String realtimeNotificationMessageKey(RealtimeNotificationStatus status) =>
+    switch (status) {
+      RealtimeNotificationStatus.enabled =>
+        'settings.live_notification_enabled',
+      RealtimeNotificationStatus.disabledByUser =>
+        'settings.live_notification_disabled',
+      RealtimeNotificationStatus.notificationPermissionDenied =>
+        'settings.live_notification_denied',
+      RealtimeNotificationStatus.liveActivityDisabled =>
+        'settings.live_activity_disabled',
+      RealtimeNotificationStatus.liveActivityUnsupported =>
+        'settings.live_activity_unsupported',
+    };
+
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.viewModel});
+
+  final SettingsViewModel? viewModel;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final _viewModel = SettingsViewModel();
+  late final SettingsViewModel _viewModel;
   bool _isRealtimeNotiEnabled = true;
   ThemeMode _themeMode = ThemeMode.system;
 
   @override
   void initState() {
     super.initState();
+    _viewModel = widget.viewModel ?? SettingsViewModel();
     _loadRealtimeNoti();
     _themeMode = _viewModel.currentThemeMode;
   }
@@ -161,25 +178,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                           .setRealtimeNotificationEnabled(
                                               value);
                                       if (!context.mounted) return;
-                                      setState(() =>
-                                          _isRealtimeNotiEnabled = result);
-                                      if (value && !result) {
-                                        AppToast.show(
-                                          context,
-                                          context.tr(
-                                              'settings.live_notification_denied'),
-                                          type: AppToastType.error,
-                                        );
-                                        return;
-                                      }
+                                      setState(() => _isRealtimeNotiEnabled =
+                                          result.enabled);
                                       AppToast.show(
                                         context,
-                                        result
-                                            ? context.tr(
-                                                'settings.live_notification_enabled')
-                                            : context.tr(
-                                                'settings.live_notification_disabled'),
-                                        type: AppToastType.success,
+                                        context.tr(
+                                          realtimeNotificationMessageKey(
+                                            result.status,
+                                          ),
+                                        ),
+                                        type: result.enabled || !value
+                                            ? AppToastType.success
+                                            : AppToastType.error,
                                       );
                                     },
                                   ),

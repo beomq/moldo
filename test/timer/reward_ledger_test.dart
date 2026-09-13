@@ -43,16 +43,58 @@ void main() {
     final replay = await rewardLedgerRepository.settle(box: box, input: input);
 
     expect(first.earnedExp, 60);
-    expect(first.earnedGems, 100);
+    expect(first.earnedGems, 80);
     expect(first.earnedFocusPoints, 60);
-    expect(box.get('moldo_gems'), 110);
+    expect(box.get('moldo_gems'), 90);
     expect(box.get('garden_exp'), 60);
     expect(box.get('garden_level'), 1);
     expect(box.get('moldo_points'), 60);
     expect(box.get(RewardLedgerRepository.ledgerKey), isA<Map>());
     expect(replay.isReplay, isTrue);
-    expect(box.get('moldo_gems'), 110);
+    expect(box.get('moldo_gems'), 90);
     expect(box.get('moldo_points'), 60);
+  });
+
+  test('v1 이전은 기존 잔액과 영수증을 보존하고 새 집중 차액만 더한다', () async {
+    await box.put('moldo_gems', 100);
+    await box.put(RewardLedgerRepository.ledgerKey, {
+      'version': 1,
+      'dailyExpCredits': {'2026-09-03': 30},
+      'dailyPointCredits': {'2026-09-03': 30},
+      'settlements': {
+        'legacy-session': {
+          'earnedExp': 30,
+          'earnedGems': 15,
+          'earnedFocusPoints': 30,
+          'totalExp': 30,
+          'totalFocusPoints': 30,
+          'newLevel': 1,
+          'newExp': 30,
+        },
+      },
+    });
+
+    final result = await rewardLedgerRepository.settle(
+      box: box,
+      input: const RewardSettlementInput(
+        rewardDay: '2026-09-03',
+        settlementId: 'first-v2-session',
+        cumulativeUserFocusSeconds: 55 * 60,
+        goals: [],
+        legacyLevel: 1,
+        legacyExp: 30,
+      ),
+    );
+    final ledger = Map<dynamic, dynamic>.from(
+      box.get(RewardLedgerRepository.ledgerKey) as Map,
+    );
+    final settlements =
+        Map<dynamic, dynamic>.from(ledger['settlements'] as Map);
+
+    expect(result.earnedGems, 25);
+    expect(box.get('moldo_gems'), 125);
+    expect(
+        settlements.keys, containsAll(['legacy-session', 'first-v2-session']));
   });
 
   test('같은 날 후속 정산은 증가한 권리만 반영한다', () async {
@@ -92,10 +134,10 @@ void main() {
     );
 
     expect(first.earnedGems, 30);
-    expect(second.earnedGems, 70);
+    expect(second.earnedGems, 50);
     expect(second.earnedExp, 30);
     expect(second.earnedFocusPoints, 30);
-    expect(box.get('moldo_gems'), 110);
+    expect(box.get('moldo_gems'), 90);
     expect(box.get('moldo_points'), 60);
   });
 }

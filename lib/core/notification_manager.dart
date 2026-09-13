@@ -1,7 +1,24 @@
-import 'dart:typed_data';
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_10y.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
+
+class ActiveTimerNotificationQueue {
+  int _generation = 0;
+  Future<void> _tail = Future.value();
+
+  int nextGeneration() => ++_generation;
+
+  Future<void> run(int generation, Future<void> Function() operation) {
+    final next = _tail.then((_) async {
+      if (generation != _generation) return;
+      await operation();
+    });
+    _tail = next.then<void>((_) {}, onError: (_, __) {});
+    return next;
+  }
+}
 
 class NotificationManager {
   static const focusCompleteId = 100;
@@ -18,6 +35,8 @@ class NotificationManager {
   final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
   Future<void>? _initialization;
+  final ActiveTimerNotificationQueue activeTimerQueue =
+      ActiveTimerNotificationQueue();
 
   Future<void> init() => _initialization ??= _initialize();
 
@@ -86,6 +105,9 @@ class NotificationManager {
     required String body,
     required Duration remaining,
   }) async {
+    // iOS ongoing state is represented solely by ActivityKit. A Darwin local
+    // notification has no chronometer and otherwise leaves a stale text card.
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) return;
     await init();
     final int targetEpoch =
         DateTime.now().add(remaining).millisecondsSinceEpoch;

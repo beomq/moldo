@@ -1,22 +1,47 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
+import 'package:moldo/core/live_activity_manager.dart';
 import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/mock_auth_session.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
 
+enum RealtimeNotificationStatus {
+  enabled,
+  disabledByUser,
+  notificationPermissionDenied,
+  liveActivityDisabled,
+  liveActivityUnsupported,
+}
+
+class RealtimeNotificationResult {
+  const RealtimeNotificationResult(this.status);
+
+  final RealtimeNotificationStatus status;
+  bool get enabled => status == RealtimeNotificationStatus.enabled;
+}
+
 class SettingsViewModel {
   SettingsViewModel({
     Future<void> Function()? widgetClear,
     Future<void> Function()? authSignOut,
+    Future<LiveActivityAuthorization> Function()? liveActivityAuthorization,
+    Future<bool> Function()? notificationPermission,
   })  : _widgetClear = widgetClear ?? IosHomeWidgetService.clearPrivateData,
-        _authSignOut = authSignOut;
+        _authSignOut = authSignOut,
+        _liveActivityAuthorization = liveActivityAuthorization ??
+            LiveActivityManager().authorizationStatus,
+        _notificationPermission =
+            notificationPermission ?? NotificationManager().requestPermissions;
 
   final Future<void> Function() _widgetClear;
   final Future<void> Function()? _authSignOut;
+  final Future<LiveActivityAuthorization> Function() _liveActivityAuthorization;
+  final Future<bool> Function() _notificationPermission;
 
   String _uid() {
     return currentUserUid;
@@ -29,16 +54,34 @@ class SettingsViewModel {
   }
 
   // 실시간 알림 토글. 켤 때는 OS 알림 권한을 요청하고 실제 허용 여부를 반환한다.
-  Future<bool> setRealtimeNotificationEnabled(bool enabled) async {
+  Future<RealtimeNotificationResult> setRealtimeNotificationEnabled(
+    bool enabled,
+  ) async {
     final box = await Hive.openBox('settings_${_uid()}');
-    if (enabled) {
-      final granted = await NotificationManager().requestPermissions();
-      // 권한이 거부되면 토글을 켜지 않는다.
-      await box.put('realtime_notification_enabled', granted);
-      return granted;
+    if (!enabled) {
+      await box.put('realtime_notification_enabled', false);
+      return const RealtimeNotificationResult(
+        RealtimeNotificationStatus.disabledByUser,
+      );
     }
-    await box.put('realtime_notification_enabled', false);
-    return false;
+
+    final RealtimeNotificationStatus status;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      status = switch (await _liveActivityAuthorization()) {
+        LiveActivityAuthorization.enabled => RealtimeNotificationStatus.enabled,
+        LiveActivityAuthorization.disabled =>
+          RealtimeNotificationStatus.liveActivityDisabled,
+        LiveActivityAuthorization.unsupported =>
+          RealtimeNotificationStatus.liveActivityUnsupported,
+      };
+    } else {
+      status = await _notificationPermission()
+          ? RealtimeNotificationStatus.enabled
+          : RealtimeNotificationStatus.notificationPermissionDenied;
+    }
+    final result = RealtimeNotificationResult(status);
+    await box.put('realtime_notification_enabled', result.enabled);
+    return result;
   }
 
   // 현재 로그아웃 처리
