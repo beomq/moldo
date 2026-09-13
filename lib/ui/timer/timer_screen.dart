@@ -323,9 +323,8 @@ class _TimerScreenState extends State<TimerScreen> {
     if (phase == TimerPhase.idle.name || phase == TimerPhase.completed.name) {
       return;
     }
-    final elapsedMinute = (_viewModel.elapsedStudyTime +
-            _viewModel.elapsedBreakTime)
-        .inMinutes;
+    final elapsedMinute =
+        (_viewModel.elapsedStudyTime + _viewModel.elapsedBreakTime).inMinutes;
     if (!force &&
         _lastSnapshotPhase == phase &&
         _lastSnapshotMinute == elapsedMinute) {

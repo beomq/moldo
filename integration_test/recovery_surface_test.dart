@@ -73,8 +73,10 @@ void main() {
     await tester.tap(find.byKey(const Key('show-recovery')));
     await tester.pumpAndSettle();
     expect(find.byType(SessionRecoveryDialog), findsOneWidget);
-    expect(find.byKey(const ValueKey('recovery_continue_button')), findsOneWidget);
-    expect(find.byKey(const ValueKey('recovery_finish_button')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('recovery_continue_button')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('recovery_finish_button')), findsOneWidget);
     await binding.takeScreenshot('restart-choice');
   });
 }

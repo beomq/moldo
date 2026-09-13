@@ -70,7 +70,8 @@ class ActiveSessionSnapshot {
 
   factory ActiveSessionSnapshot.fromMap(Map<dynamic, dynamic> map) {
     final snapshotVersion = map['version'];
-    if (snapshotVersion != 1 && snapshotVersion != 2 &&
+    if (snapshotVersion != 1 &&
+        snapshotVersion != 2 &&
         snapshotVersion != version) {
       throw const FormatException('지원하지 않는 세션 스냅샷 버전입니다.');
     }

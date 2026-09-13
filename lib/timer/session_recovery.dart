@@ -82,7 +82,8 @@ SessionRecoveryDecision decideSessionRecovery({
                   phaseDeadline.difference(savedAt).inMicroseconds,
                 ),
               );
-    final cap = deadlineRemaining.isNegative ? Duration.zero : deadlineRemaining;
+    final cap =
+        deadlineRemaining.isNegative ? Duration.zero : deadlineRemaining;
     return Duration(
       microseconds: min(wallElapsed.inMicroseconds, cap.inMicroseconds),
     );

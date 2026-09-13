@@ -90,8 +90,7 @@ void main() {
     final restoredV1 = ActiveSessionSnapshot.fromMap(v1);
     final restoredV2 = ActiveSessionSnapshot.fromMap(v2);
 
-    expect(restoredV1.timeline,
-        const [Duration(minutes: 10), Duration.zero]);
+    expect(restoredV1.timeline, const [Duration(minutes: 10), Duration.zero]);
     expect(restoredV1.phaseElapsedBreak, Duration.zero);
     expect(restoredV1.config, isNull);
     expect(restoredV2.timeline,

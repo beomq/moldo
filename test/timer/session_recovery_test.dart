@@ -76,7 +76,8 @@ void main() {
     expect(decision.phaseRemaining, const Duration(minutes: 20));
   });
 
-  test('breakReady and pausedBreak preserve their exact state without accrual', () {
+  test('breakReady and pausedBreak preserve their exact state without accrual',
+      () {
     final ready = decide(
       phase: 'breakReady',
       remaining: const Duration(minutes: 7),
@@ -99,7 +100,8 @@ void main() {
     expect(paused.phaseRemaining, const Duration(minutes: 3));
   });
 
-  test('expired running break completes only that break and stages fresh focus', () {
+  test('expired running break completes only that break and stages fresh focus',
+      () {
     final decision = decide(
       phase: 'breaking',
       deadline: savedAt.add(const Duration(minutes: 3)),
@@ -110,8 +112,8 @@ void main() {
       at: savedAt.add(const Duration(hours: 4)),
     );
     expect(decision.phase, 'pausedFocus');
-    expect(decision.timeline,
-        const [Duration(minutes: 25), Duration(minutes: 5)]);
+    expect(
+        decision.timeline, const [Duration(minutes: 25), Duration(minutes: 5)]);
     expect(decision.phaseElapsedFocus, Duration.zero);
     expect(decision.phaseRemaining, const Duration(minutes: 25));
   });
@@ -148,8 +150,8 @@ void main() {
       phaseBreak: const Duration(minutes: 1),
       remaining: const Duration(minutes: 2),
     );
-    expect(legacy.timeline,
-        const [Duration(minutes: 20), Duration(minutes: 4)]);
+    expect(
+        legacy.timeline, const [Duration(minutes: 20), Duration(minutes: 4)]);
     expect(legacy.creditedBreak, const Duration(minutes: 5));
     expect(decide(phase: 'idle').action, RecoveryAction.discardInvalid);
   });
