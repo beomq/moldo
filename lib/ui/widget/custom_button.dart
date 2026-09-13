@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 @Deprecated('Use SegaButton from design_system.dart instead')
 class CustomButton extends StatelessWidget {
   final String text;

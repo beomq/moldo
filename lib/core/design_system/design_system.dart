@@ -2,7 +2,8 @@ library design_system;
 
 // Tokens & Theming
 export 'package:moldo/core/theme/app_colors.dart' show SegaColorTokens;
-export 'package:moldo/core/theme/app_spacing.dart' show SegaSpacing, SegaShadows;
+export 'package:moldo/core/theme/app_spacing.dart'
+    show SegaSpacing, SegaShadows;
 export 'package:moldo/core/theme/app_text_styles.dart' show SegaTextStyles;
 export 'package:moldo/core/theme/app_theme.dart' show SegaAppTheme;
 
