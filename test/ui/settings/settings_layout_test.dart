@@ -173,6 +173,19 @@ class _TestAssetLoader extends AssetLoader {
         'live_notification_desc': isEnglish
             ? 'Shows the remaining time while the app is in the background'
             : '백그라운드에서 남은 시간을 실시간으로 알려드려요',
+        'live_notification_denied': isEnglish
+            ? 'Notification permission was denied.'
+            : '알림 권한이 거부되었습니다.',
+        'live_activity_disabled': isEnglish
+            ? 'Live Activities are disabled. Enable them for Moldo in system settings.'
+            : '실시간 현황이 꺼져 있습니다. 기기 설정에서 몰두의 실시간 현황을 켜 주세요.',
+        'live_activity_unsupported': isEnglish
+            ? 'Live Activities are not available on this device.'
+            : '이 기기에서는 실시간 현황을 사용할 수 없습니다.',
+        'live_notification_enabled':
+            isEnglish ? 'Live notification enabled.' : '실시간 알림이 켜졌습니다.',
+        'live_notification_disabled':
+            isEnglish ? 'Live notification disabled.' : '실시간 알림이 꺼졌습니다.',
         'app_version': isEnglish ? 'App Version' : '앱 버전',
         'app_version_val': '1.0.0',
       },

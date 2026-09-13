@@ -6,11 +6,13 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/admin_access.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
+import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/garden/garden_engine.dart';
+import 'package:moldo/timer/daily_quest_store.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
@@ -25,10 +27,12 @@ class FocusGardenWidget extends StatefulWidget {
     super.key,
     this.adminAccessProvider,
     this.avatarShopRepository,
+    this.isActive = true,
   });
 
   final AvatarAdminAccessProvider? adminAccessProvider;
   final AvatarShopRepository? avatarShopRepository;
+  final bool isActive;
 
   @override
   State<FocusGardenWidget> createState() => _FocusGardenWidgetState();
@@ -39,6 +43,10 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   late final AvatarAdminAccessProvider _adminAccessProvider;
   late final AvatarShopRepository _avatarShopRepository;
   final AvatarGemSyncQueue _avatarGemSyncQueue = AvatarGemSyncQueue();
+  final DailyQuestStore _dailyQuestStore = DailyQuestStore();
+  StreamSubscription<BoxEvent>? _settingsSubscription;
+  StreamSubscription<BoxEvent>? _studySubscription;
+  late Box<StudyData> _studyBox;
   bool _isInitialized = false;
 
   // 정원 데이터 상태
@@ -70,6 +78,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
 
   Future<void> _initHive() async {
     _settingsBox = await Hive.openBox('settings_$currentUserUid');
+    _studyBox = await Hive.openBox<StudyData>(currentUserUid);
     var hasAllAccess = false;
     try {
       hasAllAccess = await _adminAccessProvider.hasAllAccess();
@@ -78,9 +87,10 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     }
     if (!mounted) return;
 
-    _checkDailyReset(_settingsBox);
     _hasAvatarAllAccess = hasAllAccess;
-    _loadState();
+    await _refreshState();
+    _settingsSubscription = _settingsBox.watch().listen((_) => _refreshState());
+    _studySubscription = _studyBox.watch().listen((_) => _refreshState());
 
     setState(() {
       _avatarShopState = _avatarShopRepository.readState(
@@ -95,24 +105,32 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     }
   }
 
-  void _checkDailyReset(Box box) {
-    final todayStr = DateTime.now().toIso8601String().substring(0, 10);
-    final lastDate =
-        box.get('daily_quest_completed_date', defaultValue: '') as String;
-    if (lastDate != todayStr) {
-      box.put('daily_quest_completed_date', todayStr);
-      // 클레임 상태 초기화
-      box.put('quest_claimed_1', false);
-      box.put('quest_claimed_2', false);
-      box.put('quest_claimed_3', false);
-      // 오늘의 퀘스트 진척도 초기화 (누적 총 기록은 StudyData에 별도 존재하므로 안심하고 초기화)
-      box.put('quest_progress_1', 0);
-      box.put('quest_progress_2', 0);
-      box.put('quest_progress_3', 0);
+  @override
+  void didUpdateWidget(covariant FocusGardenWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive && _isInitialized) {
+      unawaited(_refreshState());
     }
   }
 
+  @override
+  void dispose() {
+    _settingsSubscription?.cancel();
+    _studySubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshState() async {
+    await _dailyQuestStore.refresh(
+      settingsBox: _settingsBox,
+      studyBox: _studyBox,
+      now: DateTime.now(),
+    );
+    if (mounted) _loadState();
+  }
+
   void _loadState() {
+    if (!mounted) return;
     setState(() {
       _gems = _settingsBox.get('moldo_gems', defaultValue: 0) as int;
       _exp = _settingsBox.get('garden_exp', defaultValue: 0) as int;
@@ -150,31 +168,29 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
       SegaColorTokens.forBrightness(Theme.of(context).brightness);
 
   // 퀘스트 완료 처리 보상 지급
-  void _claimQuestReward(int questNum) {
-    int rewardGems = 15;
-    int currentGems = _settingsBox.get('moldo_gems', defaultValue: 0) as int;
-
-    _settingsBox.put('moldo_gems', currentGems + rewardGems);
-    _settingsBox.put('quest_claimed_$questNum', true);
-
-    // [NEW] Firestore 유저 데이터 실시간 서버 싱크 (SSOT)
-    try {
-      final socialService = SocialServiceFactory.create();
-      socialService.updateUserProfile(
-        currentUserUid,
-        gems: currentGems + rewardGems,
-      );
-    } catch (e) {
-      debugPrint('[ServerSync] 퀘스트 보상 Firestore 동기화 실패: $e');
-    }
-
+  Future<void> _claimQuestReward(int questNum) async {
+    final result = await _dailyQuestStore.claim(
+      settingsBox: _settingsBox,
+      questNumber: questNum,
+      now: DateTime.now(),
+    );
+    if (!result.awarded || !mounted) return;
     _loadState();
 
+    try {
+      await SocialServiceFactory.create().updateUserProfile(
+        currentUserUid,
+        gems: result.gems,
+      );
+    } on Object catch (error) {
+      debugPrint('[ServerSync] 퀘스트 보상 Firestore 동기화 실패: $error');
+    }
+    if (!mounted) return;
     AppToast.show(
       context,
       context.locale.languageCode == 'ko'
-          ? '미션 보상 💎 $rewardGems 획득 완료!'
-          : 'Claimed 💎 $rewardGems for daily quest!',
+          ? '미션 보상 💎 ${DailyQuestStore.rewardGems} 획득 완료!'
+          : 'Claimed 💎 ${DailyQuestStore.rewardGems} for daily quest!',
       type: AppToastType.success,
     );
   }
@@ -773,7 +789,9 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
               variant:
                   isClaimed ? SegaButtonVariant.ghost : SegaButtonVariant.brand,
               size: SegaButtonSize.xs,
-              onPressed: isClaimed ? null : () => _claimQuestReward(questNum),
+              onPressed: isClaimed
+                  ? null
+                  : () => unawaited(_claimQuestReward(questNum)),
             ),
         ],
       ),

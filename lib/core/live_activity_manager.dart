@@ -1,50 +1,52 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
+enum LiveActivityAuthorization { enabled, disabled, unsupported }
 
 class LiveActivityManager {
   static final LiveActivityManager _instance = LiveActivityManager._internal();
   factory LiveActivityManager() => _instance;
   LiveActivityManager._internal();
 
-  // iOS Live Activities 연동을 위한 Method Channel
   static const MethodChannel _channel =
       MethodChannel('com.random_break_timer/live_activity');
+  Future<void> _tail = Future.value();
 
   bool get _isSupportedPlatform =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
-  /// Live Activity 활성화 및 타이머 카운트다운 시작
   Future<void> startLiveActivity({
     required String title,
     required int remainingSeconds,
     required bool isStudying,
-  }) async {
-    if (!_isSupportedPlatform) return;
-    try {
-      await _channel.invokeMethod('startLiveActivity', {
-        'title': title,
-        'remainingSeconds': remainingSeconds,
-        'isStudying': isStudying,
-        'endTimeStamp': DateTime.now()
-            .add(Duration(seconds: remainingSeconds))
-            .millisecondsSinceEpoch,
-      });
-    } on MissingPluginException {
-      // Live Activity는 iOS 네이티브 구현이 있는 빌드에서만 동작한다.
-    } on PlatformException catch (e) {
-      debugPrint("Failed to start Live Activity: ${e.message}");
-    }
-  }
+  }) =>
+      _upsert(
+        title: title,
+        remainingSeconds: remainingSeconds,
+        isStudying: isStudying,
+      );
 
-  /// Live Activity 상태 실시간 갱신 (시간 단축이나 일시정지 시 호출)
   Future<void> updateLiveActivity({
     required String title,
     required int remainingSeconds,
     required bool isStudying,
-  }) async {
-    if (!_isSupportedPlatform) return;
-    try {
-      await _channel.invokeMethod('updateLiveActivity', {
+  }) =>
+      _upsert(
+        title: title,
+        remainingSeconds: remainingSeconds,
+        isStudying: isStudying,
+      );
+
+  Future<void> _upsert({
+    required String title,
+    required int remainingSeconds,
+    required bool isStudying,
+  }) {
+    if (!_isSupportedPlatform) return Future.value();
+    return _enqueue(() async {
+      await _invoke('upsertLiveActivity', {
         'title': title,
         'remainingSeconds': remainingSeconds,
         'isStudying': isStudying,
@@ -52,22 +54,45 @@ class LiveActivityManager {
             .add(Duration(seconds: remainingSeconds))
             .millisecondsSinceEpoch,
       });
+    });
+  }
+
+  Future<void> stopLiveActivity() {
+    if (!_isSupportedPlatform) return Future.value();
+    return _enqueue(() => _invoke('stopLiveActivity'));
+  }
+
+  Future<LiveActivityAuthorization> authorizationStatus() async {
+    if (!_isSupportedPlatform) return LiveActivityAuthorization.unsupported;
+    try {
+      final raw =
+          await _channel.invokeMethod<String>('liveActivityAuthorization');
+      return LiveActivityAuthorization.values.firstWhere(
+        (value) => value.name == raw,
+        orElse: () => LiveActivityAuthorization.unsupported,
+      );
     } on MissingPluginException {
-      // Live Activity는 iOS 네이티브 구현이 있는 빌드에서만 동작한다.
-    } on PlatformException catch (e) {
-      debugPrint("Failed to update Live Activity: ${e.message}");
+      return LiveActivityAuthorization.unsupported;
+    } on PlatformException catch (error) {
+      debugPrint(
+          'Failed to read Live Activity authorization: ${error.message}');
+      return LiveActivityAuthorization.unsupported;
     }
   }
 
-  /// Live Activity 즉시 종료 및 화면에서 제거
-  Future<void> stopLiveActivity() async {
-    if (!_isSupportedPlatform) return;
+  Future<void> _enqueue(Future<void> Function() operation) {
+    final next = _tail.then((_) => operation());
+    _tail = next.then<void>((_) {}, onError: (_, __) {});
+    return next;
+  }
+
+  Future<void> _invoke(String method, [Map<String, Object>? arguments]) async {
     try {
-      await _channel.invokeMethod('stopLiveActivity');
+      await _channel.invokeMethod<void>(method, arguments);
     } on MissingPluginException {
-      // Android/테스트 빌드에는 구현이 없으므로 조용히 무시한다.
-    } on PlatformException catch (e) {
-      debugPrint("Failed to stop Live Activity: ${e.message}");
+      // Available only in native iOS builds.
+    } on PlatformException catch (error) {
+      debugPrint('Failed to sync Live Activity: ${error.message}');
     }
   }
 }

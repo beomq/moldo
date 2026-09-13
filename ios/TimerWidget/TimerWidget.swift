@@ -12,6 +12,50 @@ struct TimerAttributes: ActivityAttributes {
     var totalDuration: String
 }
 
+private struct TimerCountdown: View {
+    let endTime: Date
+    let isStale: Bool
+    let font: Font
+    let width: CGFloat?
+
+    var body: some View {
+        let now = Date.now
+        Group {
+            if isStale || endTime <= now {
+                Text("완료")
+            } else {
+                Text(timerInterval: now...endTime, countsDown: true)
+            }
+        }
+        .font(font)
+        .fontWeight(.bold)
+        .frame(width: width, alignment: .trailing)
+    }
+}
+
+@ViewBuilder
+private func timerCountdown(
+    context: ActivityViewContext<TimerAttributes>,
+    font: Font,
+    width: CGFloat? = nil
+) -> some View {
+    if #available(iOSApplicationExtension 16.2, *) {
+        TimerCountdown(
+            endTime: context.state.endTime,
+            isStale: context.isStale,
+            font: font,
+            width: width
+        )
+    } else {
+        TimerCountdown(
+            endTime: context.state.endTime,
+            isStale: context.state.endTime <= Date.now,
+            font: font,
+            width: width
+        )
+    }
+}
+
 struct TimerWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimerAttributes.self) { context in
@@ -34,11 +78,12 @@ struct TimerWidget: Widget {
                     
                     Spacer()
                     
-                    // iOS 네이티브 자동 실시간 카운트다운 텍스트
-                    Text(timerInterval: Date.now...context.state.endTime, countsDown: true)
-                        .font(.system(.title, design: .monospaced))
-                        .fontWeight(.bold)
-                        .foregroundColor(context.state.isStudying ? .orange : .cyan)
+                    // staleDate 이후에는 역방향 범위를 만들지 않고 완료 상태를 표시한다.
+                    timerCountdown(
+                        context: context,
+                        font: .system(.title, design: .monospaced)
+                    )
+                    .foregroundColor(context.state.isStudying ? .orange : .cyan)
                 }
             }
             .padding(16)
@@ -56,10 +101,12 @@ struct TimerWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     // 확장 우측 영역: 실시간 타이머 카운트다운
-                    Text(timerInterval: Date.now...context.state.endTime, countsDown: true)
-                        .font(.system(.headline, design: .monospaced))
-                        .foregroundColor(context.state.isStudying ? .orange : .cyan)
-                        .frame(width: 80, alignment: .trailing)
+                    timerCountdown(
+                        context: context,
+                        font: .system(.headline, design: .monospaced),
+                        width: 80
+                    )
+                    .foregroundColor(context.state.isStudying ? .orange : .cyan)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     // 확장 중앙 영역: 집중 타이틀
@@ -83,10 +130,12 @@ struct TimerWidget: Widget {
                     .foregroundColor(context.state.isStudying ? .orange : .cyan)
             } compactTrailing: {
                 // 다이나믹 아일랜드 소형 우측 (Compact Trailing) - 실시간 카운트다운
-                Text(timerInterval: Date.now...context.state.endTime, countsDown: true)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundColor(context.state.isStudying ? .orange : .cyan)
-                    .frame(width: 48, alignment: .trailing)
+                timerCountdown(
+                    context: context,
+                    font: .system(.caption, design: .monospaced),
+                    width: 48
+                )
+                .foregroundColor(context.state.isStudying ? .orange : .cyan)
             } minimal: {
                 // 다이나믹 아일랜드 최소 상태 (다른 앱이 리소스를 차지할 때 점으로 표시되는 영역)
                 Image(systemName: context.state.isStudying ? "flame.fill" : "cup.and.saucer.fill")

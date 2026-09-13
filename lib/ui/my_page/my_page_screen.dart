@@ -22,7 +22,10 @@ import 'package:moldo/ui/widget/sega_card.dart';
 import 'package:moldo/ui/widget/sega_text_field.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
+import 'package:moldo/timer/active_session_snapshot.dart';
 import 'package:moldo/timer/session_history.dart';
+import 'package:moldo/timer/unfinished_session_record.dart';
+import 'package:moldo/ui/my_page/widget/todays_session_records.dart';
 
 class MyPageScreen extends StatefulWidget {
   const MyPageScreen({
@@ -210,6 +213,25 @@ class _MyPageScreenState extends State<MyPageScreen> {
     return sortSettledSessionSummaries(summaries);
   }
 
+  UnfinishedSessionRecord? _getPendingSession(String today) {
+    final box = _settingsBox;
+    if (box == null) return null;
+    final raw = box.get(ActiveSessionStore.key);
+    if (raw is! Map) return null;
+    try {
+      return projectUnfinishedSession(
+        snapshot: ActiveSessionSnapshot.fromMap(
+          Map<dynamic, dynamic>.from(raw),
+        ),
+        userId: model.getUserUid(),
+        today: today,
+        now: DateTime.now().toUtc(),
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
   String _getEmojiForScore(int? score) {
     switch (score) {
       case 1:
@@ -251,7 +273,11 @@ class _MyPageScreenState extends State<MyPageScreen> {
             : 0.0;
 
         final recentData = _getRecentData(allData, 7);
-        final settledSessions = _getSettledSessions();
+        final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+        final settledSessions = _getSettledSessions()
+            .where((summary) => summary.rewardDay == today)
+            .toList(growable: false);
+        final pendingSession = _getPendingSession(today);
         final analysis = model.getGoldilocksAnalysis(allData);
         final roadmap = GardenEngine.getProgressRoadmap(
           currentLevel: gardenLevel,
@@ -611,66 +637,12 @@ class _MyPageScreenState extends State<MyPageScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  if (settledSessions.isNotEmpty) ...[
+                  if (pendingSession != null || settledSessions.isNotEmpty) ...[
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: SegaCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              '정산된 몰두',
-                              style: SegaTextStyles.caption.copyWith(
-                                color: c.heading,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            for (final summary in settledSessions.take(20))
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: SegaCard(
-                                  backgroundColor: c.neutralPrimaryStrong,
-                                  border: const Border(),
-                                  shadow: false,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Text(
-                                        '${model.formatDate(summary.rewardDay)} · ${model.formatDuration(summary.focused)}',
-                                        style:
-                                            SegaTextStyles.bodySmall.copyWith(
-                                          color: c.heading,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        summary.goalLabels.isEmpty
-                                            ? '개인 몰두'
-                                            : summary.goalLabels.join(' · '),
-                                        style: SegaTextStyles.caption.copyWith(
-                                          color: c.body,
-                                        ),
-                                      ),
-                                      if (summary.groupLabels.isNotEmpty) ...[
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '모임 · ${summary.groupLabels.join(' · ')}',
-                                          style:
-                                              SegaTextStyles.caption.copyWith(
-                                            color: c.brand,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+                      child: TodaysSessionRecords(
+                        unfinished: pendingSession,
+                        settled: settledSessions,
                       ),
                     ),
                     const SizedBox(height: 24),
