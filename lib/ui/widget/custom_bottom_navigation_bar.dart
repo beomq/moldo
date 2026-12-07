@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+@Deprecated('Use SegaBottomNav from design_system.dart instead')
 class CustomBottomNavigationBar extends StatefulWidget {
   final int initialIndex;
   final List<Widget> pages;

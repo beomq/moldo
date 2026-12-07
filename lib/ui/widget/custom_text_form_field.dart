@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+@Deprecated('Use SegaTextField from design_system.dart instead')
 class CustomTextFormField extends StatelessWidget {
   final TextEditingController controller;
   final String hintText;
