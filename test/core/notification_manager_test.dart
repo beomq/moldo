@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/notification_permission_flow.dart';
@@ -56,6 +57,40 @@ void main() {
     );
 
     expect(calls, isNot(contains('show')));
+  });
+
+  test('iOS가 예약을 말없이 거부하면 알아챈다', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    IOSFlutterLocalNotificationsPlugin.registerWith();
+    var isRejected = false;
+    final pending = <int>{};
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'zonedSchedule':
+          if (!isRejected) pending.add((call.arguments as Map)['id'] as int);
+          return null;
+        case 'pendingNotificationRequests':
+          return [
+            for (final id in pending) {'id': id},
+          ];
+        case 'cancel':
+          pending.remove(call.arguments);
+          return null;
+      }
+      return true;
+    });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+
+    expect(await NotificationManager().acceptsScheduledAlarms(), isTrue);
+    expect(pending, isEmpty, reason: '확인용 예약은 남지 않는다');
+
+    isRejected = true;
+    expect(await NotificationManager().acceptsScheduledAlarms(), isFalse);
   });
 
   test('첫 타이머에서는 권한 요청, 이후 거부 상태에서는 경고를 선택한다', () {

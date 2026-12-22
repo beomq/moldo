@@ -24,6 +24,7 @@ import 'package:moldo/core/user_session.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/notification_permission_flow.dart';
+import 'package:moldo/core/sentry_service.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/core/utils/meet_day_helper.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
@@ -930,7 +931,9 @@ class _TimerScreenState extends State<TimerScreen> {
       shouldWarnLateAlarm: !canAlarmExactly && !hasWarnedLateAlarm,
     );
 
-    if (action == NotificationPermissionAction.proceed || !mounted) {
+    if (!mounted) return;
+    if (action == NotificationPermissionAction.proceed) {
+      await _warnIfAlarmRejected(manager);
       return;
     }
 
@@ -999,7 +1002,25 @@ class _TimerScreenState extends State<TimerScreen> {
       );
       return;
     }
+    // 권한을 받기 전에 예약한 아침 알림은 iOS가 버리므로 다시 예약한다.
+    unawaited(_loadSessionChoices());
     if (!await manager.canScheduleExactAlarms()) await _warnLateAlarm(box);
+    await _warnIfAlarmRejected(manager);
+  }
+
+  Future<void> _warnIfAlarmRejected(NotificationManager manager) async {
+    if (await manager.acceptsScheduledAlarms()) return;
+    unawaited(
+      SentryService.captureException(
+        StateError('iOS가 알림 예약을 받지 않음'),
+      ),
+    );
+    if (!mounted) return;
+    AppToast.show(
+      context,
+      '지금은 종료 알림이 오지 않아요. 기기를 다시 시작하면 해결돼요.',
+      type: AppToastType.error,
+    );
   }
 
   /// 시작할 때마다 방해하지 않도록 한 번만 알린다.

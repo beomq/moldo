@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_10y.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -10,6 +11,7 @@ class NotificationManager {
   static const backgroundBreakCompleteId = 201;
   static const ongoingTimerId = 400;
   static const morningReminderId = 500;
+  static const _scheduleProbeId = 900;
 
   static final NotificationManager _instance = NotificationManager._internal();
   factory NotificationManager() => _instance;
@@ -318,6 +320,31 @@ class NotificationManager {
             AndroidFlutterLocalNotificationsPlugin>();
     if (androidImpl == null) return true;
     return await androidImpl.canScheduleExactNotifications() ?? false;
+  }
+
+  /// 권한이 있어도 iOS가 예약을 받지 않는 상태인지 확인한다.
+  ///
+  /// 기기를 켠 직후에 설치한 앱은 알림 대상에서 빠져 예약이 거부될 수 있다.
+  /// 플러그인은 이 오류를 돌려주지 않으므로 하나를 예약해 등록되는지 본다.
+  Future<bool> acceptsScheduledAlarms() async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return true;
+    await init();
+    try {
+      await _notificationsPlugin.zonedSchedule(
+        id: _scheduleProbeId,
+        scheduledDate: tz.TZDateTime.now(tz.local).add(const Duration(days: 1)),
+        notificationDetails: const NotificationDetails(
+          iOS: DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+      final pending = await _notificationsPlugin.pendingNotificationRequests();
+      return pending.any((request) => request.id == _scheduleProbeId);
+    } on PlatformException {
+      return false;
+    } finally {
+      await _notificationsPlugin.cancel(id: _scheduleProbeId);
+    }
   }
 
   Future<AndroidScheduleMode> _androidScheduleMode() async {
