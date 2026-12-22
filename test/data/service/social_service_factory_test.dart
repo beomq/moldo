@@ -3,8 +3,8 @@ import 'package:moldo/core/constants.dart';
 import 'package:moldo/data/service/social_service.dart';
 
 void main() {
-  test('Firebase 미초기화 환경에서는 Mock 서비스를 재사용한다', () {
-    isFirebaseInitialized = false;
+  test('서버 미초기화 환경에서는 Mock 서비스를 재사용한다', () {
+    isBackendReady = false;
 
     final first = SocialServiceFactory.create();
     final second = SocialServiceFactory.create();
@@ -13,7 +13,7 @@ void main() {
   });
 
   test('같은 정산 ID의 보스 공격은 한 번만 반영한다', () async {
-    isFirebaseInitialized = false;
+    isBackendReady = false;
     final service = SocialServiceFactory.create();
     final group = (await service.getGroupsStream(category: '전체').first).first;
     final before = group.bossCurrentHp;

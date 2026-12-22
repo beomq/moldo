@@ -19,7 +19,8 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.9+15
 
 environment:
-  sdk: '>=3.0.5 <4.0.0'
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.50.3'
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -31,68 +32,52 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # 서버와 로그인
+  supabase_flutter: ^2.18.5
+  google_sign_in: ^7.2.0
+  sign_in_with_apple: ^8.2.0
+  kakao_flutter_sdk_user: ^2.1.0
+  flutter_web_auth_2: ^6.1.0
+  crypto: ^3.0.8
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.2
-  provider: ^6.0.5
-  freezed_annotation: ^2.4.1
-  json_annotation: ^4.8.1
-  http: ^1.1.0
-  lottie: ^2.5.0
-  flutter_signin_button: ^2.0.0
-  firebase_auth: ^5.1.1
-  firebase_core: ^3.1.0
-  cloud_firestore: ^5.0.2
-  hive: ^2.2.3
-  hive_flutter: ^1.1.0
-  hive_generator: ^2.0.0
-  flame: ^1.11.0
-  flutter_local_notifications: ^17.2.4
-  timezone: ^0.9.4
-  fl_chart: ^0.66.2
-  home_widget: ^0.6.0
-  watch_connectivity: ^0.2.4
-  intl: ^0.20.2
-  crypto: ^3.0.3
+  # 분석과 오류 수집
+  firebase_core: ^5.3.0
+  firebase_analytics: ^13.2.0
+  firebase_performance: ^0.12.3
+  sentry_flutter: ^10.9.0
 
-  # Social Logins
-  google_sign_in: ^6.2.1
-  sign_in_with_apple: ^6.1.0
-  kakao_flutter_sdk_user: ^1.9.0
-  flutter_naver_login: ^2.1.1
-  flutter_svg: ^2.2.2
-  google_fonts: ^6.3.2
-  easy_localization: ^3.0.7
-  get_it: ^7.7.0
-  firebase_analytics: ^11.3.0
-  firebase_performance: ^0.10.0
-  sentry_flutter: ^8.0.0
+  # 로컬 저장소
+  hive_ce: ^2.26.1
+  hive_ce_flutter: ^2.6.2
+  path_provider: ^2.1.6
 
+  # 기기 연동
+  flutter_local_notifications: ^23.2.0
+  timezone: ^0.11.2
+  home_widget: ^0.11.0
+  watch_connectivity: ^0.2.11
 
+  # 구조
+  get_it: ^9.3.0
+  provider: ^6.1.6
 
+  # 화면
+  easy_localization: ^3.0.8
+  fl_chart: ^1.3.2
+  flame: ^1.38.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
 
   analyzer: ^5.13.0
+  flutter_lints: ^6.0.0
+  flutter_native_splash: ^2.4.8
   path: ^1.9.1
+  patrol: ^4.12.0
+  patrol_finders: ^3.7.1
   xml: ^6.3.0
-  yaml: ^3.1.2
-
-  # The "flutter_lints" package below contains a set of recommended lints to
-  # encourage good coding practices. The lint set provided by the package is
-  # activated in the `analysis_options.yaml` file located at the root of your
-  # package. See that file for information about deactivating specific lint
-  # rules and activating additional ones.
-  flutter_lints: ^2.0.0
-  freezed: ^2.4.1
-  json_serializable: ^6.7.1
-  build_runner: ^2.4.6
-  flutter_native_splash: ^2.3.2
-  patrol: ^3.14.0
-  patrol_finders: ^2.7.0
+  yaml: ^3.1.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -170,7 +155,3 @@ flutter:
 
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/custom-fonts/#from-packages
-
-dependency_overrides:
-  win32: 5.5.4
-  archive: 3.6.1

@@ -1,7 +1,6 @@
 import UIKit
 import Flutter
 import ActivityKit
-import NidThirdPartyLogin
 
 // 1. Live Activity에 실시간 매칭할 데이터 속성 정의
 struct TimerAttributes: ActivityAttributes {
@@ -14,7 +13,7 @@ struct TimerAttributes: ActivityAttributes {
 }
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   
   // 활성화된 실시간 액티비티 세션 추적 참조 변수
   private var currentActivity: Any? = nil
@@ -23,15 +22,13 @@ struct TimerAttributes: ActivityAttributes {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
-    
-    let result = super.application(application, didFinishLaunchingWithOptions: launchOptions)
-    
-    // 2. Flutter 통신용 Method Channel 바인딩 개설 (window 및 rootViewController가 안전하게 세팅된 이후 수행)
-    if let controller = window?.rootViewController as? FlutterViewController {
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
       let channel = FlutterMethodChannel(name: "com.random_break_timer/live_activity",
-                                         binaryMessenger: controller.binaryMessenger)
-      
+                                         binaryMessenger: engineBridge.applicationRegistrar.messenger())
       channel.setMethodCallHandler({
         [weak self] (call: FlutterMethodCall, result: @escaping FlutterResult) in
         guard let self = self else { return }
@@ -63,20 +60,6 @@ struct TimerAttributes: ActivityAttributes {
           result(FlutterMethodNotImplemented)
         }
       })
-    }
-
-    return result
-  }
-
-  override func application(
-    _ app: UIApplication,
-    open url: URL,
-    options: [UIApplication.OpenURLOptionsKey : Any] = [:]
-  ) -> Bool {
-    if NidOAuth.shared.handleURL(url) {
-      return true
-    }
-    return super.application(app, open: url, options: options)
   }
 
   // --- Swift Live Activities (ActivityKit) API 바인딩 메서드 ---

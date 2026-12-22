@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
@@ -191,7 +191,7 @@ final class _HomeWidgetPlatform implements IosHomeWidgetPlatform {
         key: key,
         logicalSize: const Size.square(180),
         pixelRatio: 2,
-      ) as String;
+      );
 
   @override
   Future<void> updateWidget({

@@ -1,6 +1,6 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
@@ -23,9 +23,14 @@ Future<ResolvedUserProfile> resolveUserProfile({
   Map<String, dynamic>? serverProfile,
 }) async {
   final localNickname = _nonEmpty(box.get('nickname'));
-  final serverNickname = _nonEmpty(serverProfile?['nickname']);
-  final nickname =
-      localNickname ?? serverNickname ?? _nonEmpty(socialNickname) ?? '몰두 사용자';
+  // 이름을 받지 못한 채 가입하면 서버에는 기본 닉네임이 저장돼 있다.
+  final storedNickname = _nonEmpty(serverProfile?['nickname']);
+  final serverNickname =
+      storedNickname == defaultNickname ? null : storedNickname;
+  final nickname = localNickname ??
+      serverNickname ??
+      _nonEmpty(socialNickname) ??
+      defaultNickname;
 
   final hasLocalEquipment = box.containsKey(
     AvatarShopRepository.equippedItemsKey,
@@ -47,6 +52,16 @@ Future<ResolvedUserProfile> resolveUserProfile({
     'garden_level': avatarLevel,
     AvatarShopRepository.equippedItemsKey: encodedEquipment,
   };
+  // 새 기기에서 로그인하면 서버에 저장된 진행 상황을 이어받는다.
+  for (final (localKey, serverKey) in const [
+    ('moldo_gems', 'gems'),
+    ('garden_exp', 'exp'),
+    ('current_streak', 'streak'),
+    ('last_success_date', 'lastSuccessDate'),
+  ]) {
+    final value = serverProfile?[serverKey];
+    if (value != null && !box.containsKey(localKey)) updates[localKey] = value;
+  }
   if (!hasLocalEquipment && equipped.isNotEmpty) {
     final rawOwned = box.get(
       AvatarShopRepository.ownedItemsKey,
@@ -68,17 +83,15 @@ Future<ResolvedUserProfile> resolveUserProfile({
 }
 
 Future<ResolvedUserProfile> synchronizeUserProfile({
-  required User user,
+  required String uid,
   String? socialNickname,
   SocialService? socialService,
 }) async {
-  final box = await Hive.openBox<dynamic>('settings_${user.uid}');
+  final box = await Hive.openBox<dynamic>('settings_$uid');
   return synchronizeUserProfileData(
     box: box,
-    uid: user.uid,
-    socialNickname: socialNickname ?? user.displayName,
-    currentDisplayName: user.displayName,
-    updateDisplayName: user.updateDisplayName,
+    uid: uid,
+    socialNickname: socialNickname,
     socialService: socialService ?? SocialServiceFactory.create(),
   );
 }
@@ -88,8 +101,6 @@ Future<ResolvedUserProfile> synchronizeUserProfileData({
   required Box<dynamic> box,
   required String uid,
   required String? socialNickname,
-  required String? currentDisplayName,
-  required Future<void> Function(String?) updateDisplayName,
   required SocialService socialService,
 }) async {
   late final Map<String, dynamic>? serverProfile;
@@ -104,15 +115,17 @@ Future<ResolvedUserProfile> synchronizeUserProfileData({
     socialNickname: socialNickname,
     serverProfile: serverProfile,
   );
-  if (currentDisplayName != profile.nickname) {
-    await updateDisplayName(profile.nickname);
-  }
+  // 오프라인에서 실패한 변경이 남지 않도록 로컬 값을 매번 모두 올린다.
   try {
     await socialService.updateUserProfile(
       uid,
       nickname: profile.nickname,
       level: profile.avatarLevel,
       equippedAvatarItems: profile.equippedAvatarItems,
+      gems: box.get('moldo_gems') as int?,
+      exp: box.get('garden_exp') as int?,
+      streak: box.get('current_streak') as int?,
+      lastSuccessDate: box.get('last_success_date') as String?,
     );
   } on Object catch (error) {
     debugPrint('[ProfileSync] 서버 프로필 반영 보류: $error');

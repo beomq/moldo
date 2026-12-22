@@ -13,7 +13,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.38.0'
+          flutter-version: '3.50.3'
           channel: 'stable'
 
       - name: Install Shorebird
@@ -77,7 +77,7 @@ jobs:
           MOLDO_ANDROID_KEY_PASSWORD: ${{ secrets.MOLDO_ANDROID_KEY_PASSWORD }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
-          shorebird release android --flutter-version=3.38.0 \
+          shorebird release android --flutter-version=3.50.3 \
             --dart-define=ENV=prod \
             "--dart-define=SENTRY_DSN=$SENTRY_DSN"
 
@@ -95,7 +95,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.38.0'
+          flutter-version: '3.50.3'
           channel: 'stable'
 
       - name: Install Shorebird
@@ -110,4 +110,4 @@ jobs:
       - name: Shorebird Release (iOS)
         env:
           SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
-        run: shorebird release ios --flutter-version=3.38.0
+        run: shorebird release ios --flutter-version=3.50.3

@@ -14,7 +14,7 @@ enum AppEnvironment {
     };
   }
 
-  bool get usesFirebase => this == AppEnvironment.prod;
+  bool get usesBackend => this == AppEnvironment.prod;
 
   void requireSupportedBuild({required bool isRelease}) {
     if (isRelease && this != AppEnvironment.prod) {

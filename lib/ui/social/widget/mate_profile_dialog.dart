@@ -187,7 +187,7 @@ class MateProfileDialog extends StatelessWidget {
                   maxY: 200,
                   barTouchData: BarTouchData(
                     touchTooltipData: BarTouchTooltipData(
-                      tooltipBgColor: c.neutralPrimary,
+                      getTooltipColor: (_) => c.neutralPrimary,
                       tooltipBorder: BorderSide(
                         color: c.borderDefault.withValues(alpha: 0.5),
                         width: SegaSpacing.borderDefault,

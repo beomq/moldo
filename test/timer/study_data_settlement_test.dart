@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/ui/timer/timer_view_model.dart';

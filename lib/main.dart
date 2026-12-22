@@ -1,27 +1,27 @@
 import 'dart:async';
 
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_performance/firebase_performance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
+import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart' as kakao;
+import 'package:moldo/core/constants.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/mock_auth_session.dart';
+import 'package:moldo/core/sentry_service.dart';
+import 'package:moldo/core/supabase_config.dart';
+import 'package:moldo/core/text_scale.dart';
 import 'package:moldo/core/theme/app_theme.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
+import 'package:moldo/core/user_session.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
 import 'package:moldo/data/model/study_data.dart';
-import 'package:moldo/data/service/user_profile_sync.dart';
 import 'package:moldo/firebase_options.dart';
 import 'package:moldo/ui/auth/auth_gate.dart';
-import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart' as kakao;
-import 'package:easy_localization/easy_localization.dart';
-import 'package:moldo/core/constants.dart';
-import 'package:moldo/core/sentry_service.dart';
-import 'package:moldo/core/text_scale.dart';
-
-late final Box<StudyData> datas;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,11 +33,7 @@ void main() async {
 
   const String sentryDsn = String.fromEnvironment('SENTRY_DSN');
   if (sentryDsn.isNotEmpty) {
-    await SentryService.init(
-      dsn: sentryDsn,
-      environment: env,
-      release: 'moldo@1.0.6+9',
-    );
+    await SentryService.init(dsn: sentryDsn, environment: env);
   }
 
   await EasyLocalization.ensureInitialized();
@@ -47,15 +43,16 @@ void main() async {
 
   await Hive.initFlutter();
   Hive.registerAdapter(StudyDataAdapter());
-  Hive.registerAdapter(DurationAdapter());
+  // hive_ce는 Duration을 다른 typeId(20)로 저장한다. 기존 어댑터(1)를 계속 써야
+  // 이전 버전의 앱도 같은 기록을 읽을 수 있다.
+  Hive.registerAdapter(DurationAdapter(), override: true);
 
   await ThemeModeService.init();
 
   try {
-    await MyApp.initializeFirebase();
-  } catch (_) {
-    isFirebaseInitialized = false;
-    debugPrint('Firebase initialization failed.');
+    await MyApp.initializeBackend();
+  } catch (error) {
+    debugPrint('Backend initialization failed: $error');
   }
 
   runApp(
@@ -66,53 +63,46 @@ void main() async {
       child: const MyApp(),
     ),
   );
+
+  // 분석 도구는 앱 사용에 필요하지 않으므로 화면을 띄운 뒤에 켠다.
+  unawaited(_initializeAnalytics());
+}
+
+Future<void> _initializeAnalytics() async {
+  if (isMockMode) return;
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
+    isFirebaseInitialized = true;
+    await FirebasePerformance.instance.setPerformanceCollectionEnabled(true);
+  } catch (error) {
+    debugPrint('Firebase analytics initialization failed: $error');
+  }
 }
 
 class MyApp extends StatefulWidget {
-  static final GlobalKey<NavigatorState> navigatorKey =
-      GlobalKey<NavigatorState>();
-
-  static const String name = 'Awesome Notifications - Example App';
-  static const Color mainColor = Colors.deepPurple;
-
   const MyApp({super.key});
 
-  static Future<void> initializeFirebase() async {
+  /// 화면을 띄우기 전에 필요한 준비. 네트워크를 기다리는 작업을 넣지 않는다.
+  static Future<void> initializeBackend() async {
     const isRelease = bool.fromEnvironment('dart.vm.product');
     appEnvironment.requireSupportedBuild(isRelease: isRelease);
 
-    if (!appEnvironment.usesFirebase) {
-      isFirebaseInitialized = false;
-      await _openUserBoxes(null);
+    if (isMockMode) {
+      await UserSession.open(currentUserUid);
       return;
     }
-
-    try {
-      if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp(
-          options: DefaultFirebaseOptions.currentPlatform,
-        );
-      }
-      isFirebaseInitialized = true;
-      await FirebasePerformance.instance.setPerformanceCollectionEnabled(true);
-      await _openUserBoxes(FirebaseAuth.instance.currentUser);
-    } catch (_) {
-      isFirebaseInitialized = false;
-      rethrow;
-    }
-  }
-
-  static Future<void> _openUserBoxes(User? user) async {
-    final userUid = user?.uid ?? 'local_test_user';
-    datas = await Hive.openBox<StudyData>(userUid);
-    await Hive.openBox('moldo_bio_settings');
-    if (user != null) {
-      try {
-        await synchronizeUserProfile(user: user);
-      } on Object catch (error) {
-        debugPrint('[ProfileSync] 시작 프로필 동기화 실패: $error');
-      }
-    }
+    // 저장된 세션을 기기에서 읽을 뿐이라 오프라인에서도 끝난다.
+    await Supabase.initialize(
+      url: SupabaseConfig.url,
+      publishableKey: SupabaseConfig.publishableKey,
+      // moldo:// 링크는 홈 위젯도 쓴다. 로그인 복귀는 SocialAuthService가 처리한다.
+      authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
+    );
+    isBackendReady = true;
   }
 
   @override
@@ -120,9 +110,11 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
-  bool _isRetryingFirebase = false;
-  StreamSubscription<User?>? _authSubscription;
+  bool _isRetrying = false;
+  StreamSubscription<AuthState>? _authSubscription;
   VoidCallback? _mockAuthListener;
+  bool _hasPublishedWidgetUser = false;
+  String? _publishedWidgetUid;
 
   @override
   void initState() {
@@ -139,7 +131,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       void listener() => unawaited(
             _publishWidgetUser(
               MockAuthSession.isSignedIn.value ? 'local_test_user' : null,
-              '몰두 사용자',
+              defaultNickname,
             ),
           );
 
@@ -148,16 +140,22 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       listener();
       return;
     }
-    _listenToFirebaseAuth();
+    _listenToAuth();
   }
 
-  void _listenToFirebaseAuth() {
-    if (!isFirebaseInitialized || _authSubscription != null) return;
-    _authSubscription = FirebaseAuth.instance.authStateChanges().listen(
-          (user) => unawaited(
-            _publishWidgetUser(user?.uid, user?.displayName ?? '몰두 사용자'),
-          ),
-        );
+  void _listenToAuth() {
+    if (!isBackendReady || _authSubscription != null) return;
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
+      (state) {
+        // 토큰 갱신 때도 이벤트가 오므로 사용자가 바뀐 경우만 반영한다.
+        final uid = state.session?.user.id;
+        if (_hasPublishedWidgetUser && uid == _publishedWidgetUid) return;
+        _hasPublishedWidgetUser = true;
+        _publishedWidgetUid = uid;
+        unawaited(_publishWidgetUser(uid, currentUserDisplayName));
+      },
+      onError: (Object error) => debugPrint('[Auth] $error'),
+    );
   }
 
   Future<void> _publishWidgetUser(String? uid, String fallbackNickname) =>
@@ -185,20 +183,18 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> _retryFirebaseInitialization() async {
-    if (_isRetryingFirebase) {
-      return;
-    }
+  Future<void> _retryInitialization() async {
+    if (_isRetrying) return;
 
-    setState(() => _isRetryingFirebase = true);
+    setState(() => _isRetrying = true);
     try {
-      await MyApp.initializeFirebase();
-      _listenToFirebaseAuth();
+      await MyApp.initializeBackend();
+      _listenToAuth();
     } catch (_) {
-      // AuthGate remains on the blocking retry surface.
+      // AuthGate의 재시도 화면이 그대로 남는다.
     } finally {
       if (mounted) {
-        setState(() => _isRetryingFirebase = false);
+        setState(() => _isRetrying = false);
       }
     }
   }
@@ -234,7 +230,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             );
           },
           home: AuthGate(
-            onRetry: _isRetryingFirebase ? null : _retryFirebaseInitialization,
+            onRetry: _isRetrying ? null : _retryInitialization,
           ),
         );
       },

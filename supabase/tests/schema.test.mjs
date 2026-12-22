@@ -1,0 +1,269 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { before, beforeEach, test } from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+
+const migrations = new URL('../migrations/', import.meta.url);
+const A = '00000000-0000-4000-8000-00000000000a';
+const B = '00000000-0000-4000-8000-00000000000b';
+const C = '00000000-0000-4000-8000-00000000000c';
+let db;
+
+// Supabase가 기본으로 제공하는 역할, auth 스키마, 기본 권한을 재현한다.
+const bootstrap = `
+  create role anon nologin; create role authenticated nologin;
+  create role service_role nologin bypassrls;
+  grant usage on schema public to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+  create schema auth; grant usage on schema auth to anon, authenticated;
+  create table auth.users (id uuid primary key, raw_user_meta_data jsonb);
+  create function auth.uid() returns uuid language sql stable as
+    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  create publication supabase_realtime;
+`;
+
+async function as(uid, sql, params = []) {
+  return db.transaction(async (tx) => {
+    await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [uid ?? '']);
+    await tx.exec(`set local role ${uid ? 'authenticated' : 'anon'}`);
+    return (await tx.query(sql, params)).rows;
+  });
+}
+const rpc = async (uid, fn, args = {}) => {
+  const keys = Object.keys(args);
+  const list = keys.map((k, i) => `${k} => $${i + 1}`).join(', ');
+  const rows = await as(uid, `select public.${fn}(${list}) as r`, keys.map((k) => args[k]));
+  return rows[0]?.r;
+};
+const admin = async (sql, params) => (await db.query(sql, params)).rows;
+const rejects = (promise, pattern) => assert.rejects(promise, pattern);
+const today = async () => (await admin("select private.today_kst()::text as d"))[0].d;
+const newGroup = async (uid = A, extra = {}) =>
+  rpc(uid, 'create_group', { p_group: { groupName: '테스트', category: '개발', ...extra } });
+
+before(async () => {
+  db = new PGlite();
+  await db.exec(bootstrap);
+  for (const file of readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort()) {
+    await db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+  }
+});
+
+beforeEach(async () => {
+  await db.exec('delete from auth.users');
+  for (const [id, name] of [[A, '가온'], [B, '나래'], [C, '다솜']]) {
+    await admin('insert into auth.users values ($1, $2)', [id, { name }]);
+  }
+});
+
+test('가입하면 프로필이 생기고 소셜 이름을 닉네임으로 쓴다', async () => {
+  assert.equal((await rpc(A, 'get_my_profile')).nickname, '가온');
+});
+
+test('비로그인 사용자는 어떤 테이블과 RPC도 쓸 수 없다', async () => {
+  const tables = await admin("select tablename from pg_tables where schemaname='public'");
+  assert.equal(tables.length, 12);
+  for (const { tablename } of tables) {
+    await rejects(as(null, `select * from public.${tablename}`), /permission denied/);
+  }
+  const fns = await admin(`select p.oid::regprocedure::text as f from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public','private') and has_function_privilege('anon', p.oid, 'execute')`);
+  assert.deepEqual(fns, []);
+});
+
+test('로그인 사용자도 테이블에 직접 쓸 수 없고 비공개 테이블은 읽을 수 없다', async () => {
+  const rows = await admin(`select tablename,
+      has_table_privilege('authenticated', 'public.'||tablename, 'insert,update,delete,truncate') as w,
+      has_table_privilege('authenticated', 'public.'||tablename, 'select') as r
+    from pg_tables where schemaname='public'`);
+  assert.deepEqual(rows.filter((x) => x.w), []);
+  assert.deepEqual(rows.filter((x) => x.r).map((x) => x.tablename).sort(), ['groups', 'mates']);
+  const noRls = await admin(`select relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and relkind='r' and not relrowsecurity`);
+  assert.deepEqual(noRls, []);
+});
+
+test('SECURITY DEFINER 함수는 모두 search_path를 고정한다', async () => {
+  const bad = await admin(`select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname in ('public','private')
+      and (proconfig is null or not 'search_path=""' = any(proconfig))`);
+  assert.deepEqual(bad, []);
+});
+
+test('프로필 수정은 본인 행에만 적용되고 음수 젬은 0이 된다', async () => {
+  await rpc(A, 'update_my_profile', { p_updates: { gems: -5, nickname: ' 새이름 ', level: 3 } });
+  assert.deepEqual(
+    (({ gems, nickname, level }) => ({ gems, nickname, level }))(await rpc(A, 'get_my_profile')),
+    { gems: 0, nickname: '새이름', level: 3 });
+  assert.equal((await rpc(B, 'get_my_profile')).nickname, '나래');
+});
+
+test('초대코드는 멤버에게만 보인다', async () => {
+  const g = await newGroup();
+  assert.match(g.inviteCode, /^[0-9A-F]{8}$/);
+  const seen = (await rpc(B, 'list_groups')).find((x) => x.groupId === g.groupId);
+  assert.equal(seen.inviteCode, '');
+  assert.equal(seen.members.length, 1);
+  assert.deepEqual(await as(B, 'select * from public.groups'), []);
+  assert.equal((await as(A, 'select * from public.groups')).length, 1);
+  await rejects(rpc(B, 'get_group', { p_group_id: g.groupId }), /not_member/);
+});
+
+test('공개 모임은 바로 가입하고 내 모임 목록에 나온다', async () => {
+  const g = await newGroup();
+  await rpc(B, 'join_group', { p_group_id: g.groupId });
+  await rpc(B, 'join_group', { p_group_id: g.groupId });
+  assert.deepEqual((await rpc(B, 'list_my_groups')).map((x) => x.groupId), [g.groupId]);
+  assert.deepEqual((await rpc(B, 'get_group', { p_group_id: g.groupId })).members, [A, B]);
+});
+
+test('승인제 모임은 승인이나 초대코드 없이는 들어갈 수 없다', async () => {
+  const g = await newGroup(A, { isApprovalRequired: true });
+  const id = { p_group_id: g.groupId };
+  await rejects(rpc(B, 'join_group', id), /approval_required/);
+  await rpc(B, 'request_join_group', id);
+  await rejects(rpc(B, 'approve_member', { ...id, p_target: B }), /not_creator/);
+  await rejects(rpc(A, 'approve_member', { ...id, p_target: C }), /request_not_found/);
+  await rpc(A, 'approve_member', { ...id, p_target: B });
+  assert.equal((await rpc(A, 'get_group', id)).waitingMembers.length, 0);
+  assert.equal(await rpc(C, 'join_group_by_code', { ...id, p_code: 'WRONG' }), false);
+  assert.equal(await rpc(C, 'join_group_by_code', { ...id, p_code: g.inviteCode.toLowerCase() }), true);
+  assert.equal((await rpc(C, 'get_group', id)).members.length, 3);
+});
+
+test('최소 레벨과 강퇴를 서버가 검사한다', async () => {
+  const high = await newGroup(A, { minLevel: 3 });
+  await rejects(rpc(B, 'join_group', { p_group_id: high.groupId }), /level_too_low/);
+  const g = await newGroup();
+  const id = { p_group_id: g.groupId };
+  await rpc(B, 'join_group', id);
+  await rejects(rpc(B, 'kick_member', { ...id, p_target: A }), /not_creator/);
+  await rpc(A, 'kick_member', { ...id, p_target: B });
+  await rejects(rpc(B, 'join_group', id), /banned/);
+  await rejects(rpc(B, 'join_group_by_code', { ...id, p_code: g.inviteCode }), /banned/);
+  const seen = (await rpc(B, 'list_groups')).find((x) => x.groupId === g.groupId);
+  assert.deepEqual(seen.kickedMembers, [B]);
+});
+
+test('상태는 같은 모임 멤버와 신청을 받은 방장만 볼 수 있다', async () => {
+  const g = await newGroup(A, { isApprovalRequired: true });
+  await rpc(B, 'update_my_status', { p_status: {
+    isFocusing: true, timerState: 'focusing', todayFocusMinutes: 30,
+    startTime: '2026-12-22T03:00:00Z', targetGroupIds: [g.groupId, 'other'],
+    groupFocusSeconds: { [g.groupId]: 60 } } });
+  assert.equal((await as(A, 'select * from public.mates')).length, 0);
+  await rpc(B, 'request_join_group', { p_group_id: g.groupId });
+  assert.equal((await as(A, 'select * from public.mates')).length, 1);
+  assert.equal((await as(C, 'select * from public.mates')).length, 0);
+  const [mine] = await as(B, 'select * from public.mates');
+  assert.equal(mine.nickname, '나래');
+  assert.deepEqual(mine.target_group_ids, []); // 가입하지 않은 모임은 걸러진다
+});
+
+test('출석 보상은 하루 한 번이며 수령 전까지 지급 내역에 남는다', async () => {
+  const g = await newGroup();
+  const args = { p_group_id: g.groupId, p_day: await today(), p_is_late: false };
+  assert.equal(await rpc(A, 'check_in_group', args), 5);
+  assert.equal(await rpc(A, 'check_in_group', args), 0);
+  const grants = await rpc(A, 'pending_gem_grants');
+  assert.deepEqual(grants.map((x) => [x.amount, x.reason]), [[5, 'attendance']]);
+  await rpc(B, 'ack_gem_grants', { p_ids: grants.map((x) => x.id) }); // 남의 내역은 무시
+  assert.equal((await rpc(A, 'pending_gem_grants')).length, 1);
+  await rpc(A, 'ack_gem_grants', { p_ids: grants.map((x) => x.id) });
+  assert.deepEqual(await rpc(A, 'pending_gem_grants'), []);
+  assert.deepEqual((await rpc(A, 'get_group', { p_group_id: g.groupId, p_today: args.p_day })).checkedInMembers, [A]);
+});
+
+test('지각은 벌금, 사전 신청은 면제, 지난 날짜 출석은 거부한다', async () => {
+  const g = await newGroup(A, { penaltyGems: 20 });
+  const id = { p_group_id: g.groupId };
+  const day = await today();
+  await rpc(B, 'join_group', id);
+  assert.equal(await rpc(A, 'check_in_group', { ...id, p_day: day, p_is_late: true }), -20);
+  await rpc(B, 'excuse_from_group', { ...id, p_day: day });
+  assert.deepEqual((await rpc(B, 'get_group', { ...id, p_today: day })).excusedMembers, [B]);
+  assert.equal(await rpc(B, 'check_in_group', { ...id, p_day: day, p_is_late: true }), 0);
+  await rejects(rpc(A, 'check_in_group', { ...id, p_day: '2020-01-01', p_is_late: false }), /invalid_day/);
+  await rejects(rpc(C, 'check_in_group', { ...id, p_day: day, p_is_late: false }), /not_member/);
+});
+
+test('보스 공격은 정산당 한 번이고 격파 보상은 모든 멤버에게 한 번 지급된다', async () => {
+  const g = await newGroup();
+  const id = { p_group_id: g.groupId };
+  await rpc(B, 'join_group', id);
+  const hit = (uid, s, d) => rpc(uid, 'attack_boss', { ...id, p_damage: d, p_settlement_id: s });
+  await hit(A, 's1', 400); await hit(A, 's1', 400);
+  assert.equal((await rpc(A, 'get_group', id)).bossCurrentHp, 600);
+  await rejects(rpc(A, 'reset_boss', id), /boss_still_alive/);
+  await hit(B, 's1', 999999); // 최대 1440으로 제한되지만 격파에는 충분
+  await hit(B, 's2', 100);
+  for (const uid of [A, B]) {
+    assert.deepEqual((await rpc(uid, 'pending_gem_grants')).map((x) => x.amount), [100]);
+  }
+  await rejects(rpc(B, 'reset_boss', id), /not_creator/);
+  await rpc(A, 'reset_boss', id);
+  const next = await rpc(A, 'get_group', id);
+  assert.equal(next.bossCurrentHp, next.bossMaxHp);
+  await rejects(hit(C, 'x', 10), /not_member/);
+});
+
+test('방명록은 같은 사람이 여러 번 신고해도 한 번만 센다', async () => {
+  const g = await newGroup();
+  const id = { p_group_id: g.groupId };
+  await rpc(B, 'join_group', id);
+  await rpc(B, 'post_guestbook', { ...id, p_message: '화이팅' });
+  await rejects(rpc(C, 'post_guestbook', { ...id, p_message: '침입' }), /not_member/);
+  const [m] = (await rpc(A, 'get_group', id)).guestbook;
+  assert.deepEqual([m.nickname, m.message, m.reportCount], ['나래', '화이팅', 0]);
+  await rpc(A, 'report_guestbook', { p_message_id: m.id });
+  await rpc(A, 'report_guestbook', { p_message_id: m.id });
+  await rejects(rpc(C, 'report_guestbook', { p_message_id: m.id }), /not_member/);
+  assert.equal((await rpc(A, 'get_group', id)).guestbook[0].reportCount, 1);
+});
+
+test('게임 점수는 최고 기록만 남고 하위 변경은 모임 revision을 올린다', async () => {
+  const g = await newGroup();
+  const id = { p_group_id: g.groupId };
+  const rev = async () => (await admin('select revision from public.groups where id=$1', [g.groupId]))[0].revision;
+  const start = await rev();
+  await rpc(A, 'report_game_score', { ...id, p_game_id: 'slasher', p_score: 50 });
+  assert.ok((await rev()) > start);
+  await rpc(A, 'report_game_score', { ...id, p_game_id: 'slasher', p_score: 10 });
+  assert.deepEqual((await rpc(A, 'get_group', id)).gameScores, { [A]: { slasher: 50 } });
+});
+
+test('설정 변경, 위임, 탈퇴, 해체는 권한을 지킨다', async () => {
+  const g = await newGroup();
+  const id = { p_group_id: g.groupId };
+  await rpc(B, 'join_group', id);
+  await rejects(rpc(B, 'update_group_settings', { ...id, p_updates: { groupName: 'x' } }), /not_creator/);
+  await rpc(A, 'update_group_settings', { ...id, p_updates: { meetDays: [1, 3], focusSchedules: ['07:00'], meetTime: '07:00' } });
+  const updated = await rpc(B, 'get_group', id);
+  assert.deepEqual([updated.groupName, updated.meetDays, updated.focusSchedules, updated.meetTime],
+    ['테스트', [1, 3], ['07:00'], '07:00']);
+  await rejects(rpc(A, 'leave_group', id), /creator_must_delegate/);
+  await rejects(rpc(B, 'delete_group', id), /not_creator/);
+  await rejects(rpc(A, 'delegate_creator', { ...id, p_target: C }), /target_not_member/);
+  await rpc(A, 'delegate_creator', { ...id, p_target: B });
+  await rpc(A, 'leave_group', id);
+  assert.deepEqual((await rpc(B, 'get_group', id)).members, [B]);
+  await rpc(B, 'leave_group', id);
+  assert.deepEqual(await rpc(B, 'list_groups'), []);
+});
+
+test('탈퇴하면 개인 데이터가 지워지고 모임은 다음 멤버에게 넘어간다', async () => {
+  const shared = await newGroup();
+  const solo = await newGroup();
+  await rpc(B, 'join_group', { p_group_id: shared.groupId });
+  await rpc(A, 'post_guestbook', { p_group_id: shared.groupId, p_message: '안녕' });
+  await rpc(A, 'update_my_status', { p_status: {} });
+  await rpc(A, 'delete_my_account');
+  assert.equal((await admin('select 1 from auth.users where id=$1', [A])).length, 0);
+  assert.equal((await admin('select 1 from public.mates where uid=$1', [A])).length, 0);
+  const left = await rpc(B, 'list_groups');
+  assert.deepEqual(left.map((x) => [x.groupId, x.creatorUid]), [[shared.groupId, B]]);
+  assert.notEqual(solo.groupId, shared.groupId);
+  assert.deepEqual((await rpc(B, 'get_group', { p_group_id: shared.groupId })).guestbook, []);
+});

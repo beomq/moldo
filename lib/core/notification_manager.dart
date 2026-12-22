@@ -41,7 +41,7 @@ class NotificationManager {
     );
 
     await _notificationsPlugin.initialize(
-      initializationSettings,
+      settings: initializationSettings,
     );
   }
 
@@ -73,11 +73,7 @@ class NotificationManager {
     );
 
     await _notificationsPlugin.show(
-      id,
-      title,
-      body,
-      platformDetails,
-    );
+        id: id, title: title, body: body, notificationDetails: platformDetails);
   }
 
   Future<void> showOngoingTimerNotification({
@@ -117,11 +113,7 @@ class NotificationManager {
     );
 
     await _notificationsPlugin.show(
-      id,
-      title,
-      body,
-      platformDetails,
-    );
+        id: id, title: title, body: body, notificationDetails: platformDetails);
   }
 
   Future<void> scheduleNotification({
@@ -155,14 +147,12 @@ class NotificationManager {
 
     final scheduleMode = await _androidScheduleMode();
     await _notificationsPlugin.zonedSchedule(
-      id,
-      title,
-      body,
-      tz.TZDateTime.now(tz.local).add(delay),
-      platformDetails,
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: tz.TZDateTime.now(tz.local).add(delay),
+      notificationDetails: platformDetails,
       androidScheduleMode: scheduleMode,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
 
@@ -221,7 +211,8 @@ class NotificationManager {
       android: _alarmAndroidDetails(),
       iOS: _alarmDarwinDetails(),
     );
-    await _notificationsPlugin.show(id, title, body, platformDetails);
+    await _notificationsPlugin.show(
+        id: id, title: title, body: body, notificationDetails: platformDetails);
   }
 
   /// 예약 알람 스타일 알림 (백그라운드에서 전환 시점에 발화).
@@ -242,14 +233,12 @@ class NotificationManager {
     );
     final scheduleMode = await _androidScheduleMode();
     await _notificationsPlugin.zonedSchedule(
-      id,
-      title,
-      body,
-      tz.TZDateTime.now(tz.local).add(delay),
-      platformDetails,
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: tz.TZDateTime.now(tz.local).add(delay),
+      notificationDetails: platformDetails,
       androidScheduleMode: scheduleMode,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
 
@@ -307,7 +296,7 @@ class NotificationManager {
 
   Future<void> cancelNotification(int id) async {
     await init();
-    await _notificationsPlugin.cancel(id);
+    await _notificationsPlugin.cancel(id: id);
   }
 
   Future<void> cancelActiveTimerNotifications() async {

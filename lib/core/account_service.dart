@@ -1,0 +1,50 @@
+import 'package:flutter/foundation.dart';
+import 'package:moldo/core/constants.dart';
+import 'package:moldo/core/current_user.dart';
+import 'package:moldo/core/ios_home_widget_service.dart';
+import 'package:moldo/core/mock_auth_session.dart';
+import 'package:moldo/core/user_session.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// 로그아웃과 회원 탈퇴.
+abstract final class AccountService {
+  static Future<void> signOut() async {
+    if (isMockMode) {
+      MockAuthSession.signOut();
+      return;
+    }
+    final auth = Supabase.instance.client.auth;
+    try {
+      await auth.signOut(scope: SignOutScope.local);
+    } on Object {
+      // 오프라인이어도 기기의 세션이 지워졌다면 로그아웃된 것으로 본다.
+      if (auth.currentSession != null) rethrow;
+    }
+  }
+
+  /// 서버 계정과 데이터를 먼저 지우고, 성공했을 때만 기기 데이터를 지운다.
+  /// 실패하면 예외를 던지므로 호출한 화면이 사용자에게 알려야 한다.
+  static Future<void> deleteAccount({
+    Future<void> Function()? deleteRemote,
+    Future<void> Function()? endSession,
+    Future<void> Function(String uid)? eraseLocal,
+    Future<void> Function()? clearWidget,
+  }) async {
+    final uid = currentUserUid;
+    await (deleteRemote ?? _deleteRemote)();
+    await (endSession ?? signOut)();
+    await (eraseLocal ?? UserSession.erase)(uid);
+    try {
+      await (clearWidget ?? IosHomeWidgetService.clearPrivateData)();
+    } on Object catch (error) {
+      debugPrint('[HomeWidget] 탈퇴 데이터 삭제 실패: $error');
+    }
+  }
+
+  static Future<void> _deleteRemote() async {
+    if (isMockMode) return;
+    await Supabase.instance.client
+        .rpc<void>('delete_my_account')
+        .timeout(const Duration(seconds: 15));
+  }
+}

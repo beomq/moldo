@@ -70,7 +70,8 @@
     "minutes_unit": "{}m",
     "seconds_unit": "{}s",
     "days_unit": " Days",
-    "trend_tooltip": "{}\n{}m Focus"
+    "trend_tooltip": "{}\n{}m Focus",
+    "unregister_failed": "We could not delete your account. Check your connection and try again."
   },
   "timer": {
     "study_meditation": "Meditation Focus",
@@ -286,5 +287,13 @@
     "avatar_face_blush": "Blush",
     "avatar_face_glasses": "Round Glasses",
     "avatar_face_sunglasses": "Sunglasses"
+  },
+  "legacy_import": {
+    "title": "We found earlier records",
+    "description": "This device has saved Moldo records. If they are yours, you can bring them into the account you just signed in to.",
+    "summary": "{days} days · Lv.{level} · 💎 {gems}",
+    "import": "Import these records",
+    "skip": "Start fresh without importing",
+    "failed": "Something went wrong while opening your saved records."
   }
 }

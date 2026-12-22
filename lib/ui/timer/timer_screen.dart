@@ -12,7 +12,6 @@ import 'package:moldo/ui/widget/sega_badge.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
-import 'package:moldo/ui/widget/sega_text_field.dart';
 import 'package:moldo/ui/widget/custom_time_text.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/data/model/mate_status.dart';
@@ -22,12 +21,11 @@ import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:moldo/ui/settings/game_zone_screen.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/model/weekly_routine.dart';
-import 'package:hive_flutter/hive_flutter.dart';
-import 'package:moldo/main.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
+import 'package:moldo/core/user_session.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/notification_permission_flow.dart';
-import 'package:moldo/core/utils/content_filter.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/core/utils/meet_day_helper.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
@@ -176,6 +174,8 @@ class _TimerScreenState extends State<TimerScreen> {
     if (profileSynced) {
       await _drainAttendanceOutbox();
       await _drainBossAttackOutbox();
+      // 다른 멤버가 격파한 보스의 보상도 여기서 받는다.
+      await SocialServiceFactory.create().syncGemGrants(currentUserUid);
     }
   }
 
@@ -520,7 +520,7 @@ class _TimerScreenState extends State<TimerScreen> {
     List<MoldoGroup>? groups;
     try {
       groups = await SocialServiceFactory.create()
-          .getGroupsStream(category: '전체')
+          .getMyGroupsStream(uid)
           .first
           .timeout(const Duration(seconds: 8));
     } on Object catch (error) {
@@ -532,9 +532,7 @@ class _TimerScreenState extends State<TimerScreen> {
             .toList(growable: false)
         : groups
             .where(
-              (group) =>
-                  group.members.contains(uid) &&
-                  group.targetStudySeconds >= 900,
+              (group) => group.targetStudySeconds >= 900,
             )
             .map(
               (group) => SessionGoal(
@@ -791,7 +789,7 @@ class _TimerScreenState extends State<TimerScreen> {
     int todayFocusMinutes = 0;
     try {
       final todayStr = DateTime.now().toIso8601String().substring(0, 10);
-      final todayData = datas.values.firstWhere(
+      final todayData = UserSession.studies.values.firstWhere(
         (d) => d.date == todayStr,
         orElse: () => StudyData(
           date: todayStr,
@@ -815,7 +813,7 @@ class _TimerScreenState extends State<TimerScreen> {
             .subtract(Duration(days: 6 - i))
             .toIso8601String()
             .substring(0, 10);
-        final dayData = datas.values.firstWhere(
+        final dayData = UserSession.studies.values.firstWhere(
           (d) => d.date == dateStr,
           orElse: () => StudyData(
             date: dateStr,
@@ -875,7 +873,11 @@ class _TimerScreenState extends State<TimerScreen> {
 
     final service = SocialServiceFactory.create();
 
-    await service.updateMyStatus(myStatus);
+    try {
+      await service.updateMyStatus(myStatus);
+    } on Object catch (error) {
+      debugPrint('[Social] 상태 전송 실패: $error');
+    }
   }
 
   Future<Map<String, int>> _recordGroupFocus(
@@ -944,6 +946,9 @@ class _TimerScreenState extends State<TimerScreen> {
         });
       } on Object catch (error) {
         debugPrint('[Attendance] 동기화 보류: $error');
+        if (error is SocialException && error.isPermanent) {
+          pending.remove(groupId);
+        }
       }
     }
     if (pending.isEmpty) {
@@ -1013,250 +1018,15 @@ class _TimerScreenState extends State<TimerScreen> {
           });
         } on Object catch (error) {
           debugPrint('[BossOutbox] $groupId 동기화 보류: $error');
+          if (error is SocialException && error.isPermanent) {
+            pending.remove(groupId);
+          }
         }
       }
       if (pending.isEmpty) {
         await box.delete(key);
       }
     }
-  }
-
-  void showLegacyMoldoPointPopup({
-    required int minutes,
-    required int score,
-    required int points,
-    String? groupId,
-    int? damage,
-  }) {
-    final service = SocialServiceFactory.create();
-    final commentController = TextEditingController();
-
-    showDialog(
-      context: context,
-      barrierColor: _c.black.withValues(alpha: 0.9),
-      builder: (context) {
-        return SegaDialog(
-          kicker: '세션 완료',
-          title: '몰두 포인트 획득',
-          showCloseButton: true,
-          body: SizedBox(
-            width: MediaQuery.of(context).size.width * 0.8,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 58,
-                  height: 58,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: _c.brand.withValues(alpha: 0.1),
-                    border: Border.all(color: _c.brand, width: 1.5),
-                  ),
-                  child: Icon(Icons.bolt_rounded, color: _c.brand, size: 36),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  '몰두 세션 완료!',
-                  style: SegaTextStyles.pixelH4.copyWith(color: _c.heading),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '$minutes분 집중 × 집중도 $score점',
-                  style: SegaTextStyles.caption.copyWith(color: _c.bodySubtle),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  '+$points P',
-                  style: SegaTextStyles.pixelNumber.copyWith(
-                    color: _c.brand,
-                    letterSpacing: 0.3,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '획득한 몰두 포인트가 모임방 랭킹에 즉시 반영되었습니다.',
-                  textAlign: TextAlign.center,
-                  style: SegaTextStyles.caption.copyWith(
-                    color: _c.bodySubtle,
-                    height: 1.3,
-                  ),
-                ),
-
-                // 모임방 소감 한마디 남기기 입력창 (모임방이 연결된 경우에만 노출)
-                if (groupId != null) ...[
-                  const SizedBox(height: 14),
-                  Divider(
-                      color: _c.borderDefault.withValues(alpha: 0.12),
-                      height: 1),
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '모임방 소감 한 줄 남기기 🌱',
-                      style: SegaTextStyles.caption.copyWith(
-                        color: _c.body,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  SegaTextField(
-                    controller: commentController,
-                    hint: '예: 알고리즘 5문제 해결! 🚀',
-                  ),
-                ],
-
-                // 모임 레이드 정보 표시부
-                if (groupId != null && damage != null) ...[
-                  const SizedBox(height: 16),
-                  Divider(
-                      color: _c.borderDefault.withValues(alpha: 0.12),
-                      height: 1),
-                  const SizedBox(height: 14),
-                  StreamBuilder<MoldoGroup>(
-                    stream: service.getGroupDetailStream(groupId),
-                    builder: (context, snapshot) {
-                      if (!snapshot.hasData) {
-                        return const SizedBox(
-                          height: 60,
-                          child: Center(
-                              child: CircularProgressIndicator(
-                                  color: Colors.redAccent, strokeWidth: 2)),
-                        );
-                      }
-                      final group = snapshot.data!;
-                      final isDefeated = group.bossCurrentHp <= 0;
-                      final progress = isDefeated
-                          ? 0.0
-                          : (group.bossCurrentHp / group.bossMaxHp)
-                              .clamp(0.0, 1.0);
-
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Text('💥 ', style: TextStyle(fontSize: 16)),
-                              Flexible(
-                                child: Text(
-                                  '게으름 보스 타격! (-$damage HP)',
-                                  style: SegaTextStyles.caption.copyWith(
-                                    color: _c.danger,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                              const Text(' 💥', style: TextStyle(fontSize: 16)),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  isDefeated ? '🎉 보스 격파 성공!' : group.bossName,
-                                  style: SegaTextStyles.caption.copyWith(
-                                    color: _c.heading,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              if (!isDefeated)
-                                Text(
-                                  'HP ${group.bossCurrentHp}/${group.bossMaxHp}',
-                                  style: SegaTextStyles.caption.copyWith(
-                                    color: _c.bodySubtle,
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          if (!isDefeated) ...[
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: LinearProgressIndicator(
-                                value: progress,
-                                minHeight: 6,
-                                backgroundColor:
-                                    _c.borderDefault.withValues(alpha: 0.08),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  Color.lerp(_c.danger, _c.orange, progress)!,
-                                ),
-                              ),
-                            ),
-                          ] else ...[
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: _c.neutralPrimarySoft,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: _c.successMedium),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.stars_rounded,
-                                      color: _c.success, size: 14),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '협동 보상 💎${group.bossRewardGems} 획득 완료!',
-                                    style: SegaTextStyles.caption.copyWith(
-                                      color: _c.success,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      );
-                    },
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            SegaButton(
-              label: '확인',
-              variant: SegaButtonVariant.brand,
-              onPressed: () async {
-                final comment = commentController.text.trim();
-                if (groupId != null && comment.isNotEmpty) {
-                  // 1. 개인정보 및 스팸 차단
-                  if (ContentFilter.hasRestrictedContent(comment)) {
-                    SegaConfirmDialog.show(
-                      context: context,
-                      title: '게시 차단 알림 🚫',
-                      content:
-                          '개인정보(전화번호, 카톡 ID, 이메일) 또는 상업적 홍보 및 음란성 내용이 감지되어 등록할 수 없습니다.',
-                      confirmText: '확인',
-                      isDangerous: true,
-                    );
-                    return;
-                  }
-
-                  // 2. 비속어 필터링
-                  final cleanedComment = ContentFilter.cleanText(comment);
-
-                  final uid = currentUserUid;
-                  final myNickname = currentUserDisplayName;
-                  await service.postGuestbookMessage(
-                      groupId, uid, myNickname, cleanedComment);
-                }
-                if (!context.mounted) return;
-                Navigator.pop(context);
-              },
-            ),
-          ],
-        );
-      },
-    );
   }
 
   void _showSessionOutcomeDialog({
@@ -2142,12 +1912,13 @@ class _TimerScreenState extends State<TimerScreen> {
             _viewModel.lastSessionConfig ?? SessionConfig.defaultConfig();
         // 설정이 완료되지 않은 상태(0초)로 진입 시, 설정 유도 Empty State 화면 노출
         final todayKey = DateTime.now().toIso8601String().substring(0, 10);
-        final savedToday =
-            datas.values.where((data) => data.date == todayKey).fold<Duration>(
-                  Duration.zero,
-                  (total, data) =>
-                      total + _viewModel.stringToDuration(data.totalStudyTime),
-                );
+        final savedToday = UserSession.studies.values
+            .where((data) => data.date == todayKey)
+            .fold<Duration>(
+              Duration.zero,
+              (total, data) =>
+                  total + _viewModel.stringToDuration(data.totalStudyTime),
+            );
         final currentSession =
             _viewModel.getTotalStudyTime() + _viewModel.elapsedStudyTime;
         final totalStudy = _viewModel.activeSessionGoalIsOneTime

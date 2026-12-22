@@ -53,99 +53,101 @@ class SegaDialog extends StatelessWidget {
             ),
             boxShadow: SegaShadows.softRing(c),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Header
-              Container(
-                padding: const EdgeInsets.fromLTRB(
-                  SegaSpacing.md,
-                  SegaSpacing.md,
-                  SegaSpacing.sm,
-                  SegaSpacing.md,
-                ),
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(
-                      color: c.borderDefault.withValues(alpha: 0.45),
-                      width: SegaSpacing.borderEmphasis,
+          child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Header
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(
+                      SegaSpacing.md,
+                      SegaSpacing.md,
+                      SegaSpacing.sm,
+                      SegaSpacing.md,
                     ),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (kicker != null)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                  bottom: SegaSpacing.xxs),
-                              child: Text(
-                                kicker!.toUpperCase(),
-                                style: SegaTextStyles.kicker.copyWith(
-                                  color: c.bodySubtle,
-                                  fontSize: 12,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: c.borderDefault.withValues(alpha: 0.45),
+                          width: SegaSpacing.borderEmphasis,
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (kicker != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                      bottom: SegaSpacing.xxs),
+                                  child: Text(
+                                    kicker!.toUpperCase(),
+                                    style: SegaTextStyles.kicker.copyWith(
+                                      color: c.bodySubtle,
+                                      fontSize: 12,
+                                    ),
+                                  ),
                                 ),
+                              Text(
+                                title,
+                                style: SegaTextStyles.pixelH4.copyWith(
+                                  color: c.heading,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
                               ),
-                            ),
-                          Text(
-                            title,
-                            style: SegaTextStyles.pixelH4.copyWith(
-                              color: c.heading,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                            maxLines: 1,
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                    if (showCloseButton)
-                      SegaButton(
-                        label: '',
-                        variant: SegaButtonVariant.ghost,
-                        size: SegaButtonSize.xs,
-                        icon: Icon(Icons.close, color: c.heading),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                  ],
-                ),
-              ),
-              // Body (scrollable)
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Padding(
-                    padding: const EdgeInsets.all(SegaSpacing.md),
-                    child: DefaultTextStyle(
-                      style: SegaTextStyles.body.copyWith(color: c.body),
-                      child: body,
+                        ),
+                        if (showCloseButton)
+                          SegaButton(
+                            label: '',
+                            variant: SegaButtonVariant.ghost,
+                            size: SegaButtonSize.xs,
+                            icon: Icon(Icons.close, color: c.heading),
+                            onPressed: () => Navigator.of(context).pop(),
+                          ),
+                      ],
                     ),
                   ),
-                ),
-              ),
-              // Footer
-              if (actions != null && actions!.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.all(SegaSpacing.md),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(
-                        color: c.borderDefault.withValues(alpha: 0.45),
-                        width: SegaSpacing.borderEmphasis,
+                  // Body (scrollable)
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Padding(
+                        padding: const EdgeInsets.all(SegaSpacing.md),
+                        child: DefaultTextStyle(
+                          style: SegaTextStyles.body.copyWith(color: c.body),
+                          child: body,
+                        ),
                       ),
                     ),
                   ),
-                  child: Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: SegaSpacing.sm,
-                    runSpacing: SegaSpacing.sm,
-                    children: actions!,
-                  ),
-                ),
-            ],
-          ),
+                  // Footer
+                  if (actions != null && actions!.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(SegaSpacing.md),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(
+                            color: c.borderDefault.withValues(alpha: 0.45),
+                            width: SegaSpacing.borderEmphasis,
+                          ),
+                        ),
+                      ),
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: SegaSpacing.sm,
+                        runSpacing: SegaSpacing.sm,
+                        children: actions!,
+                      ),
+                    ),
+                ],
+              )),
         ),
       ),
     );

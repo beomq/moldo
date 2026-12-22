@@ -5,7 +5,7 @@ import 'package:moldo/ui/tab_page.dart';
 
 void main() {
   testWidgets(
-    'production Firebase failure renders blocking retry without app body',
+    'production backend failure renders blocking retry without app body',
     (WidgetTester tester) async {
       var retries = 0;
 
@@ -20,11 +20,11 @@ void main() {
       );
 
       expect(
-          find.byKey(const Key('firebase-bootstrap-blocked')), findsOneWidget);
-      expect(find.byKey(const Key('firebase-bootstrap-retry')), findsOneWidget);
+          find.byKey(const Key('backend-bootstrap-blocked')), findsOneWidget);
+      expect(find.byKey(const Key('backend-bootstrap-retry')), findsOneWidget);
       expect(find.byType(TabPage), findsNothing);
 
-      await tester.tap(find.byKey(const Key('firebase-bootstrap-retry')));
+      await tester.tap(find.byKey(const Key('backend-bootstrap-retry')));
       expect(retries, 1);
     },
   );

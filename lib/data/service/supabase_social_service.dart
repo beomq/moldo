@@ -1,0 +1,528 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
+import 'package:moldo/data/model/mate_status.dart';
+import 'package:moldo/data/model/moldo_group.dart';
+import 'package:moldo/data/service/gem_grant_sync.dart';
+import 'package:moldo/data/service/social_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+typedef Unsubscribe = Future<void> Function();
+
+/// Supabase 호출을 감싼 얇은 경계. 테스트에서는 가짜 구현으로 바꾼다.
+abstract interface class SocialBackend {
+  Future<dynamic> rpc(String function, Map<String, dynamic> params);
+  Future<List<Map<String, dynamic>>> fetchMates(List<String> uids);
+  Unsubscribe watchGroup(String groupId, VoidCallback onChange);
+  Unsubscribe watchMates(List<String> uids, VoidCallback onChange);
+}
+
+class SupabaseSocialBackend implements SocialBackend {
+  SupabaseClient get _client => Supabase.instance.client;
+  int _channelSequence = 0;
+
+  @override
+  Future<dynamic> rpc(String function, Map<String, dynamic> params) =>
+      _client.rpc<dynamic>(function, params: params);
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchMates(List<String> uids) =>
+      _client.from('mates').select().inFilter('uid', uids);
+
+  @override
+  Unsubscribe watchGroup(String groupId, VoidCallback onChange) => _watch(
+        table: 'groups',
+        event: PostgresChangeEvent.update,
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'id',
+          value: groupId,
+        ),
+        onChange: onChange,
+      );
+
+  @override
+  Unsubscribe watchMates(List<String> uids, VoidCallback onChange) => _watch(
+        table: 'mates',
+        event: PostgresChangeEvent.all,
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.inFilter,
+          column: 'uid',
+          // Realtime의 in 필터는 값을 100개까지 받는다.
+          value: uids.take(100).toList(growable: false),
+        ),
+        onChange: onChange,
+      );
+
+  Unsubscribe _watch({
+    required String table,
+    required PostgresChangeEvent event,
+    required PostgresChangeFilter filter,
+    required VoidCallback onChange,
+  }) {
+    final channel = _client.channel('moldo:$table:${_channelSequence++}');
+    channel
+        .onPostgresChanges(
+      event: event,
+      schema: 'public',
+      table: table,
+      filter: filter,
+      callback: (_) => onChange(),
+    )
+        .subscribe((status, error) {
+      // 연결(재연결)되는 사이에 놓친 변경을 다시 읽는다.
+      if (status == RealtimeSubscribeStatus.subscribed) onChange();
+      if (error != null) debugPrint('[Realtime] $table 구독 오류: $error');
+    });
+    return () => _client.removeChannel(channel);
+  }
+}
+
+class SupabaseSocialService implements SocialService {
+  SupabaseSocialService({
+    SocialBackend? backend,
+    this.pollInterval = const Duration(seconds: 60),
+  }) : _backend = backend ?? SupabaseSocialBackend();
+
+  static const _timeout = Duration(seconds: 10);
+  static const _debounce = Duration(milliseconds: 200);
+
+  final SocialBackend _backend;
+
+  /// 실시간 연결이 끊겨도 모임방이 갱신되도록 주기적으로 다시 읽는다.
+  final Duration pollInterval;
+
+  final _groupListChanges = StreamController<void>.broadcast();
+  Future<void> _grantTail = Future.value();
+
+  Future<dynamic> _call(
+    String function, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    try {
+      return await _backend.rpc(function, params).timeout(_timeout);
+    } on Object catch (error) {
+      throw toSocialException(error);
+    }
+  }
+
+  // --- 조회 ---
+
+  Stream<T> _liveQuery<T>(
+    Future<T> Function() load, {
+    Unsubscribe Function(VoidCallback onChange)? watch,
+    Duration? poll,
+  }) {
+    late final StreamController<T> controller;
+    Unsubscribe? unsubscribe;
+    Timer? debounceTimer;
+    Timer? pollTimer;
+    var loading = false;
+    var dirty = false;
+    var hasValue = false;
+
+    Future<void> refresh() async {
+      if (loading) {
+        dirty = true;
+        return;
+      }
+      loading = true;
+      do {
+        dirty = false;
+        try {
+          final value = await load();
+          if (controller.isClosed) return;
+          hasValue = true;
+          controller.add(value);
+        } on Object catch (error, stackTrace) {
+          if (controller.isClosed) return;
+          final wrapped = toSocialException(error);
+          // 이미 보여 준 내용이 있으면 일시적인 오류로 화면을 비우지 않는다.
+          if (!hasValue || wrapped.isPermanent) {
+            controller.addError(wrapped, stackTrace);
+          }
+        }
+      } while (dirty);
+      loading = false;
+    }
+
+    controller = StreamController<T>(
+      onListen: () {
+        unawaited(refresh());
+        unsubscribe = watch?.call(() {
+          debounceTimer?.cancel();
+          debounceTimer = Timer(_debounce, () => unawaited(refresh()));
+        });
+        if (poll != null) {
+          pollTimer = Timer.periodic(poll, (_) => unawaited(refresh()));
+        }
+      },
+      onCancel: () async {
+        debounceTimer?.cancel();
+        pollTimer?.cancel();
+        unawaited(controller.close());
+        await unsubscribe?.call();
+      },
+    );
+    return controller.stream;
+  }
+
+  Unsubscribe _watchGroupList(VoidCallback onChange) =>
+      _groupListChanges.stream.listen((_) => onChange()).cancel;
+
+  List<MoldoGroup> _parseGroups(dynamic value) => [
+        for (final item in value as List)
+          MoldoGroup.fromMap(Map<String, dynamic>.from(item as Map)),
+      ];
+
+  @override
+  Stream<List<MoldoGroup>> getGroupsStream({required String category}) =>
+      _liveQuery(
+        () async => _parseGroups(await _call('list_groups', {
+          'p_category': category == '전체' ? null : category,
+          'p_today': _today(),
+        })),
+        watch: _watchGroupList,
+      );
+
+  @override
+  Stream<List<MoldoGroup>> getMyGroupsStream(String uid) => _liveQuery(
+        () async =>
+            _parseGroups(await _call('list_my_groups', {'p_today': _today()})),
+        watch: _watchGroupList,
+      );
+
+  @override
+  Stream<MoldoGroup> getGroupDetailStream(String groupId) => _liveQuery(
+        () async => MoldoGroup.fromMap(
+          Map<String, dynamic>.from(
+            await _call('get_group', {
+              'p_group_id': groupId,
+              'p_today': _today(),
+            }) as Map,
+          ),
+        ),
+        watch: (onChange) => _backend.watchGroup(groupId, onChange),
+        poll: pollInterval,
+      );
+
+  @override
+  Stream<List<MateStatus>> getGroupMembersStatusStream(
+    List<String> memberUids,
+  ) {
+    if (memberUids.isEmpty) return Stream.value(const []);
+    final uids = List<String>.unmodifiable(memberUids);
+    return _liveQuery(
+      () async {
+        final rows = await _backend.fetchMates(uids).timeout(_timeout);
+        return rows.map(mateFromRow).toList(growable: false);
+      },
+      watch: (onChange) => _backend.watchMates(uids, onChange),
+      poll: pollInterval,
+    );
+  }
+
+  @override
+  Future<void> refreshGroups() async => _groupListChanges.add(null);
+
+  Future<void> _changeGroups(
+    String function,
+    Map<String, dynamic> params,
+  ) async {
+    await _call(function, params);
+    _groupListChanges.add(null);
+  }
+
+  // --- 개인 상태와 프로필 ---
+
+  @override
+  Future<void> updateMyStatus(MateStatus status) => _call('update_my_status', {
+        'p_status': {
+          ...status.toMap(),
+          'startTime': status.startTime.toUtc().toIso8601String(),
+          'currentSessionStartTime':
+              status.currentSessionStartTime?.toUtc().toIso8601String(),
+        },
+      });
+
+  @override
+  Future<void> updateUserProfile(
+    String uid, {
+    int? gems,
+    int? exp,
+    int? level,
+    int? streak,
+    String? lastSuccessDate,
+    String? nickname,
+    Map<String, String>? equippedAvatarItems,
+  }) async {
+    final updates = <String, dynamic>{
+      if (gems != null) 'gems': gems,
+      if (exp != null) 'exp': exp,
+      if (level != null) 'level': level,
+      if (streak != null) 'streak': streak,
+      if (lastSuccessDate != null) 'lastSuccessDate': lastSuccessDate,
+      if (nickname != null) 'nickname': nickname,
+      if (equippedAvatarItems != null)
+        'equippedAvatarItems': equippedAvatarItems,
+    };
+    if (updates.isEmpty) return;
+    await _call('update_my_profile', {'p_updates': updates});
+  }
+
+  @override
+  Future<Map<String, dynamic>?> getUserProfile(String uid) async {
+    final profile = await _call('get_my_profile');
+    return profile == null ? null : Map<String, dynamic>.from(profile as Map);
+  }
+
+  @override
+  Future<void> syncGemGrants(String uid) {
+    final operation = _grantTail.then((_) => _syncGemGrantsNow(uid));
+    _grantTail = operation.then<void>((_) {}, onError: (_, __) {});
+    return operation;
+  }
+
+  Future<void> _syncGemGrantsNow(String uid) async {
+    final pending = await _call('pending_gem_grants') as List;
+    final gems = await applyGemGrants(
+      box: await Hive.openBox<dynamic>('settings_$uid'),
+      grants: [for (final item in pending) GemGrant.fromMap(item as Map)],
+      ack: (ids) => _call('ack_gem_grants', {'p_ids': ids}),
+    );
+    if (gems != null) await updateUserProfile(uid, gems: gems);
+  }
+
+  // --- 모임 가입과 관리 ---
+
+  @override
+  Future<String> createGroup(MoldoGroup group) async {
+    final created = await _call('create_group', {
+      'p_group': {
+        'groupName': group.groupName,
+        'description': group.description,
+        'category': group.category,
+        'isApprovalRequired': group.isApprovalRequired,
+        'minLevel': group.minLevel,
+        'meetTime': group.meetTime,
+        'penaltyGems': group.penaltyGems,
+        'meetDays': group.meetDays,
+        'targetStudySeconds': group.targetStudySeconds,
+        'focusSchedules': group.focusSchedules,
+      },
+    }) as Map;
+    _groupListChanges.add(null);
+    return created['inviteCode'] as String;
+  }
+
+  @override
+  Future<void> requestJoinGroup(String groupId, String uid) =>
+      _changeGroups('request_join_group', {'p_group_id': groupId});
+
+  @override
+  Future<bool> joinGroupByInviteCode(
+    String groupId,
+    String inviteCode,
+    String uid,
+  ) async {
+    final joined = await _call('join_group_by_code', {
+      'p_group_id': groupId,
+      'p_code': inviteCode,
+    }) as bool;
+    if (joined) _groupListChanges.add(null);
+    return joined;
+  }
+
+  @override
+  Future<void> joinGroupDirectly(String groupId, String uid) =>
+      _changeGroups('join_group', {'p_group_id': groupId});
+
+  @override
+  Future<void> approveMember(String groupId, String targetUid) => _changeGroups(
+      'approve_member', {'p_group_id': groupId, 'p_target': targetUid});
+
+  @override
+  Future<void> rejectMember(String groupId, String targetUid) => _changeGroups(
+      'reject_member', {'p_group_id': groupId, 'p_target': targetUid});
+
+  @override
+  Future<void> kickMember(String groupId, String targetUid) => _changeGroups(
+      'kick_member', {'p_group_id': groupId, 'p_target': targetUid});
+
+  @override
+  Future<void> leaveGroup(String groupId, String uid) =>
+      _changeGroups('leave_group', {'p_group_id': groupId});
+
+  @override
+  Future<void> delegateCreator(
+    String groupId,
+    String currentUid,
+    String newCreatorUid,
+  ) =>
+      _changeGroups('delegate_creator',
+          {'p_group_id': groupId, 'p_target': newCreatorUid});
+
+  @override
+  Future<void> deleteGroup(String groupId) =>
+      _changeGroups('delete_group', {'p_group_id': groupId});
+
+  @override
+  Future<void> updateGroupSettings(
+    String groupId, {
+    String? name,
+    String? description,
+    String? meetTime,
+    int? penaltyGems,
+    List<int>? meetDays,
+    int? targetStudySeconds,
+    List<String>? focusSchedules,
+  }) =>
+      _changeGroups('update_group_settings', {
+        'p_group_id': groupId,
+        'p_updates': <String, dynamic>{
+          if (name != null) 'groupName': name,
+          if (description != null) 'description': description,
+          if (meetTime != null) 'meetTime': meetTime,
+          if (penaltyGems != null) 'penaltyGems': penaltyGems,
+          if (meetDays != null) 'meetDays': meetDays,
+          if (targetStudySeconds != null)
+            'targetStudySeconds': targetStudySeconds,
+          if (focusSchedules != null) 'focusSchedules': focusSchedules,
+        },
+      });
+
+  // --- 모임 활동 ---
+
+  @override
+  Future<void> postGuestbookMessage(
+    String groupId,
+    String uid,
+    String nickname,
+    String message,
+  ) =>
+      _call('post_guestbook', {'p_group_id': groupId, 'p_message': message});
+
+  @override
+  Future<void> reportGuestbookMessage(String groupId, String messageId) =>
+      _call('report_guestbook', {'p_message_id': messageId});
+
+  @override
+  Future<void> checkInGroup(
+    String groupId,
+    String uid, {
+    required bool isLate,
+    String? attendanceDay,
+  }) async {
+    await _call('check_in_group', {
+      'p_group_id': groupId,
+      'p_day': attendanceDay ?? _today(),
+      'p_is_late': isLate,
+    });
+    try {
+      await syncGemGrants(uid);
+    } on SocialException catch (error) {
+      // 출석은 이미 저장됐다. 젬은 지급 내역에 남아 다음 동기화 때 반영된다.
+      debugPrint('[GemGrant] 반영 보류: $error');
+    }
+  }
+
+  @override
+  Future<void> excuseMemberFromGroup(String groupId, String uid) =>
+      _call('excuse_from_group', {'p_group_id': groupId, 'p_day': _today()});
+
+  @override
+  Future<void> attackBoss(
+    String groupId,
+    int damage,
+    String uid, {
+    String? settlementId,
+  }) =>
+      _call('attack_boss', {
+        'p_group_id': groupId,
+        'p_damage': damage,
+        'p_settlement_id':
+            settlementId ?? 'manual_${DateTime.now().microsecondsSinceEpoch}',
+      });
+
+  @override
+  Future<void> resetBoss(String groupId) =>
+      _call('reset_boss', {'p_group_id': groupId});
+
+  @override
+  Future<void> reportGameScore(
+    String groupId,
+    String uid,
+    String gameId,
+    int score,
+  ) =>
+      _call('report_game_score',
+          {'p_group_id': groupId, 'p_game_id': gameId, 'p_score': score});
+
+  static String _today() => DateTime.now().toIso8601String().substring(0, 10);
+}
+
+/// mates 테이블의 행을 앱 모델로 바꾼다.
+MateStatus mateFromRow(Map<String, dynamic> row) {
+  String? local(String key) {
+    final value = row[key];
+    return value is String
+        ? DateTime.parse(value).toLocal().toIso8601String()
+        : null;
+  }
+
+  return MateStatus.fromMap({
+    'uid': row['uid'],
+    'nickname': row['nickname'],
+    'focusSubject': row['focus_subject'],
+    'statusMessage': row['status_message'],
+    'category': row['category'],
+    'isFocusing': row['is_focusing'],
+    'startTime': local('start_time'),
+    'todayFocusMinutes': row['today_focus_minutes'],
+    'weeklyGardenData': row['weekly_garden_data'],
+    'avatarLevel': row['avatar_level'],
+    'equippedAvatarItems': row['equipped_avatar_items'],
+    'timerState': row['timer_state'],
+    'targetDurationMinutes': row['target_duration_minutes'],
+    'currentSessionStartTime': local('current_session_start_time'),
+    'targetGroupIds': row['target_group_ids'],
+    'groupFocusSeconds': row['group_focus_seconds'],
+    'groupFocusDate': row['group_focus_date'],
+  });
+}
+
+const _errorMessages = {
+  'not_authenticated': '로그인이 만료되었습니다. 다시 로그인해 주세요.',
+  'group_not_found': '모임을 찾을 수 없습니다.',
+  'not_member': '모임 멤버만 할 수 있습니다.',
+  'not_creator': '방장만 할 수 있습니다.',
+  'banned': '이 모임에는 다시 가입할 수 없습니다.',
+  'level_too_low': '가입에 필요한 레벨이 부족합니다.',
+  'approval_required': '방장의 승인이 필요한 모임입니다.',
+  'request_not_found': '이미 처리된 가입 신청입니다.',
+  'cannot_kick_self': '자신은 강퇴할 수 없습니다.',
+  'creator_must_delegate': '방장을 위임한 뒤 나갈 수 있습니다.',
+  'target_not_member': '모임 멤버에게만 위임할 수 있습니다.',
+  'message_not_found': '이미 삭제된 글입니다.',
+  'invalid_day': '출석할 수 없는 날짜입니다.',
+  'boss_still_alive': '몬스터를 격파한 뒤 새로 소환할 수 있습니다.',
+};
+
+SocialException toSocialException(Object error) {
+  if (error is SocialException) return error;
+  if (error is PostgrestException) {
+    final known = _errorMessages[error.message];
+    if (known != null) return SocialException(error.message, known);
+    // 23514: CHECK 제약 위반
+    return error.code == '23514'
+        ? const SocialException('invalid_input', '입력한 내용을 다시 확인해 주세요.')
+        : const SocialException(
+            'server_error', '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+  }
+  if (error is AuthException) {
+    return SocialException(
+        'not_authenticated', _errorMessages['not_authenticated']!);
+  }
+  return const SocialException('network', '네트워크 연결을 확인해 주세요.');
+}

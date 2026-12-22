@@ -1,6 +1,6 @@
 import 'dart:collection';
 
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 
 enum AvatarShopActionStatus {

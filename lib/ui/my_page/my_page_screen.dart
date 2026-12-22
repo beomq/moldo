@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/model/weekly_routine.dart';
 import 'package:moldo/ui/my_page/my_page_view_model.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/ui/settings/settings_screen.dart';
-import 'package:moldo/data/service/social_service.dart';
-import 'package:moldo/core/constants.dart';
-import 'package:moldo/core/current_user.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/garden/garden_engine.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
@@ -88,35 +85,6 @@ class _MyPageScreenState extends State<MyPageScreen> {
     userTargetGoal = loadedUserTargetGoal;
     currentStreak = loadedCurrentStreak;
     await _loadWeeklyRoutines(generation);
-
-    // [NEW] 1회성 로컬 데이터 -> 서버 동기화 마이그레이션 구동 (SSOT)
-    try {
-      final user = currentFirebaseUser;
-      if (isFirebaseInitialized && user != null) {
-        final socialService = FirebaseSocialService();
-        final localGems = settingsBox.get('moldo_gems', defaultValue: 0) as int;
-        final localExp = settingsBox.get('garden_exp', defaultValue: 0) as int;
-        final localLevel =
-            settingsBox.get('garden_level', defaultValue: 1) as int;
-        final localStreak = currentStreak;
-        final localLastSuccess =
-            settingsBox.get('last_success_date', defaultValue: '') as String;
-
-        await socialService.migrateLocalDataToServer(
-          user.uid,
-          {
-            'gems': localGems,
-            'exp': localExp,
-            'level': localLevel,
-            'streak': localStreak,
-            'lastSuccessDate': localLastSuccess,
-          },
-        );
-        debugPrint('[Migration] 로컬 데이터가 서버 Firestore에 성공적으로 병합 동기화되었습니다.');
-      }
-    } catch (e) {
-      debugPrint('[Migration] 데이터 마이그레이션 실패: $e');
-    }
 
     if (!mounted || generation != _refreshGeneration) return;
     setState(() {});
@@ -426,7 +394,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                       15,
                                   barTouchData: BarTouchData(
                                     touchTooltipData: BarTouchTooltipData(
-                                      tooltipBgColor: c.brand,
+                                      getTooltipColor: (_) => c.brand,
                                       getTooltipItem:
                                           (group, groupIndex, rod, rodIndex) {
                                         final item =
@@ -464,7 +432,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                               ? '${dateParts[1]}/${dateParts[2]}'
                                               : item.date;
                                           return SideTitleWidget(
-                                            axisSide: meta.axisSide,
+                                            meta: meta,
                                             child: Text(
                                               dateLabel,
                                               style: SegaTextStyles.caption
