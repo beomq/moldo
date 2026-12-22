@@ -95,7 +95,8 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 17
+          # AGP의 lint가 Java 21 API를 쓴다.
+          java-version: 21
       - uses: ./.github/actions/setup-flutter
 
       - name: Materialize signing key
