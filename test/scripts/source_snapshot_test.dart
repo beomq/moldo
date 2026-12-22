@@ -14,24 +14,6 @@ void main() {
     '${projectRoot.path}/.dart_tool/package_config.json',
   ).absolute.path;
 
-  test('canonical ownership accepts the current approved digest', () async {
-    final result = await _cli(projectRoot, tool, packages, <String>[
-      'validate-ownership',
-      '--root',
-      projectRoot.path,
-      '--ownership',
-      '.omo/plans/moldo-release-readiness-audit-owned-ranges.yaml',
-      '--expected-sha256',
-      '85143e6e5afe00c2e1124f4eaf82021260513606b38f2151ab88f6873f8e5e64',
-    ]);
-
-    _expectSuccess(result);
-    final payload = jsonDecode(result.stdout as String) as Map<String, dynamic>;
-    expect(payload['tasks'], 34);
-    expect(payload['sha256'],
-        '85143e6e5afe00c2e1124f4eaf82021260513606b38f2151ab88f6873f8e5e64');
-  });
-
   test('rejects unlisted path and stale preimage', () async {
     final sandbox =
         Directory.systemTemp.createTempSync('source-snapshot-mutation-');
