@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -6,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart' as kakao;
+import 'package:moldo/core/provider_link_service.dart';
 import 'package:moldo/core/supabase_config.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -23,7 +25,9 @@ class SocialLoginCancelled implements Exception {
 /// Supabase에 등록한 사용자 지정 OIDC 제공자로 웹 로그인한다. 앱이 비밀번호를
 /// 만들거나 보관하지 않는다.
 class SocialAuthService {
-  SocialAuthService({GoTrueClient? auth}) : _injectedAuth = auth;
+  SocialAuthService({GoTrueClient? auth, ProviderLinkService? links})
+      : _injectedAuth = auth,
+        _links = links ?? ProviderLinkService();
 
   static const naverProvider = OAuthProvider('custom:naver');
   static const _googleWebClientId = String.fromEnvironment(
@@ -46,6 +50,7 @@ class SocialAuthService {
   }
 
   final GoTrueClient? _injectedAuth;
+  final ProviderLinkService _links;
   GoTrueClient get _auth => _injectedAuth ?? Supabase.instance.client.auth;
 
   Future<void> signIn(SocialLoginProvider provider) => switch (provider) {
@@ -140,6 +145,8 @@ class SocialAuthService {
     _pendingDisplayName = name.isEmpty ? null : name;
     await _exchange(OAuthProvider.apple, credential.identityToken,
         nonce: nonce);
+    // 로그인은 끝났으므로 기다리지 않는다.
+    unawaited(_links.remember('apple', credential.authorizationCode));
   }
 
   Future<void> _signInWithNaver() async {
@@ -161,7 +168,10 @@ class SocialAuthService {
     if (callback.queryParameters['error'] == 'access_denied') {
       throw const SocialLoginCancelled();
     }
-    await _auth.getSessionFromUrl(callback);
+    final response = await _auth.getSessionFromUrl(callback);
+    unawaited(
+      _links.remember('naver', response.session.providerRefreshToken),
+    );
   }
 
   Future<void> _exchange(

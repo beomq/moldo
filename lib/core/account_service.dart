@@ -41,10 +41,11 @@ abstract final class AccountService {
     }
   }
 
+  /// 서버 함수가 네이버, 애플과의 연결을 끊은 다음 계정을 지운다.
   static Future<void> _deleteRemote() async {
     if (isMockMode) return;
-    await Supabase.instance.client
-        .rpc<void>('delete_my_account')
-        .timeout(const Duration(seconds: 15));
+    await Supabase.instance.client.functions
+        .invoke('delete-account')
+        .timeout(const Duration(seconds: 25));
   }
 }

@@ -73,8 +73,8 @@ void main() {
     final called = {for (final (name, _) in backend.calls) name};
     expect(
       declared.keys.toSet().difference(called),
-      {'delete_my_account'},
-      reason: '앱에서 쓰지 않는 RPC가 노출돼 있다',
+      _calledByEdgeFunctions(),
+      reason: '앱과 서버 함수가 모두 쓰지 않는 RPC가 있다',
     );
   });
 
@@ -173,6 +173,16 @@ void main() {
 }
 
 typedef _Signature = ({Set<String> all, Set<String> required});
+
+/// Edge Function이 부르는 RPC. 앱은 직접 부르지 않는다.
+Set<String> _calledByEdgeFunctions() {
+  final source =
+      File('supabase/functions/_shared/backend.ts').readAsStringSync();
+  return {
+    for (final match in RegExp(r"#rpc\('(\w+)'").allMatches(source))
+      match.group(1)!,
+  };
+}
 
 Map<String, _Signature> _declaredFunctions() {
   final sql = Directory('supabase/migrations')

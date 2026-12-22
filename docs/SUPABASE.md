@@ -74,6 +74,33 @@ gem_grants에 기록하고, 앱이 한 번만 반영한 뒤 확인을 보낸다.
 앱은 이메일을 쓰지 않으므로 네이버 콘솔의 제공 정보에서도 이메일을 뺀다. 이름도 넘어오지
 않아 네이버 가입자의 첫 닉네임은 "몰두 사용자"이고, 마이페이지에서 바꿀 수 있다.
 
+## 탈퇴와 로그인 연결 해제
+
+앱에서 탈퇴하면 서버 함수 delete-account가 네이버, 애플과의 로그인 연결을 끊은 다음
+계정을 지운다. 연결 해제에 쓰는 토큰은 로그인 직후 link-provider가 비공개 테이블
+private.provider_tokens에 보관하고, 탈퇴하면 함께 지운다.
+
+비밀키는 Supabase 대시보드의 Edge Functions > Secrets에 넣는다.
+
+| 이름 | 값 |
+|---|---|
+| NAVER_CLIENT_SECRET | 네이버 개발자 센터의 Client Secret. custom:naver에 넣은 값과 같다 |
+| APPLE_KEY_ID | 애플 개발자 사이트의 Keys에서 만든 Sign in with Apple 키의 Key ID |
+| APPLE_PRIVATE_KEY | 같은 키의 .p8 파일 내용 전체. 파일은 한 번만 내려받을 수 있다 |
+
+- 값이 없거나 틀리면 탈퇴는 끝나지만 연결은 남고, 함수 로그에 이유가 기록된다.
+- 제공자 서버에 일시적인 장애가 있으면 계정을 지우지 않고 앱에 재시도를 안내한다.
+- 애플 키를 넣기 전에 애플로 로그인한 계정은 토큰이 없어, 다시 로그인해야 연결을
+  끊을 수 있다.
+- 카카오와 구글의 연결은 끊지 않는다.
+
+함수를 고치면 테스트한 뒤 배포한다.
+
+~~~bash
+(cd supabase/tests && npm test)
+npx supabase functions deploy link-provider delete-account --use-api --remote
+~~~
+
 ## 관리자 권한
 
 아바타 전체 사용 권한은 app_metadata의 admin 값으로 판단한다. SQL Editor에서

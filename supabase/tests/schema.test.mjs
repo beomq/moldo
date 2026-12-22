@@ -267,3 +267,25 @@ test('탈퇴하면 개인 데이터가 지워지고 모임은 다음 멤버에�
   assert.notEqual(solo.groupId, shared.groupId);
   assert.deepEqual((await rpc(B, 'get_group', { p_group_id: shared.groupId })).guestbook, []);
 });
+
+test('연결 해제용 토큰은 서버만 다루고 탈퇴하면 함께 지워진다', async () => {
+  const server = (sql, params) => db.transaction(async (tx) => {
+    await tx.exec('set local role service_role');
+    return (await tx.query(sql, params)).rows;
+  });
+  const save = 'select public.save_provider_token($1, $2, $3)';
+  await server(save, [A, 'naver', '처음']);
+  await server(save, [A, 'naver', '다시']);
+  const read = 'select public.get_provider_tokens($1) as r';
+  assert.deepEqual((await server(read, [A]))[0].r, [{ provider: 'naver', token: '다시' }]);
+  assert.deepEqual((await server(read, [B]))[0].r, []);
+  await rejects(server(save, [A, 'google', 'x']), /check constraint/);
+
+  for (const uid of [A, null]) {
+    await rejects(as(uid, read, [A]), /permission denied/);
+    await rejects(as(uid, save, [A, 'naver', 'x']), /permission denied/);
+    await rejects(as(uid, 'select * from private.provider_tokens'), /permission denied/);
+  }
+  await rpc(A, 'delete_my_account');
+  assert.deepEqual(await admin('select * from private.provider_tokens'), []);
+});
