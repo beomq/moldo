@@ -5,7 +5,7 @@
 | 워크플로 | 언제 | 하는 일 |
 |---|---|---|
 | ci.yaml | 모든 브랜치에 푸시할 때 | 포맷, 분석, 앱 테스트, Supabase 스키마 테스트 |
-| e2e | main에 합쳐질 때 | Android 에뮬레이터에서 집중 한 번을 끝까지 진행 |
+| e2e.yaml | main에 합쳐질 때 | Android 에뮬레이터에서 집중 한 번을 끝까지 진행 |
 | release.yaml | v버전 태그를 푸시할 때 | CI를 다시 통과한 뒤 TestFlight와 Play 내부 테스트에 업로드 |
 
 docs/와 store-assets/만 바뀐 푸시에는 CI와 E2E가 돌지 않는다.
@@ -55,8 +55,7 @@ Apple의 클라우드 서명을 받으며, 키에 Admin 권한이 있어야 한�
 | PLAY_SERVICE_ACCOUNT_JSON | Play Console에 초대한 서비스 계정의 JSON 키 |
 
 키스토어는 GitHub 실행 환경의 임시 폴더에만 풀고 끝나면 지운다. 만든 AAB의 서명
-지문이 MOLDO_ANDROID_CERT_SHA256과 다르면 올리지 않는다. Play에 앱을 처음 올릴 때는
-Play Console에서 직접 올려야 한다.
+지문이 MOLDO_ANDROID_CERT_SHA256과 다르면 올리지 않는다.
 
 ### 선택
 
