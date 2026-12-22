@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/status.dart';
@@ -12,20 +12,30 @@ import 'package:moldo/data/model/weekly_routine.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/data/model/session_config.dart';
+import 'package:moldo/timer/timer_catch_up.dart';
 import 'package:moldo/timer/timer_engine.dart';
+import 'package:moldo/timer/timer_snapshot.dart';
 import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/timer/reward_ledger.dart';
 import 'package:moldo/timer/session_history.dart';
+import 'package:moldo/timer/streak.dart';
 import 'package:moldo/garden/garden_engine.dart';
 import 'package:moldo/core/analytics_service.dart';
 import 'package:moldo/core/sentry_service.dart';
+
+const _goalReachedTitle = "오늘 목표 달성!";
+const _goalReachedBody = "오늘 총 몰두 목표를 채웠습니다. 기록을 마무리해 주세요.";
+const _breakStartTitle = "휴식 시간이에요 ☕";
+const _breakStartBody = "집중 완료! 잠깐 쉬어가세요.";
+const _breakEndTitle = "휴식 끝! 집중 시작 🔥";
 
 class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   final NotificationManager _notificationManager = NotificationManager();
   final LiveActivityManager _liveActivityManager = LiveActivityManager();
   final AnalyticsService _analytics = AnalyticsService();
+  final DateTime Function() _now;
 
   // 타이머 내부 상태
   Timer? _timer;
@@ -71,21 +81,22 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   List<Duration> studyAndBreakTime = [];
 
-  // 백그라운드 보정용 변수
-  DateTime? _suspendTime;
-  Duration? _suspendTimeLeft;
-  TimerPhase? _suspendPhase; // TimerPhase 기반으로 백그라운드 상태 변경
-
-  // 벽시계(wall-clock) 기반 타이머: 현재 진행 페이즈의 절대 종료 시각과
-  // 틱 시작 시점의 경과/잔여 스냅샷. Timer.periodic의 누적 카운트에 의존하지 않고
-  // 매 틱마다 (deadline - now)로 남은 시간을 재계산해 OS 스로틀링/드리프트를 제거한다.
+  // 벽시계 기준 타이머. 진행 중인 페이즈의 종료 시각만 기억하고 남은 시간은
+  // 매번 (종료 시각 - 지금)으로 계산해, 앱이 멈춰 있던 시간도 정확히 반영한다.
   DateTime? _phaseDeadline;
   Duration _phaseBaseElapsed = Duration.zero;
   Duration _phaseBaseRemaining = Duration.zero;
+  // 집중이 끝나면 이어질 휴식. 화면이 꺼져 있어도 휴식 종료를 예약할 수 있도록
+  // 집중을 시작할 때 정한다.
+  Duration _plannedBreak = Duration.zero;
+  bool _isInBackground = false;
   int _timerGeneration = 0;
+  Future<void> _notificationTail = Future.value();
   Future<bool> _profileSyncTail = Future.value(true);
 
-  DateTime? get phaseDeadline => _phaseDeadline;
+  /// 남은 시간이 1초 줄 때마다 바뀐다. 매초 화면 전체를 다시 만들지 않도록
+  /// [notifyListeners]는 단계나 설정이 바뀔 때만 부른다.
+  final ValueNotifier<int> secondTicks = ValueNotifier(0);
 
   // 실시간(진행 중) 알림 허용 여부 (사용자 토글). 기본 ON.
   bool realtimeNotificationEnabled = true;
@@ -96,17 +107,25 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   int get effectiveTargetGoalSeconds =>
       activeSessionGoalSeconds ?? targetGoalSeconds;
   int get targetGoalMinutes => effectiveTargetGoalSeconds ~/ 60;
+  String? _activeSessionDay;
+
+  /// 목표를 채운 시간을 세는 날. 자정을 넘겨도 세션을 시작한 날로 센다.
+  String get goalDay => _activeSessionDay ?? formatDate(_now());
   int currentStreak = 0;
   String currentTheme = 'default';
 
-  TimerViewModel() {
+  TimerViewModel({DateTime Function()? now}) : _now = now ?? DateTime.now {
     WidgetsBinding.instance.addObserver(this);
     _notificationManager.init();
-    loadSettings();
-    loadSessionConfig(); // [NEW] 최근 타이머 설정 카드 로드
+    // 최근 타이머 설정까지 읽어야 저장된 세션을 덮어쓰지 않고 이어갈 수 있다.
+    ready = Future.wait([loadSettings(), loadSessionConfig()]);
   }
 
+  late final Future<void> ready;
+
   Future<void> loadSettings() async {
+    // 집중이 끝나는 순간 기다리지 않고 목표 달성을 판단할 수 있게 열어 둔다.
+    await Hive.openBox<StudyData>(getUserUid());
     targetGoalSeconds = await getUserTargetGoal();
     currentStreak = await getCurrentStreak();
     final box = await Hive.openBox('settings_${getUserUid()}');
@@ -149,7 +168,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     targetStudyTime = Duration(seconds: lastSessionConfig!.focusSeconds);
     minBreakTime = Duration(minutes: lastSessionConfig!.breakMin);
     maxBreakTime = Duration(minutes: lastSessionConfig!.breakMax);
-    time = targetStudyTime;
+    if (currentPhase == TimerPhase.idle) time = targetStudyTime;
     notifyListeners();
   }
 
@@ -171,7 +190,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     targetStudyTime = Duration(seconds: lastSessionConfig!.focusSeconds);
     minBreakTime = Duration(minutes: lastSessionConfig!.breakMin);
     maxBreakTime = Duration(minutes: lastSessionConfig!.breakMax);
-    time = targetStudyTime;
+    if (currentPhase == TimerPhase.idle) time = targetStudyTime;
     notifyListeners();
   }
 
@@ -192,14 +211,20 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  void applyActiveSessionGoal(int seconds, {required bool isOneTime}) {
+  void applyActiveSessionGoal(
+    int seconds, {
+    required bool isOneTime,
+    String? day,
+  }) {
     activeSessionGoalSeconds = seconds;
+    _activeSessionDay = day;
     activeSessionGoalIsOneTime = isOneTime;
     notifyListeners();
   }
 
   void clearActiveSessionGoal() {
     activeSessionGoalSeconds = null;
+    _activeSessionDay = null;
     activeSessionGoalIsOneTime = false;
     notifyListeners();
   }
@@ -207,45 +232,24 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   // 현재 스트릭 가져오기
   Future<int> getCurrentStreak() async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-
-    // 날짜 유효성 검사: 어제 날짜를 넘어서도 접속이 없었다면 스트릭 초기화
-    final String? lastSuccess = box.get('last_success_date') as String?;
-    if (lastSuccess != null) {
-      final lastDate = DateTime.parse(lastSuccess);
-      final todayDate = DateTime.parse(formatDate(DateTime.now()));
-      final difference = todayDate.difference(lastDate).inDays;
-      if (difference > 1) {
-        await box.put('current_streak', 0);
-      }
-    }
-
-    return box.get('current_streak', defaultValue: 0) as int;
+    return visibleStreak(
+      _readStreak(box),
+      today: formatDate(DateTime.now()),
+    );
   }
 
-  // 스트릭 업데이트 로직
-  Future<void> updateStreakOnSuccess() async {
+  // 집중한 날을 스트릭에 반영
+  Future<void> updateStreakOnSuccess(String day) async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-    final String today = formatDate(DateTime.now());
-    final String? lastSuccess = box.get('last_success_date') as String?;
-    int currentStreakVal = box.get('current_streak', defaultValue: 0) as int;
-
-    if (lastSuccess == null) {
-      currentStreakVal = 1;
-    } else {
-      final lastDate = DateTime.parse(lastSuccess);
-      final todayDate = DateTime.parse(today);
-      final difference = todayDate.difference(lastDate).inDays;
-
-      if (difference == 1) {
-        currentStreakVal += 1;
-      } else if (difference > 1) {
-        currentStreakVal = 1;
-      }
-    }
-
-    await box.put('current_streak', currentStreakVal);
-    await box.put('last_success_date', today);
+    final streak = extendStreak(_readStreak(box), day: day);
+    await box.put('current_streak', streak.count);
+    await box.put('last_success_date', streak.lastDay);
   }
+
+  Streak _readStreak(Box<dynamic> box) => (
+        count: box.get('current_streak', defaultValue: 0) as int,
+        lastDay: box.get('last_success_date') as String?,
+      );
 
   @override
   void dispose() {
@@ -253,6 +257,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _liveActivityManager.stopLiveActivity();
+    secondTicks.dispose();
     super.dispose();
   }
 
@@ -274,6 +279,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     elapsedStudyTime = Duration.zero;
     elapsedBreakTime = Duration.zero;
     activeSessionGoalSeconds = null;
+    _activeSessionDay = null;
     activeSessionGoalIsOneTime = false;
     loadSettings();
   }
@@ -296,120 +302,42 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     elapsedStudyTime = Duration.zero;
     elapsedBreakTime = Duration.zero;
     activeSessionGoalSeconds = null;
+    _activeSessionDay = null;
     activeSessionGoalIsOneTime = false;
 
     notifyListeners();
   }
 
-  Duration _ceilRemaining(Duration rawRemaining) =>
-      TimerEngine.ceilToWholeSecond(rawRemaining);
-
-  Duration _elapsedFromRoundedRemaining(
-    Duration baseRemaining,
-    Duration roundedRemaining,
-  ) {
-    final elapsed = baseRemaining - roundedRemaining;
-    return elapsed.isNegative ? Duration.zero : elapsed;
-  }
-
   // 공부 시작 (focusing 진입)
   void startStudy() {
-    final generation = ++_timerGeneration;
     _notificationManager.cancelNotification(301);
-    if (currentPhase == TimerPhase.breaking && studyAndBreakTime.isNotEmpty) {
-      _timer?.cancel();
+    // 기록은 집중과 휴식이 번갈아 쌓인다. 휴식을 어느 상태에서 끝내더라도
+    // 휴식 한 칸을 닫아야 다음 집중이 휴식으로 세어지지 않는다.
+    final endsBreak = currentPhase == TimerPhase.breaking ||
+        currentPhase == TimerPhase.pausedBreak ||
+        currentPhase == TimerPhase.breakReady;
+    if (endsBreak && studyAndBreakTime.isNotEmpty) {
       studyAndBreakTime.add(elapsedBreakTime);
       elapsedBreakTime = Duration.zero;
+      breakTime = Duration.zero;
     }
+    // 집중을 끝까지 마친 뒤에는 남은 시간이 없으므로 새 인터벌을 시작한다.
+    if (time <= Duration.zero) time = targetStudyTime;
 
     currentPhase = TimerPhase.focusing;
-    _timer?.cancel();
+    _plannedBreak = getRandomDuration(minBreakTime, maxBreakTime);
     SentryService.addBreadcrumb(
       message: 'Study started: ${targetStudyTime.inMinutes}min',
       category: 'timer',
     );
-    _analytics.logTimerStart(focusMinutes: targetStudyTime.inMinutes);
-
-    // iOS 다이나믹 아일랜드 시작
-    _liveActivityManager.startLiveActivity(
-      title: "몰입 집중 중 🔥",
-      remainingSeconds: time.inSeconds,
-      isStudying: true,
-    );
-
-    // 벽시계 기준점 설정: 절대 종료시각 + 시작 시점 경과/잔여 스냅샷
-    _phaseBaseElapsed = elapsedStudyTime;
-    _phaseBaseRemaining = time;
-    _phaseDeadline = DateTime.now().add(time);
-
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) async {
-      final rawRemaining = _phaseDeadline!.difference(DateTime.now());
-      final remaining = _ceilRemaining(rawRemaining);
-      if (remaining > Duration.zero) {
-        time = remaining;
-        elapsedStudyTime = _phaseBaseElapsed +
-            _elapsedFromRoundedRemaining(_phaseBaseRemaining, remaining);
-        notifyListeners();
-      } else {
-        time = Duration.zero;
-        elapsedStudyTime = _phaseBaseElapsed + _phaseBaseRemaining;
-        _phaseDeadline = null;
-        studyAndBreakTime.add(elapsedStudyTime);
-        elapsedStudyTime = Duration.zero;
-        timer.cancel();
-
-        _liveActivityManager.stopLiveActivity();
-
-        final reachedGoal = await _hasReachedDailyGoalInCurrentRun();
-        if (generation != _timerGeneration ||
-            currentPhase != TimerPhase.focusing) {
-          return;
-        }
-        if (reachedGoal) {
-          currentPhase = TimerPhase.completed;
-          hasFinishedTriggered = true;
-          _notificationManager.showNotification(
-            id: 101,
-            title: "오늘 목표 달성!",
-            body: "오늘 총 몰두 목표를 채웠습니다. 기록을 마무리해 주세요.",
-          );
-          notifyListeners();
-          return;
-        }
-
-        // [NEW] 집중 완료 시 즉시 휴식이 아니라 breakReady로 진입하여 랜덤 휴식 룰렛을 노출
-        currentPhase = TimerPhase.breakReady;
-        hasFinishedTriggered = true;
-
-        // 룰렛/슬롯머신 연출을 위한 랜덤 휴식 시간 확정
-        breakTime = getRandomDuration(minBreakTime, maxBreakTime);
-        currentBreakDuration = breakTime;
-
-        _notificationManager.showAlarmNotification(
-          id: 100,
-          title: "휴식 시간이에요 ☕",
-          body: "집중 완료! 잠깐 쉬어가세요.",
-        );
-
-        // 집중이 끝나면 랜덤 휴식 시간을 확정한 뒤 자동으로 휴식을 시작한다.
-        Timer(const Duration(milliseconds: 1200), () {
-          if (generation == _timerGeneration &&
-              currentPhase == TimerPhase.breakReady) {
-            startBreakTime();
-          }
-        });
-
-        notifyListeners();
-      }
-    });
-    notifyListeners();
+    if (elapsedStudyTime == Duration.zero && time == targetStudyTime) {
+      _analytics.logTimerStart(focusMinutes: targetStudyTime.inMinutes);
+    }
+    _beginPhase(elapsed: elapsedStudyTime, remaining: time);
   }
 
   // 휴식 시작 (breaking 진입)
   void startBreakTime() {
-    ++_timerGeneration;
-    _timer?.cancel();
-
     if (currentPhase == TimerPhase.focusing ||
         currentPhase == TimerPhase.pausedFocus) {
       studyAndBreakTime.add(elapsedStudyTime);
@@ -423,44 +351,137 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       message: 'Break started: ${breakTime.inMinutes}min',
       category: 'timer',
     );
-    _analytics.logRestBreakTaken(breakMinutes: breakTime.inMinutes);
+    if (elapsedBreakTime == Duration.zero) {
+      _analytics.logRestBreakTaken(breakMinutes: breakTime.inMinutes);
+    }
+    _beginPhase(elapsed: elapsedBreakTime, remaining: breakTime);
+  }
 
-    // iOS 다이나믹 아일랜드 시작
+  /// 현재 페이즈의 종료 시각을 정하고 시계를 돌린다.
+  void _beginPhase({required Duration elapsed, required Duration remaining}) {
+    ++_timerGeneration;
+    _phaseBaseElapsed = elapsed;
+    _phaseBaseRemaining = remaining;
+    _phaseDeadline = _now().add(remaining);
+    _showLiveActivity();
+    _scheduleTick();
+    notifyListeners();
+  }
+
+  void _showLiveActivity() {
+    _refreshRealtimeNotiFlag();
+    if (!realtimeNotificationEnabled) {
+      _liveActivityManager.stopLiveActivity();
+      return;
+    }
+    final isFocusing = currentPhase == TimerPhase.focusing;
     _liveActivityManager.startLiveActivity(
-      title: "랜덤 휴식 시간 ☕",
-      remainingSeconds: breakTime.inSeconds,
-      isStudying: false,
+      title: isFocusing ? "몰입 집중 중 🔥" : "랜덤 휴식 시간 ☕",
+      remainingSeconds: _remaining().inSeconds,
+      isStudying: isFocusing,
+      breakAfter:
+          isFocusing && !_reachesGoalAtDeadline() ? _plannedBreak : null,
     );
+  }
 
-    // 벽시계 기준점 설정
-    _phaseBaseElapsed = elapsedBreakTime;
-    _phaseBaseRemaining = breakTime;
-    _phaseDeadline = DateTime.now().add(breakTime);
+  Duration _remaining() {
+    final remaining =
+        TimerEngine.ceilToWholeSecond(_phaseDeadline!.difference(_now()));
+    // 기기 시계를 뒤로 돌려도 남은 시간이 처음보다 늘지는 않는다.
+    return remaining > _phaseBaseRemaining ? _phaseBaseRemaining : remaining;
+  }
 
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      final rawRemaining = _phaseDeadline!.difference(DateTime.now());
-      final remaining = _ceilRemaining(rawRemaining);
-      if (remaining > Duration.zero) {
-        breakTime = remaining;
-        elapsedBreakTime = _phaseBaseElapsed +
-            _elapsedFromRoundedRemaining(_phaseBaseRemaining, remaining);
-        notifyListeners();
-      } else {
-        breakTime = Duration.zero;
-        elapsedBreakTime = _phaseBaseElapsed + _phaseBaseRemaining;
-        _phaseDeadline = null;
-        timer.cancel();
-        _liveActivityManager.stopLiveActivity();
-        _notificationManager.showAlarmNotification(
-          id: 200,
-          title: "휴식 끝! 집중 시작 🔥",
-          body: "휴식 시간이 완료되었습니다. 다시 한번 몰입해봅시다!",
-        );
-        time = targetStudyTime;
-        startStudy(); // 휴식 종료 시 자동 재집중 시작
+  /// 남은 시간이 정수 초가 되는 순간에 깨어나 표시와 종료가 늦지 않게 한다.
+  void _scheduleTick() {
+    _timer?.cancel();
+    final raw = _phaseDeadline!.difference(_now());
+    final millis = raw <= Duration.zero
+        ? 0
+        : ((raw.inMicroseconds - 1) % Duration.microsecondsPerSecond) ~/
+                Duration.microsecondsPerMillisecond +
+            1;
+    _timer = Timer(Duration(milliseconds: millis), _onTick);
+  }
+
+  void _onTick() {
+    final remaining = _remaining();
+    if (remaining > Duration.zero) {
+      _applyRemaining(remaining);
+      _scheduleTick();
+      secondTicks.value++;
+    } else if (currentPhase == TimerPhase.focusing) {
+      _finishFocus();
+    } else {
+      _finishBreak();
+    }
+  }
+
+  void _applyRemaining(Duration remaining) {
+    final elapsed = _phaseBaseElapsed + _phaseBaseRemaining - remaining;
+    if (currentPhase == TimerPhase.focusing) {
+      time = remaining;
+      elapsedStudyTime = elapsed;
+    } else {
+      breakTime = remaining;
+      elapsedBreakTime = elapsed;
+    }
+  }
+
+  // 화면을 켜 둔 채 집중이 끝났을 때
+  void _finishFocus() {
+    _closeFocus();
+    _liveActivityManager.stopLiveActivity();
+    hasFinishedTriggered = true;
+    if (_reachesGoal(getTotalStudyTime())) {
+      currentPhase = TimerPhase.completed;
+      _notificationManager.showNotification(
+        id: 101,
+        title: _goalReachedTitle,
+        body: _goalReachedBody,
+      );
+      notifyListeners();
+      return;
+    }
+
+    // 랜덤 휴식 시간을 룰렛으로 보여 준 뒤 자동으로 휴식을 시작한다.
+    currentPhase = TimerPhase.breakReady;
+    breakTime = _plannedBreak;
+    currentBreakDuration = _plannedBreak;
+    _notificationManager.showAlarmNotification(
+      id: 100,
+      title: _breakStartTitle,
+      body: _breakStartBody,
+    );
+    final generation = ++_timerGeneration;
+    _timer = Timer(const Duration(milliseconds: 1200), () {
+      if (generation == _timerGeneration &&
+          currentPhase == TimerPhase.breakReady) {
+        startBreakTime();
       }
     });
     notifyListeners();
+  }
+
+  // 화면을 켜 둔 채 휴식이 끝났을 때. 이어서 다음 집중을 시작한다.
+  void _finishBreak() {
+    breakTime = Duration.zero;
+    elapsedBreakTime = _phaseBaseElapsed + _phaseBaseRemaining;
+    _liveActivityManager.stopLiveActivity();
+    _notificationManager.showAlarmNotification(
+      id: 200,
+      title: _breakEndTitle,
+      body: "휴식 시간이 완료되었습니다. 다시 한번 몰입해봅시다!",
+    );
+    time = targetStudyTime;
+    startStudy();
+  }
+
+  void _closeFocus() {
+    _timer?.cancel();
+    studyAndBreakTime.add(_phaseBaseElapsed + _phaseBaseRemaining);
+    time = Duration.zero;
+    elapsedStudyTime = Duration.zero;
+    _phaseDeadline = null;
   }
 
   // 일시정지 (pausedFocus / pausedBreak 진입)
@@ -472,6 +493,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       currentPhase = TimerPhase.pausedBreak;
     }
     _timer?.cancel();
+    _phaseDeadline = null;
     _liveActivityManager.stopLiveActivity();
     SentryService.addBreadcrumb(
       message: 'Timer paused: $currentPhase',
@@ -664,9 +686,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       debugPrint('[WeeklyRoutine] 루틴 완료 업데이트 에러: $e');
     }
 
-    if (rewardDay == formatDate(DateTime.now())) {
-      await updateStreakOnSuccess();
-    }
+    await updateStreakOnSuccess(rewardDay);
     await box.put('profile_sync_outbox_v1', {
       'gems': box.get('moldo_gems', defaultValue: 0) as int,
       'exp': reward.newExp,
@@ -752,23 +772,28 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<Duration> getStudyDurationForDay(String day) async {
-    final box = await Hive.openBox<StudyData>(getUserUid());
-    final existingData = box.values.where((item) => item.date == day);
-    return existingData.fold<Duration>(
-      Duration.zero,
-      (sum, item) => sum + stringToDuration(item.totalStudyTime),
-    );
+    await Hive.openBox<StudyData>(getUserUid());
+    return _savedFocus(day);
   }
 
-  Future<bool> _hasReachedDailyGoalInCurrentRun() async {
+  Duration _savedFocus(String day) {
+    final uid = getUserUid();
+    if (!Hive.isBoxOpen(uid)) return Duration.zero;
+    return Hive.box<StudyData>(uid).values.where((it) => it.date == day).fold(
+          Duration.zero,
+          (sum, item) => sum + stringToDuration(item.totalStudyTime),
+        );
+  }
+
+  bool _reachesGoalAtDeadline() => _reachesGoal(
+      getTotalStudyTime() + _phaseBaseElapsed + _phaseBaseRemaining);
+
+  bool _reachesGoal(Duration sessionFocus) {
     if (effectiveTargetGoalSeconds <= 0) return false;
-    final todaySavedSeconds = (await getTodayTotalStudyDuration()).inSeconds;
-    final currentSessionSeconds =
-        getTotalStudyTime().inSeconds + elapsedStudyTime.inSeconds;
     final accumulatedSeconds = accumulatedFocusSecondsForGoal(
       isOneTime: activeSessionGoalIsOneTime,
-      todaySavedSeconds: todaySavedSeconds,
-      currentSessionSeconds: currentSessionSeconds,
+      todaySavedSeconds: _savedFocus(goalDay).inSeconds,
+      currentSessionSeconds: sessionFocus.inSeconds,
     );
     return accumulatedSeconds >= effectiveTargetGoalSeconds;
   }
@@ -810,18 +835,95 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  void stageRecoveredFocus({
-    required Duration focused,
-    required int targetGoalSeconds,
-    required bool isOneTime,
-  }) {
+  bool get _isBreak =>
+      currentPhase == TimerPhase.breakReady ||
+      currentPhase == TimerPhase.breaking ||
+      currentPhase == TimerPhase.pausedBreak;
+
+  /// 지금 단계에서 남은 시간.
+  Duration get phaseRemaining => _isBreak ? breakTime : time;
+
+  /// 지금 단계가 지난 비율(0~1). 일시정지하면 멈춘 자리에 머문다.
+  double get phaseProgress {
+    if (currentPhase == TimerPhase.completed) return 1;
+    final total = _isBreak ? currentBreakDuration : targetStudyTime;
+    if (total <= Duration.zero) return 0;
+    return (1 - phaseRemaining.inMilliseconds / total.inMilliseconds)
+        .clamp(0.0, 1.0);
+  }
+
+  /// 이번 세션까지 더한 목표 달성률(%).
+  double get goalAchievement {
+    if (effectiveTargetGoalSeconds <= 0) return 0;
+    final focused = accumulatedFocusSecondsForGoal(
+      isOneTime: activeSessionGoalIsOneTime,
+      todaySavedSeconds: _savedFocus(goalDay).inSeconds,
+      currentSessionSeconds: (getTotalStudyTime() + elapsedStudyTime).inSeconds,
+    );
+    return focused / effectiveTargetGoalSeconds * 100;
+  }
+
+  /// 앱이 종료돼도 이어갈 수 있도록 현재 상태를 옮겨 담는다.
+  TimerSnapshot snapshot() => TimerSnapshot(
+        phase: currentPhase,
+        savedAt: _now(),
+        deadline: _phaseDeadline,
+        timeline: List.of(studyAndBreakTime),
+        focusInterval: targetStudyTime,
+        focusElapsed: elapsedStudyTime,
+        focusRemaining: time,
+        breakMin: minBreakTime,
+        breakMax: maxBreakTime,
+        plannedBreak: _plannedBreak,
+        breakTotal: currentBreakDuration,
+        breakElapsed: elapsedBreakTime,
+        breakRemaining: breakTime,
+      );
+
+  /// 저장된 타이머를 이어간다. 앱이 종료된 동안에도 시간은 흐른 것으로 본다.
+  void restore(TimerSnapshot snapshot) {
+    _load(snapshot);
+    _queueNotifications(_notificationManager.cancelActiveTimerNotifications);
+
+    var deadline = snapshot.deadline;
+    if (currentPhase == TimerPhase.breakReady) {
+      currentPhase = TimerPhase.breaking;
+      deadline = snapshot.savedAt.add(breakTime);
+    }
+    final clockMovedBack = _now().isBefore(snapshot.savedAt);
+    if (deadline == null || clockMovedBack) {
+      pause();
+      return;
+    }
+    final isFocusing = currentPhase == TimerPhase.focusing;
+    _phaseBaseElapsed = isFocusing ? elapsedStudyTime : elapsedBreakTime;
+    _phaseBaseRemaining = isFocusing ? time : breakTime;
+    _phaseDeadline = deadline;
+    _catchUp(isRestoring: true);
+    notifyListeners();
+  }
+
+  /// 오래 비워 둔 세션을 이어가지 않고 정산할 수 있게 멈춘 상태로 불러온다.
+  void restoreForSettlement(TimerSnapshot snapshot, Duration creditedFocus) {
+    _load(snapshot);
+    _queueNotifications(_notificationManager.cancelActiveTimerNotifications);
+    elapsedStudyTime = creditedFocus - getTotalStudyTime();
+    pause();
+  }
+
+  void _load(TimerSnapshot snapshot) {
     _timer?.cancel();
-    currentPhase = TimerPhase.pausedFocus;
-    studyAndBreakTime = [focused];
-    elapsedStudyTime = Duration.zero;
-    elapsedBreakTime = Duration.zero;
-    activeSessionGoalSeconds = targetGoalSeconds;
-    activeSessionGoalIsOneTime = isOneTime;
+    targetStudyTime = snapshot.focusInterval;
+    minBreakTime = snapshot.breakMin;
+    maxBreakTime = snapshot.breakMax;
+    currentPhase = snapshot.phase;
+    studyAndBreakTime = List.of(snapshot.timeline);
+    time = snapshot.focusRemaining;
+    elapsedStudyTime = snapshot.focusElapsed;
+    _plannedBreak = snapshot.plannedBreak;
+    currentBreakDuration = snapshot.breakTotal;
+    breakTime = snapshot.breakRemaining;
+    elapsedBreakTime = snapshot.breakElapsed;
   }
 
   void clearRecoveredArtifacts() {
@@ -836,162 +938,121 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     breakTime = Duration.zero;
     currentBreakDuration = Duration.zero;
     activeSessionGoalSeconds = null;
+    _activeSessionDay = null;
     activeSessionGoalIsOneTime = false;
     notifyListeners();
   }
 
   // 앱 생명주기 이벤트 감지 (백그라운드 시간 동기화)
+  //
+  // inactive(제어센터, 알림창, 전화 수신 등)는 화면을 떠난 것이 아니므로 무시한다.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-
-    // inactive(제어센터·알림창·전화 수신 등 일시적 비활성)는 백그라운드가 아니므로 무시.
-    // 실제 백그라운드 전환(paused)만 처리한다. 사용자가 아직 시작하지 않았거나
-    // 직접 일시정지한 타이머는 백그라운드 진입만으로 자동 시작/재개하지 않는다.
-
-    if (currentPhase == TimerPhase.completed) {
-      return;
-    }
-
     if (state == AppLifecycleState.paused) {
-      // 설정 화면에서 토글이 바뀌었을 수 있으므로 이미 열린 박스에서 최신값 동기 갱신
-      _refreshRealtimeNotiFlag();
-      // 백그라운드 진입 시점 기록
-      _suspendTime = DateTime.now();
-      _suspendPhase = currentPhase;
-      _suspendTimeLeft = null;
-      // 백그라운드에서는 Timer.periodic이 OS에 의해 스로틀링되어 부정확하게 틱한다.
-      // 즉시 취소하고, 복귀 시 벽시계(_suspendTime) 기준으로만 보정한다.
-      // → 이중 계산·드리프트·백그라운드 페이즈 전환 누락을 원천 차단.
-      _timer?.cancel();
-
-      if (currentPhase == TimerPhase.focusing) {
-        // 마지막 틱 이후 흐른 1초 미만까지 포함하도록 절대 종료시각 기준 정확한 잔여 사용
-        final rawRemaining = _phaseDeadline != null
-            ? _phaseDeadline!.difference(_suspendTime!)
-            : time;
-        final remaining = _ceilRemaining(rawRemaining);
-        time = remaining > Duration.zero ? remaining : Duration.zero;
-        _suspendTimeLeft = time;
-        // 백그라운드에서 타이머 완료 알림 예약
-        _notificationManager.scheduleAlarmNotification(
-          id: 101,
-          title: "휴식 시간이에요 ☕",
-          body: "집중 완료! 잠깐 쉬어가세요.",
-          delay: time,
-        );
-        // 진행 상황 실시간 지속형 알림 발행 (사용자가 실시간 알림 허용 시에만)
-        if (!isPause && realtimeNotificationEnabled) {
-          _notificationManager.showOngoingTimerNotification(
-            id: 400,
-            title: "몰입 집중 진행 중 🔥",
-            body: "남은 집중 시간:",
-            remaining: time,
-          );
-        }
-      } else if (currentPhase == TimerPhase.breaking) {
-        final rawRemaining = _phaseDeadline != null
-            ? _phaseDeadline!.difference(_suspendTime!)
-            : breakTime;
-        final remaining = _ceilRemaining(rawRemaining);
-        breakTime = remaining > Duration.zero ? remaining : Duration.zero;
-        _suspendTimeLeft = breakTime;
-        // 백그라운드에서 휴식 완료 알림 예약
-        _notificationManager.scheduleAlarmNotification(
-          id: 201,
-          title: "휴식 끝! 집중 시작 🔥",
-          body: "쉬는 시간이 완료되었습니다. 다시 한번 힘을 내어 시작해봅시다!",
-          delay: breakTime,
-        );
-        // 진행 상황 실시간 지속형 알림 발행 (사용자가 실시간 알림 허용 시에만)
-        if (!isPause && realtimeNotificationEnabled) {
-          _notificationManager.showOngoingTimerNotification(
-            id: 400,
-            title: "랜덤 휴식 진행 중 ☕",
-            body: "남은 휴식 시간:",
-            remaining: breakTime,
-          );
-        }
-      }
-    } else if (state == AppLifecycleState.resumed) {
-      _notificationManager.cancelNotification(400); // 진행 중인 알림 캔슬
-      // 2. 포그라운드 복귀 시 보정 연산
-      if (_suspendTime != null &&
-          _suspendTimeLeft != null &&
-          _suspendPhase == currentPhase) {
-        final rawDifference = DateTime.now().difference(_suspendTime!);
-        final difference = Duration(seconds: rawDifference.inSeconds);
-        _notificationManager.cancelActiveTimerNotifications(); // 백그라운드 예약 알림 취소
-
-        if (currentPhase == TimerPhase.focusing) {
-          if (difference >= _suspendTimeLeft!) {
-            // 백그라운드 동안 이미 공부 완료 시간이 지난 경우
-            elapsedStudyTime += _suspendTimeLeft!;
-            time = Duration.zero;
-            studyAndBreakTime.add(elapsedStudyTime);
-            elapsedStudyTime = Duration.zero;
-            _timer?.cancel();
-
-            // [NEW] 집중 완료되었으므로 breakReady로 진입하여 랜덤 휴식 룰렛 노출
-            currentPhase = TimerPhase.breakReady;
-            hasFinishedTriggered = true;
-            breakTime = getRandomDuration(minBreakTime, maxBreakTime);
-            currentBreakDuration = breakTime;
-
-            // 백그라운드에서 집중이 끝났다면 초과 경과 시간만큼 휴식 시간을 차감하고
-            // 앱 복귀 시 바로 휴식을 이어간다.
-            final remainingOverTime = difference - _suspendTimeLeft!;
-            if (breakTime > remainingOverTime) {
-              breakTime -= remainingOverTime;
-              elapsedBreakTime += remainingOverTime;
-              startBreakTime();
-            } else {
-              // 휴식 시간까지 모두 끝난 경우
-              elapsedBreakTime += breakTime;
-              breakTime = Duration.zero;
-              studyAndBreakTime.add(elapsedBreakTime);
-              elapsedBreakTime = Duration.zero;
-
-              // 휴식 이후 새 집중은 사용자 확인 전 자동 시작하지 않는다.
-              time = targetStudyTime;
-              currentPhase = TimerPhase.pausedFocus;
-              hasFinishedTriggered = true;
-              notifyListeners();
-            }
-          } else {
-            // 시간 보정 적용 후 타이머 계속 진행
-            time = _suspendTimeLeft! - difference;
-            elapsedStudyTime += difference;
-            startStudy();
-          }
-        } else if (currentPhase == TimerPhase.breaking) {
-          if (difference >= _suspendTimeLeft!) {
-            // 백그라운드 동안 이미 쉬는 시간이 다 끝난 경우
-            elapsedBreakTime += _suspendTimeLeft!;
-            breakTime = Duration.zero;
-
-            studyAndBreakTime.add(elapsedBreakTime);
-            elapsedBreakTime = Duration.zero;
-
-            // 휴식 이후 새 집중은 사용자 확인 전 자동 시작하지 않는다.
-            time = targetStudyTime;
-            currentPhase = TimerPhase.pausedFocus;
-            hasFinishedTriggered = true;
-            notifyListeners();
-          } else {
-            // 시간 보정 적용 후 휴식 타이머 계속 진행
-            breakTime = _suspendTimeLeft! - difference;
-            elapsedBreakTime += difference;
-            startBreakTime();
-          }
-        }
-      }
-      // 상태 초기화
-      _suspendTime = null;
-      _suspendTimeLeft = null;
-      _suspendPhase = null;
+      _enterBackground();
+    } else if (state == AppLifecycleState.resumed && _isInBackground) {
+      _isInBackground = false;
+      _queueNotifications(_notificationManager.cancelActiveTimerNotifications);
+      _catchUp();
       notifyListeners();
     }
+  }
+
+  /// 백그라운드에서는 코드가 멈추므로, 앞으로 일어날 전환을 알림으로 미리 예약한다.
+  void _enterBackground() {
+    _isInBackground = true;
+    // 설정 화면에서 토글이 바뀌었을 수 있으므로 이미 열린 박스에서 최신값 동기 갱신
+    _refreshRealtimeNotiFlag();
+    if (!realtimeNotificationEnabled) _liveActivityManager.stopLiveActivity();
+    // 룰렛을 보여 주던 중이면 휴식이 시작된 것으로 본다.
+    if (currentPhase == TimerPhase.breakReady) startBreakTime();
+    _timer?.cancel();
+    // 대기, 일시정지, 완료 상태에서는 예정된 전환이 없다.
+    if (_phaseDeadline == null) return;
+
+    final isFocusing = currentPhase == TimerPhase.focusing;
+    final reachesGoal = isFocusing && _reachesGoalAtDeadline();
+    final remaining = _remaining();
+    final plannedBreak = _plannedBreak;
+    _queueNotifications(() async {
+      if (isFocusing) {
+        await _notificationManager.scheduleAlarmNotification(
+          id: 101,
+          title: reachesGoal ? _goalReachedTitle : _breakStartTitle,
+          body: reachesGoal ? _goalReachedBody : _breakStartBody,
+          delay: remaining,
+        );
+      }
+      if (!reachesGoal) {
+        await _notificationManager.scheduleAlarmNotification(
+          id: 201,
+          title: _breakEndTitle,
+          body: "쉬는 시간이 완료되었습니다. 다시 한번 힘을 내어 시작해봅시다!",
+          delay: isFocusing ? remaining + plannedBreak : remaining,
+        );
+      }
+      // 진행 상황 실시간 지속형 알림 발행 (사용자가 실시간 알림 허용 시에만)
+      if (realtimeNotificationEnabled) {
+        await _notificationManager.showOngoingTimerNotification(
+          id: 400,
+          title: isFocusing ? "몰입 집중 진행 중 🔥" : "랜덤 휴식 진행 중 ☕",
+          body: isFocusing ? "남은 집중 시간:" : "남은 휴식 시간:",
+          remaining: remaining,
+        );
+      }
+    });
+  }
+
+  /// 멈춰 있던 동안 지난 시간을 반영하고, 아직 진행 중이면 시계를 다시 돌린다.
+  void _catchUp({bool isRestoring = false}) {
+    final deadline = _phaseDeadline;
+    if (deadline == null) return;
+    ++_timerGeneration;
+    final wasFocusing = currentPhase == TimerPhase.focusing;
+    final next = catchUpTimer(
+      isFocusing: wasFocusing,
+      deadline: deadline,
+      plannedBreak: _plannedBreak,
+      reachesGoal: wasFocusing && _reachesGoalAtDeadline(),
+      now: _now(),
+    );
+    final focusEnded = wasFocusing && next.phase != TimerPhase.focusing;
+    if (focusEnded) {
+      _closeFocus();
+      if (next.phase != TimerPhase.completed) {
+        currentBreakDuration = _plannedBreak;
+        _phaseBaseElapsed = Duration.zero;
+        _phaseBaseRemaining = _plannedBreak;
+      }
+    }
+    currentPhase = next.phase;
+    _phaseDeadline = next.deadline;
+
+    if (next.deadline != null) {
+      _applyRemaining(_remaining());
+      _scheduleTick();
+      if (focusEnded || isRestoring) _showLiveActivity();
+      return;
+    }
+    _timer?.cancel();
+    _liveActivityManager.stopLiveActivity();
+    hasFinishedTriggered = true;
+    if (next.phase == TimerPhase.completed) return;
+    // 휴식까지 끝났다.
+    studyAndBreakTime.add(_phaseBaseElapsed + _phaseBaseRemaining);
+    breakTime = Duration.zero;
+    elapsedBreakTime = Duration.zero;
+    time = targetStudyTime;
+  }
+
+  /// 예약과 취소가 겹쳐 지난 알림이 남지 않도록 순서대로 처리한다.
+  void _queueNotifications(Future<void> Function() action) {
+    _notificationTail = _notificationTail.then((_) => action()).onError(
+      (error, _) {
+        debugPrint('[Timer] 알림 처리 실패: $error');
+      },
+    );
   }
 
   // --- 기존의 데이터 관리 및 문자열 유틸 함수 유지 ---

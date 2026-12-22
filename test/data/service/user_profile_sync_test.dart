@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/data/service/user_profile_sync.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
@@ -64,6 +64,26 @@ void main() {
     });
   });
 
+  test('새 기기에서는 서버의 젬과 경험치를 복원하고 기존 기기의 값은 지킨다', () async {
+    const server = {'gems': 80, 'exp': 300, 'streak': 4, 'nickname': '서버'};
+    await box.put('moldo_gems', 5);
+
+    await resolveUserProfile(box: box, serverProfile: server);
+
+    expect(box.get('moldo_gems'), 5);
+    expect(box.get('garden_exp'), 300);
+    expect(box.get('current_streak'), 4);
+  });
+
+  test('서버에 기본 닉네임만 있으면 소셜 이름을 쓴다', () async {
+    final profile = await resolveUserProfile(
+      box: box,
+      socialNickname: '애플 이름',
+      serverProfile: const {'nickname': '몰두 사용자'},
+    );
+    expect(profile.nickname, '애플 이름');
+  });
+
   test('진행 레벨은 캐릭터 에셋의 최대 단계보다 높아도 보존한다', () async {
     await box.put('garden_level', 12);
 
@@ -98,9 +118,7 @@ void main() {
       synchronizeUserProfileData(
         box: box,
         uid: 'user-1',
-        currentDisplayName: null,
         socialNickname: null,
-        updateDisplayName: (_) async {},
         socialService: service,
       ),
       throwsStateError,

@@ -1,4 +1,4 @@
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/timer/reward_engine.dart';
 
 class RewardLedgerRepository {

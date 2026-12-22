@@ -3,12 +3,11 @@ import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/current_user.dart';
 
 void main() {
-  test('Firebase가 초기화되지 않으면 로컬 사용자로 대체한다', () {
-    isFirebaseInitialized = false;
+  test('서버가 초기화되지 않으면 로컬 사용자로 대체한다', () {
+    isBackendReady = false;
 
-    expect(currentFirebaseUser, isNull);
+    expect(currentAuthUser, isNull);
     expect(currentUserUid, 'local_test_user');
     expect(currentUserDisplayName, '몰두 사용자');
-    expect(currentUserPhotoUrl, isNull);
   });
 }

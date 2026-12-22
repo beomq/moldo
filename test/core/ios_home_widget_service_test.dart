@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
 import 'package:moldo/data/model/study_data.dart';
@@ -439,7 +439,6 @@ void main() {
       platform.blockNextRead();
       final viewModel = MyPageViewModel(
         userUid: () => 'user-1',
-        authDisplayNameUpdater: (_) async {},
         socialServiceFactory: () => _SuccessfulProfileService(),
       );
 

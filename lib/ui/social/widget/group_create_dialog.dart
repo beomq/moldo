@@ -91,13 +91,13 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
     final service = SocialServiceFactory.create();
 
     try {
-      await service.createGroup(newGroup).timeout(const Duration(seconds: 5));
+      final createdCode = await service.createGroup(newGroup);
 
       if (mounted) {
         AppToast.show(
           context,
           _isApprovalRequired
-              ? '모임방이 개설되었습니다! (초대코드: $inviteCode)'
+              ? '모임방이 개설되었습니다! (초대코드: $createdCode)'
               : '공개 모임방이 개설되었습니다!',
           type: AppToastType.success,
         );

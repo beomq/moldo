@@ -1,0 +1,57 @@
+# 모든 브랜치의 푸시를 검사한다. 배포 전에는 release.yaml이 같은 검사를 다시 부른다.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore:
+      - 'docs/**'
+      - 'store-assets/**'
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-flutter
+
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test integration_test scripts
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Test
+        run: flutter test --coverage
+
+      - name: Check timer coverage
+        run: dart run scripts/check_coverage.dart lib/timer/ 20
+
+  supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: supabase/tests
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: supabase/tests/package-lock.json
+
+      - run: npm ci
+
+      - name: Test migrations and permissions
+        run: npm test

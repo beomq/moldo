@@ -66,7 +66,7 @@ class _SegaCardState extends State<SegaCard> {
               width: SegaSpacing.borderDefault,
             ),
       ),
-      child: widget.child,
+      child: Material(type: MaterialType.transparency, child: widget.child),
     );
 
     if (widget.shadow) {

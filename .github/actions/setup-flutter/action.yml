@@ -1,0 +1,19 @@
+# .fvmrc에 적힌 Flutter를 설치하고 패키지를 받는다.
+name: Set up Flutter
+description: Install the Flutter version pinned in .fvmrc and fetch packages
+
+runs:
+  using: composite
+  steps:
+    - id: fvmrc
+      shell: bash
+      run: echo "version=$(jq -er .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+
+    - uses: subosito/flutter-action@v2
+      with:
+        flutter-version: ${{ steps.fvmrc.outputs.version }}
+        channel: stable
+        cache: true
+
+    - shell: bash
+      run: flutter pub get --enforce-lockfile

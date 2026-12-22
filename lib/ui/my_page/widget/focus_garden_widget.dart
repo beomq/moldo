@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/admin_access.dart';
 import 'package:moldo/core/current_user.dart';
@@ -62,7 +62,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   void initState() {
     super.initState();
     _adminAccessProvider =
-        widget.adminAccessProvider ?? const FirebaseAvatarAdminAccessProvider();
+        widget.adminAccessProvider ?? const SupabaseAvatarAdminAccessProvider();
     _avatarShopRepository =
         widget.avatarShopRepository ?? AvatarShopRepository();
     _initHive();
@@ -157,16 +157,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     _settingsBox.put('moldo_gems', currentGems + rewardGems);
     _settingsBox.put('quest_claimed_$questNum', true);
 
-    // [NEW] Firestore 유저 데이터 실시간 서버 싱크 (SSOT)
-    try {
-      final socialService = SocialServiceFactory.create();
-      socialService.updateUserProfile(
-        currentUserUid,
-        gems: currentGems + rewardGems,
-      );
-    } catch (e) {
-      debugPrint('[ServerSync] 퀘스트 보상 Firestore 동기화 실패: $e');
-    }
+    unawaited(_pushGems(currentGems + rewardGems));
 
     _loadState();
 
@@ -177,6 +168,16 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
           : 'Claimed 💎 $rewardGems for daily quest!',
       type: AppToastType.success,
     );
+  }
+
+  /// 실패해도 로컬 잔액이 기준이며, 다음 실행의 프로필 동기화가 다시 올린다.
+  Future<void> _pushGems(int gems) async {
+    try {
+      await SocialServiceFactory.create()
+          .updateUserProfile(currentUserUid, gems: gems);
+    } on Object catch (error) {
+      debugPrint('[ServerSync] 젬 동기화 보류: $error');
+    }
   }
 
   // 젬 상점 모달 팝업
@@ -340,18 +341,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                                             await _settingsBox.put(
                                                 'current_theme', itemKey);
 
-                                            // [NEW] Firestore 유저 데이터 실시간 서버 싱크 (SSOT)
-                                            try {
-                                              final socialService =
-                                                  SocialServiceFactory.create();
-                                              socialService.updateUserProfile(
-                                                currentUserUid,
-                                                gems: updatedGems,
-                                              );
-                                            } catch (e) {
-                                              debugPrint(
-                                                  '[ServerSync] 상점 구매 젬 차감 Firestore 동기화 실패: $e');
-                                            }
+                                            unawaited(_pushGems(updatedGems));
 
                                             setModalState(() {
                                               _gems = updatedGems;

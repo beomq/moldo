@@ -1,33 +1,22 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:math';
 
-import 'package:crypto/crypto.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:moldo/core/constants.dart';
-import 'package:moldo/core/apple_sign_in_credential.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/mock_auth_session.dart';
-import 'package:moldo/core/social_login_profile.dart';
-import 'package:moldo/data/service/user_profile_sync.dart';
+import 'package:moldo/core/social_auth_service.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
+import 'package:moldo/ui/auth/signed_in_home.dart';
 import 'package:moldo/ui/tab_page.dart';
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:sign_in_with_apple/sign_in_with_apple.dart';
-import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart' as kakao;
-import 'package:flutter_naver_login/flutter_naver_login.dart';
-import 'package:flutter_naver_login/interface/types/naver_login_status.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/utils/responsive.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
-
-enum SocialLoginProvider { google, kakao, naver, apple }
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key, this.onRetry});
@@ -45,9 +34,9 @@ class AuthGate extends StatelessWidget {
       );
     }
 
-    if (!isFirebaseInitialized) {
+    if (!isBackendReady) {
       return Scaffold(
-        key: const Key('firebase-bootstrap-blocked'),
+        key: const Key('backend-bootstrap-blocked'),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(SegaSpacing.xl),
@@ -67,7 +56,7 @@ class AuthGate extends StatelessWidget {
                 ),
                 const SizedBox(height: SegaSpacing.lg),
                 ElevatedButton(
-                  key: const Key('firebase-bootstrap-retry'),
+                  key: const Key('backend-bootstrap-retry'),
                   onPressed: onRetry,
                   child: const Text('다시 시도'),
                 ),
@@ -78,23 +67,54 @@ class AuthGate extends StatelessWidget {
       );
     }
 
-    final cachedUser = FirebaseAuth.instance.currentUser;
-    return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
-      initialData: cachedUser,
-      builder: (context, snapshot) {
-        if (snapshot.hasData) {
-          return const TabPage();
-        }
+    return const _RemoteAuthGate();
+  }
+}
 
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const _AuthGateLoadingScreen();
-        }
+/// Supabase 로그인 상태에 따라 로그인 화면과 앱 본문을 바꾼다.
+class _RemoteAuthGate extends StatefulWidget {
+  const _RemoteAuthGate();
 
-        return const GlassmorphicLoginScreen();
-      },
+  @override
+  State<_RemoteAuthGate> createState() => _RemoteAuthGateState();
+}
+
+class _RemoteAuthGateState extends State<_RemoteAuthGate> {
+  String? _uid = currentAuthUser?.id;
+  late final StreamSubscription<AuthState> _subscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = Supabase.instance.client.auth.onAuthStateChange.listen(
+      (state) => _onUserChanged(state.session?.user.id),
+      // 오프라인에서 토큰을 갱신하지 못한 경우 등. 저장된 세션은 유지된다.
+      onError: (Object error) => debugPrint('[Auth] $error'),
     );
   }
+
+  void _onUserChanged(String? uid) {
+    if (uid == _uid || !mounted) return;
+    setState(() => _uid = uid);
+    // 이전 사용자의 설정 화면이나 모임방이 위에 남지 않게 한다.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_uid) {
+        final uid? => SignedInHome(key: ValueKey(uid), uid: uid),
+        null => const GlassmorphicLoginScreen(),
+      };
 }
 
 class _MockLoginScreen extends StatelessWidget {
@@ -131,38 +151,6 @@ class _MockLoginScreen extends StatelessWidget {
   }
 }
 
-class _AuthGateLoadingScreen extends StatelessWidget {
-  const _AuthGateLoadingScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    return Scaffold(
-      backgroundColor: c.neutralPrimary,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(
-                color: c.tertiaryBrand,
-                strokeWidth: 2.5,
-              ),
-            ),
-            const SizedBox(height: SegaSpacing.sm),
-            Text(
-              '몰두 리듬을 불러오는 중...',
-              style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class GlassmorphicLoginScreen extends StatefulWidget {
   const GlassmorphicLoginScreen({super.key});
 
@@ -172,12 +160,7 @@ class GlassmorphicLoginScreen extends StatefulWidget {
 }
 
 class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
-  final _auth = FirebaseAuth.instance;
-  static const String _googleWebClientId = String.fromEnvironment(
-    'GOOGLE_WEB_CLIENT_ID',
-    defaultValue:
-        '885231111892-lfucq2ki00rlda8jbfbfor8atn2qglmr.apps.googleusercontent.com',
-  );
+  final _authService = SocialAuthService();
   SocialLoginProvider? _activeProvider;
 
   void _beginLogin(SocialLoginProvider provider) {
@@ -194,64 +177,10 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
     AppToast.show(context, message, type: AppToastType.error);
   }
 
-  // 소셜 로그인 처리 성공 후 Firebase 통합 연동
-  Future<void> _signInWithSocial({
-    required String providerName,
-    required String socialUid,
-    required String email,
-    SocialLoginProfile profile = const SocialLoginProfile(),
-    AuthCredential? credential,
-  }) async {
-    UserCredential result;
-    if (credential != null) {
-      result = await _auth.signInWithCredential(credential);
-    } else {
-      final virtualEmail =
-          "${providerName.toLowerCase()}_$socialUid@moldo.login";
-      final virtualPassword = "moldo_social_pass_$socialUid";
-      try {
-        result = await _auth.signInWithEmailAndPassword(
-          email: virtualEmail,
-          password: virtualPassword,
-        );
-      } on FirebaseAuthException catch (e) {
-        if (e.code == 'user-not-found' ||
-            e.code == 'invalid-credential' ||
-            e.code == 'invalid-email') {
-          result = await _auth.createUserWithEmailAndPassword(
-            email: virtualEmail,
-            password: virtualPassword,
-          );
-        } else {
-          rethrow;
-        }
-      }
-    }
-
-    final user = result.user;
-    if (user != null) {
-      await synchronizeUserProfile(
-        user: user,
-        socialNickname: profile.displayName,
-      );
-    }
-  }
-
   void _showSocialLoginFailure(String providerName) {
     _showErrorSnackBar(
       '$providerName 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.',
     );
-  }
-
-  /// Apple 로그인 재생 공격을 막기 위한 일회용 난수.
-  String _generateNonce([int length = 32]) {
-    const charset =
-        '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
-    final random = Random.secure();
-    return List.generate(
-      length,
-      (_) => charset[random.nextInt(charset.length)],
-    ).join();
   }
 
   /// 소셜 로그인 실패 원인을 Sentry와 콘솔에 남긴다.
@@ -271,154 +200,28 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
     );
   }
 
-  // 1. Google 로그인
-  Future<void> _loginWithGoogle() async {
-    _beginLogin(SocialLoginProvider.google);
+  Future<void> _login(SocialLoginProvider provider, String label) async {
+    _beginLogin(provider);
     try {
-      final googleSignIn = GoogleSignIn(
-        scopes: const ['email', 'profile'],
-        serverClientId: _googleWebClientId,
-      );
-      final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
-      if (googleUser == null) {
-        return;
-      }
-
-      final GoogleSignInAuthentication googleAuth =
-          await googleUser.authentication;
-      final AuthCredential credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
-        idToken: googleAuth.idToken,
-      );
-
-      await _signInWithSocial(
-        providerName: 'Google',
-        socialUid: googleUser.id,
-        email: googleUser.email,
-        credential: credential,
-      );
-    } on PlatformException catch (e, stackTrace) {
-      _reportSocialLoginError('Google', e, stackTrace);
-      _showErrorSnackBar(_describeGoogleSignInError(e));
-    } catch (e, stackTrace) {
-      _reportSocialLoginError('Google', e, stackTrace);
-      _showSocialLoginFailure('Google');
+      await _authService.signIn(provider);
+    } on SocialLoginCancelled {
+      // 사용자가 직접 닫았으므로 알리지 않는다.
+    } on Object catch (error, stackTrace) {
+      _reportSocialLoginError(provider.name, error, stackTrace);
+      if (mounted) _showSocialLoginFailure(label);
     } finally {
       _finishLogin();
     }
   }
 
-  String _describeGoogleSignInError(PlatformException e) {
-    if (e.code == 'network_error') {
-      return 'Google 로그인에 실패했습니다. 네트워크 연결을 확인해 주세요.';
-    }
-    return 'Google 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.';
-  }
+  Future<void> _loginWithGoogle() =>
+      _login(SocialLoginProvider.google, 'Google');
 
-  // 2. Kakao 로그인
-  Future<void> _loginWithKakao() async {
-    _beginLogin(SocialLoginProvider.kakao);
-    try {
-      final isInstalled = await kakao.isKakaoTalkInstalled();
-      if (isInstalled) {
-        await kakao.UserApi.instance.loginWithKakaoTalk();
-      } else {
-        await kakao.UserApi.instance.loginWithKakaoAccount();
-      }
+  Future<void> _loginWithKakao() => _login(SocialLoginProvider.kakao, '카카오');
 
-      final user = await kakao.UserApi.instance.me();
-      await _signInWithSocial(
-        providerName: 'Kakao',
-        socialUid: user.id.toString(),
-        email: user.kakaoAccount?.email ?? '',
-        profile: SocialLoginProfile(
-          displayName: user.kakaoAccount?.profile?.nickname,
-          photoUrl: user.kakaoAccount?.profile?.profileImageUrl,
-        ),
-      );
-    } catch (e, stackTrace) {
-      _reportSocialLoginError('Kakao', e, stackTrace);
-      _showSocialLoginFailure('카카오');
-    } finally {
-      _finishLogin();
-    }
-  }
+  Future<void> _loginWithApple() => _login(SocialLoginProvider.apple, 'Apple');
 
-  // 3. Apple 로그인
-  Future<void> _loginWithApple() async {
-    _beginLogin(SocialLoginProvider.apple);
-    try {
-      final rawNonce = _generateNonce();
-      final credential = await SignInWithApple.getAppleIDCredential(
-        scopes: [
-          AppleIDAuthorizationScopes.email,
-          AppleIDAuthorizationScopes.fullName,
-        ],
-        nonce: sha256.convert(utf8.encode(rawNonce)).toString(),
-      );
-
-      final identityToken = credential.identityToken;
-      if (identityToken == null) {
-        throw FirebaseAuthException(
-          code: 'missing-identity-token',
-          message: 'Apple에서 ID 토큰을 받지 못했습니다.',
-        );
-      }
-      final firebaseCredential = createAppleFirebaseCredential(
-        idToken: identityToken,
-        rawNonce: rawNonce,
-        givenName: credential.givenName,
-        familyName: credential.familyName,
-      );
-
-      await _signInWithSocial(
-        providerName: 'Apple',
-        socialUid: credential.userIdentifier ?? 'apple_user',
-        email: credential.email ?? '',
-        profile: SocialLoginProfile(
-          displayName: [
-            credential.givenName,
-            credential.familyName,
-          ].whereType<String>().join(' '),
-        ),
-        credential: firebaseCredential,
-      );
-    } on FirebaseAuthException catch (e, stackTrace) {
-      _reportSocialLoginError('Apple', e, stackTrace);
-      _showErrorSnackBar('Apple 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.');
-    } catch (e, stackTrace) {
-      _reportSocialLoginError('Apple', e, stackTrace);
-      _showSocialLoginFailure('Apple');
-    } finally {
-      _finishLogin();
-    }
-  }
-
-  // 4. Naver 로그인
-  Future<void> _loginWithNaver() async {
-    _beginLogin(SocialLoginProvider.naver);
-    try {
-      final result = await FlutterNaverLogin.logIn();
-      if (result.status != NaverLoginStatus.loggedIn) {
-        return;
-      }
-
-      await _signInWithSocial(
-        providerName: 'Naver',
-        socialUid: result.account?.id ?? 'naver_user',
-        email: result.account?.email ?? '',
-        profile: SocialLoginProfile(
-          displayName: result.account?.nickname ?? result.account?.name,
-          photoUrl: result.account?.profileImage,
-        ),
-      );
-    } catch (e, stackTrace) {
-      _reportSocialLoginError('Naver', e, stackTrace);
-      _showSocialLoginFailure('네이버');
-    } finally {
-      _finishLogin();
-    }
-  }
+  Future<void> _loginWithNaver() => _login(SocialLoginProvider.naver, '네이버');
 
   @override
   Widget build(BuildContext context) {

@@ -5,13 +5,11 @@ class SentryService {
   static Future<void> init({
     required String dsn,
     required String environment,
-    required String release,
   }) async {
     await SentryFlutter.init(
       (options) {
         options.dsn = dsn;
         options.environment = environment;
-        options.release = release;
         options.tracesSampleRate = 0.1;
         options.attachScreenshot = false;
       },

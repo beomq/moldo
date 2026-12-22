@@ -8,7 +8,7 @@ import 'package:moldo/core/theme/app_text_styles.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/utils/content_filter.dart';
@@ -20,6 +20,7 @@ import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/ui/widget/section_label.dart';
 import 'package:moldo/ui/widget/app_chip.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
+import 'package:moldo/ui/widget/live_stream_builder.dart';
 import 'package:moldo/ui/social/widget/group_form/weekday_selector.dart';
 import 'package:moldo/ui/social/widget/group_form/meet_time_selector.dart';
 import 'package:moldo/ui/social/widget/group_form/focus_goal_time_selector.dart';
@@ -28,6 +29,23 @@ import 'package:moldo/ui/social/widget/mate_profile_dialog.dart';
 import 'package:moldo/ui/my_page/widget/avatar_preview.dart';
 import 'package:moldo/ui/social/widget/group_create_dialog.dart';
 import 'package:moldo/ui/settings/game_zone_screen.dart';
+
+/// 서버 요청을 실행하고 실패하면 이유를 토스트로 알린다. 성공 여부를 반환한다.
+Future<bool> runSocialAction(
+  BuildContext context,
+  Future<void> Function() action,
+) async {
+  try {
+    await action();
+    return true;
+  } on Object catch (error) {
+    debugPrint('[Social] 요청 실패: $error');
+    if (context.mounted) {
+      AppToast.show(context, '$error', type: AppToastType.error);
+    }
+    return false;
+  }
+}
 
 class SocialFeedScreen extends StatefulWidget {
   final VoidCallback? onGameTabRequested;
@@ -162,81 +180,87 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
 
   /// 1. 모임 둘러보기 (Explore) 탭
   Widget _buildExploreTab() {
-    return StreamBuilder<List<MoldoGroup>>(
-      stream: _socialService.getGroupsStream(category: _selectedCategory),
+    return LiveStreamBuilder<List<MoldoGroup>>(
+      queryKey: _selectedCategory,
+      create: () => _socialService.getGroupsStream(category: _selectedCategory),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (!snapshot.hasData) {
           return Center(
               child: CircularProgressIndicator(color: _c.tertiaryBrandStrong));
         }
-        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+        if (snapshot.data!.isEmpty) {
           return _buildEmptyWidget('탐색할 모임이 없습니다.');
         }
 
         final groups = snapshot.data!;
 
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: groups.length,
-          itemBuilder: (context, index) {
-            final group = groups[index];
-            final isJoined = group.members.contains(_myUid);
-            final isWaiting = group.waitingMembers.contains(_myUid);
+        return RefreshIndicator(
+            onRefresh: _socialService.refreshGroups,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              itemCount: groups.length,
+              itemBuilder: (context, index) {
+                final group = groups[index];
+                final isJoined = group.members.contains(_myUid);
+                final isWaiting = group.waitingMembers.contains(_myUid);
 
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _GroupCard(
-                group: group,
-                isJoined: isJoined,
-                isWaiting: isWaiting,
-                onJoinTap: () => _handleGroupJoin(group),
-                onEnterTap: () => _enterGroup(group),
-              ),
-            );
-          },
-        );
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _GroupCard(
+                    group: group,
+                    isJoined: isJoined,
+                    isWaiting: isWaiting,
+                    onJoinTap: () => _handleGroupJoin(group),
+                    onEnterTap: () => _enterGroup(group),
+                  ),
+                );
+              },
+            ));
       },
     );
   }
 
   /// 2. 내 모임 탭
   Widget _buildMyGroupsTab() {
-    return StreamBuilder<List<MoldoGroup>>(
-      stream: _socialService.getGroupsStream(category: _selectedCategory),
+    return LiveStreamBuilder<List<MoldoGroup>>(
+      queryKey: _myUid,
+      create: () => _socialService.getMyGroupsStream(_myUid),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (!snapshot.hasData) {
           return Center(
               child: CircularProgressIndicator(color: _c.tertiaryBrandStrong));
         }
-        if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return _buildEmptyWidget('참여 중인 모임이 없습니다.');
-        }
 
-        final allGroups = snapshot.data!;
-        final myGroups =
-            allGroups.where((g) => g.members.contains(_myUid)).toList();
+        final myGroups = snapshot.data!
+            .where((g) =>
+                _selectedCategory == '전체' || g.category == _selectedCategory)
+            .toList();
 
         if (myGroups.isEmpty) {
           return _buildEmptyWidget('가입한 모임방이 없습니다.\n상단 탭에서 모임을 찾아 가입해 보세요!');
         }
 
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: myGroups.length,
-          itemBuilder: (context, index) {
-            final group = myGroups[index];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _GroupCard(
-                group: group,
-                isJoined: true,
-                isWaiting: false,
-                onJoinTap: () {},
-                onEnterTap: () => _enterGroup(group),
-              ),
-            );
-          },
-        );
+        return RefreshIndicator(
+            onRefresh: _socialService.refreshGroups,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              itemCount: myGroups.length,
+              itemBuilder: (context, index) {
+                final group = myGroups[index];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _GroupCard(
+                    group: group,
+                    isJoined: true,
+                    isWaiting: false,
+                    onJoinTap: () {},
+                    onEnterTap: () => _enterGroup(group),
+                  ),
+                );
+              },
+            ));
       },
     );
   }
@@ -314,7 +338,11 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
 
     if (!group.isApprovalRequired) {
       // 1) 공개방 -> 즉시 가입
-      _socialService.joinGroupDirectly(group.groupId, _myUid);
+      final joined = await runSocialAction(
+        context,
+        () => _socialService.joinGroupDirectly(group.groupId, _myUid),
+      );
+      if (!joined || !mounted) return;
       AppToast.show(context, '${group.groupName}에 성공적으로 가입되었습니다! 🎉',
           type: AppToastType.success);
       setState(() {});
@@ -332,8 +360,11 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
               variant: SegaButtonVariant.ghost,
               onPressed: () async {
                 Navigator.pop(context);
-                await _socialService.requestJoinGroup(group.groupId, _myUid);
-                if (mounted) {
+                final requested = await runSocialAction(
+                  this.context,
+                  () => _socialService.requestJoinGroup(group.groupId, _myUid),
+                );
+                if (requested && mounted) {
                   AppToast.show(this.context, '가입 신청을 본냈습니다. 방장의 승인을 기다려주세요.',
                       type: AppToastType.success);
                   setState(() {});
@@ -347,9 +378,13 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
                 final code = inviteController.text.trim();
                 if (code.isEmpty) return;
 
-                final success =
-                    await _socialService.joinGroupByInviteCode(code, _myUid);
-                if (mounted) {
+                var success = false;
+                final completed = await runSocialAction(
+                  this.context,
+                  () async => success = await _socialService
+                      .joinGroupByInviteCode(group.groupId, code, _myUid),
+                );
+                if (completed && mounted) {
                   Navigator.pop(this.context);
                   if (success) {
                     AppToast.show(
@@ -560,12 +595,12 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
   late TabController _detailTabController;
   final _guestbookController = TextEditingController();
   int _selectedGameTabIndex = 0;
+  bool _didPromptReminder = false;
 
   @override
   void initState() {
     super.initState();
     _detailTabController = TabController(length: 5, vsync: this);
-    _checkMeetTimeAndPromptReminders();
   }
 
   @override
@@ -578,37 +613,35 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
   SegaColorTokens get _c =>
       SegaColorTokens.forBrightness(Theme.of(context).brightness);
 
-  void _checkMeetTimeAndPromptReminders() async {
-    try {
-      final groupStream =
-          widget.socialService.getGroupDetailStream(widget.groupId);
-      final group = await groupStream.first;
-      if (group.meetTime == 'none' ||
-          !isMeetDayToday(group.meetDays, DateTime.now())) {
-        return;
+  /// 입장 후 처음 받은 모임 정보로 약속 시각이 가까운지 한 번만 알린다.
+  void _promptMeetReminderOnce(MoldoGroup group) {
+    if (_didPromptReminder) return;
+    _didPromptReminder = true;
+    if (group.meetTime == 'none' ||
+        !isMeetDayToday(group.meetDays, DateTime.now())) {
+      return;
+    }
+
+    final parts = group.meetTime.split(':');
+    if (parts.length != 2) return;
+    final hour = int.tryParse(parts[0]) ?? 0;
+    final minute = int.tryParse(parts[1]) ?? 0;
+
+    final now = DateTime.now();
+    final meetDateTime = DateTime(now.year, now.month, now.day, hour, minute);
+    final difference = meetDateTime.difference(now).inMinutes;
+
+    if (!group.checkedInMembers.contains(widget.myUid)) {
+      if (difference >= -10 && difference <= 5) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            AppToast.show(context,
+                '⏰ 모임 약속 리마인더 알림\n약속 시각 [${group.meetTime}] 임박! 지각 벌금 💎${group.penaltyGems}이 부과될 수 있으니 얼른 출석하세요!',
+                type: AppToastType.error);
+          }
+        });
       }
-
-      final parts = group.meetTime.split(':');
-      if (parts.length != 2) return;
-      final hour = int.tryParse(parts[0]) ?? 0;
-      final minute = int.tryParse(parts[1]) ?? 0;
-
-      final now = DateTime.now();
-      final meetDateTime = DateTime(now.year, now.month, now.day, hour, minute);
-      final difference = meetDateTime.difference(now).inMinutes;
-
-      if (!group.checkedInMembers.contains(widget.myUid)) {
-        if (difference >= -10 && difference <= 5) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) {
-              AppToast.show(context,
-                  '⏰ 모임 약속 리마인더 알림\n약속 시각 [${group.meetTime}] 임박! 지각 벌금 💎${group.penaltyGems}이 부과될 수 있으니 얼른 출석하세요!',
-                  type: AppToastType.error);
-            }
-          });
-        }
-      }
-    } catch (_) {}
+    }
   }
 
   void _showGroupSettingsDialog(MoldoGroup group) {
@@ -640,17 +673,20 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                   variant: SegaButtonVariant.brand,
                   onPressed: () async {
                     Navigator.pop(context);
-                    await widget.socialService.updateGroupSettings(
-                      group.groupId,
-                      name: nameController.text.trim(),
-                      description: descController.text.trim(),
-                      meetTime: selectedMeetTime,
-                      penaltyGems: selectedPenalty,
-                      meetDays: selectedMeetDays,
-                      targetStudySeconds: selectedGoalSeconds,
-                      focusSchedules: selectedFocusSchedules,
+                    final saved = await runSocialAction(
+                      this.context,
+                      () => widget.socialService.updateGroupSettings(
+                        group.groupId,
+                        name: nameController.text.trim(),
+                        description: descController.text.trim(),
+                        meetTime: selectedMeetTime,
+                        penaltyGems: selectedPenalty,
+                        meetDays: selectedMeetDays,
+                        targetStudySeconds: selectedGoalSeconds,
+                        focusSchedules: selectedFocusSchedules,
+                      ),
                     );
-                    if (mounted) {
+                    if (saved && mounted) {
                       AppToast.show(this.context, '모임 설정 및 규칙이 변경되었습니다.',
                           type: AppToastType.success);
                     }
@@ -765,8 +801,9 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
           // 방장이면서 다른 멤버가 있는 경우 -> 위임하고 나가기 필요
           String? selectedMemberUid;
 
-          return StreamBuilder<List<MateStatus>>(
-            stream:
+          return LiveStreamBuilder<List<MateStatus>>(
+            queryKey: group.members.join(','),
+            create: () =>
                 widget.socialService.getGroupMembersStatusStream(group.members),
             builder: (context, snapshot) {
               final List<MateStatus> mates = snapshot.data ?? [];
@@ -960,14 +997,17 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
     final cleanedText = ContentFilter.cleanText(text);
 
     final myNickname = currentUserDisplayName;
-    await widget.socialService.postGuestbookMessage(
-      group.groupId,
-      widget.myUid,
-      myNickname,
-      cleanedText,
+    final posted = await runSocialAction(
+      context,
+      () => widget.socialService.postGuestbookMessage(
+        group.groupId,
+        widget.myUid,
+        myNickname,
+        cleanedText,
+      ),
     );
 
-    if (!mounted) return;
+    if (!posted || !mounted) return;
     _guestbookController.clear();
     FocusScope.of(context).unfocus();
   }
@@ -981,8 +1021,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
-            return StreamBuilder<MoldoGroup>(
-              stream: widget.socialService.getGroupDetailStream(widget.groupId),
+            return LiveStreamBuilder<MoldoGroup>(
+              queryKey: widget.groupId,
+              create: () =>
+                  widget.socialService.getGroupDetailStream(widget.groupId),
               builder: (context, snapshot) {
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
@@ -1122,11 +1164,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                                 children: [
                                                   TextButton(
                                                     onPressed: () async {
-                                                      await widget.socialService
-                                                          .rejectMember(
-                                                              currentGroup
-                                                                  .groupId,
-                                                              waitUid);
+                                                      await runSocialAction(
+                                                        context,
+                                                        () => widget
+                                                            .socialService
+                                                            .rejectMember(
+                                                                currentGroup
+                                                                    .groupId,
+                                                                waitUid),
+                                                      );
                                                       if (!context.mounted) {
                                                         return;
                                                       }
@@ -1156,11 +1202,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                                                           6)),
                                                     ),
                                                     onPressed: () async {
-                                                      await widget.socialService
-                                                          .approveMember(
-                                                              currentGroup
-                                                                  .groupId,
-                                                              waitUid);
+                                                      await runSocialAction(
+                                                        context,
+                                                        () => widget
+                                                            .socialService
+                                                            .approveMember(
+                                                                currentGroup
+                                                                    .groupId,
+                                                                waitUid),
+                                                      );
                                                       if (!context.mounted) {
                                                         return;
                                                       }
@@ -1244,12 +1294,14 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                                   confirmText: '강퇴',
                                                   isDangerous: true,
                                                   onConfirm: () async {
-                                                    await widget.socialService
-                                                        .kickMember(
-                                                            currentGroup
-                                                                .groupId,
-                                                            memberUid);
-                                                    setModalState(() {});
+                                                    await runSocialAction(
+                                                      this.context,
+                                                      () => widget.socialService
+                                                          .kickMember(
+                                                              currentGroup
+                                                                  .groupId,
+                                                              memberUid),
+                                                    );
                                                   },
                                                 );
                                               },
@@ -1274,10 +1326,16 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<MoldoGroup>(
-      stream: widget.socialService.getGroupDetailStream(widget.groupId),
+    return LiveStreamBuilder<MoldoGroup>(
+      queryKey: widget.groupId,
+      create: () => widget.socialService.getGroupDetailStream(widget.groupId),
+      errorBuilder: (context, error, retry) => Scaffold(
+        backgroundColor: _c.dark,
+        appBar: AppBar(backgroundColor: _c.dark, elevation: 0),
+        body: LoadFailureView(message: '$error', onRetry: retry),
+      ),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (!snapshot.hasData) {
           return Scaffold(
             backgroundColor: _c.dark,
             body: Center(
@@ -1285,16 +1343,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                     CircularProgressIndicator(color: _c.tertiaryBrandStrong)),
           );
         }
-        if (!snapshot.hasData) {
-          return Scaffold(
-            backgroundColor: _c.dark,
-            body: Center(
-                child: Text('모임 정보를 찾을 수 없습니다.',
-                    style: TextStyle(color: _c.heading))),
-          );
-        }
-
         final group = snapshot.data!;
+        _promptMeetReminderOnce(group);
         final isCreator = group.creatorUid == widget.myUid;
 
         return Scaffold(
@@ -1617,11 +1667,13 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                               '오늘 출석이 어렵다면 미리 패스를 등록할 수 있어요. 지각 벌금은 면제되고 모임 피드에 공유됩니다.',
                           confirmText: '등록',
                           onConfirm: () async {
-                            await widget.socialService.excuseMemberFromGroup(
-                              group.groupId,
-                              widget.myUid,
+                            await runSocialAction(
+                              this.context,
+                              () => widget.socialService.excuseMemberFromGroup(
+                                group.groupId,
+                                widget.myUid,
+                              ),
                             );
-                            setState(() {});
                           },
                         );
                       },
@@ -1647,21 +1699,25 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                           confirmText: '지각 출석',
                           isDangerous: true,
                           onConfirm: () async {
-                            await widget.socialService.checkInGroup(
-                              group.groupId,
-                              widget.myUid,
-                              isLate: true,
+                            await runSocialAction(
+                              this.context,
+                              () => widget.socialService.checkInGroup(
+                                group.groupId,
+                                widget.myUid,
+                                isLate: true,
+                              ),
                             );
-                            setState(() {});
                           },
                         );
                       } else {
-                        await widget.socialService.checkInGroup(
-                          group.groupId,
-                          widget.myUid,
-                          isLate: false,
+                        await runSocialAction(
+                          context,
+                          () => widget.socialService.checkInGroup(
+                            group.groupId,
+                            widget.myUid,
+                            isLate: false,
+                          ),
                         );
-                        setState(() {});
                       }
                     },
                   ),
@@ -1766,8 +1822,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                   label: '새 소환',
                   variant: SegaButtonVariant.success,
                   size: SegaButtonSize.xs,
-                  onPressed: () =>
-                      widget.socialService.resetBoss(group.groupId),
+                  onPressed: () => runSocialAction(
+                    context,
+                    () => widget.socialService.resetBoss(group.groupId),
+                  ),
                 ),
             ],
           ),
@@ -1990,10 +2048,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                               confirmText: '신고',
                               isDangerous: true,
                               onConfirm: () async {
-                                await widget.socialService
-                                    .reportGuestbookMessage(
-                                        group.groupId, gb['time']);
-                                if (mounted) {
+                                final reported = await runSocialAction(
+                                  this.context,
+                                  () => widget.socialService
+                                      .reportGuestbookMessage(
+                                    group.groupId,
+                                    '${gb['id'] ?? gb['time']}',
+                                  ),
+                                );
+                                if (reported && mounted) {
                                   AppToast.show(this.context, '신고가 접수되었습니다.',
                                       type: AppToastType.success);
                                 }
@@ -2012,8 +2075,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
   }
 
   Widget _buildLiveGrid(MoldoGroup group) {
-    return StreamBuilder<List<MateStatus>>(
-      stream: widget.socialService.getGroupMembersStatusStream(group.members),
+    return LiveStreamBuilder<List<MateStatus>>(
+      queryKey: group.members.join(','),
+      create: () =>
+          widget.socialService.getGroupMembersStatusStream(group.members),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -2056,8 +2121,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
   }
 
   Widget _buildGroupRanking(MoldoGroup group) {
-    return StreamBuilder<List<MateStatus>>(
-      stream: widget.socialService.getGroupMembersStatusStream(group.members),
+    return LiveStreamBuilder<List<MateStatus>>(
+      queryKey: group.members.join(','),
+      create: () =>
+          widget.socialService.getGroupMembersStatusStream(group.members),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -2066,13 +2133,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
 
         // 랭킹 산출 (오늘 획득한 포인트 순)
         final rankedMates = List<MateStatus>.from(mates);
-        // 임시로, mate_status에 moldoPoint가 생성되지 않았을 수 있으므로
-        // `todayFocusMinutes * (mate.reactionCount % 3 + 3)` 와 같이 집중 밀도 기반으로 Mock 몰두 점수를 연산하여 정렬
-        // 실제로는 timer_screen 연동 후 점수 필드가 적재되지만 하위 호환을 위해 폴백 보정 적용
         rankedMates.sort((a, b) {
-          final aPt = a.todayFocusMinutes * (a.reactionCount % 3 + 3);
-          final bPt = b.todayFocusMinutes * (b.reactionCount % 3 + 3);
-          return bPt.compareTo(aPt);
+          return b.todayFocusMinutes.compareTo(a.todayFocusMinutes);
         });
 
         return ListView.builder(
@@ -2081,8 +2143,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
           itemBuilder: (context, index) {
             final mate = rankedMates[index];
             final rank = index + 1;
-            final points = mate.todayFocusMinutes *
-                (mate.reactionCount % 3 + 3); // 몰두 점수(Moldo Point)
+            final points = mate.todayFocusMinutes; // 몰두 포인트 = 집중한 분
 
             return SegaCard(
               backgroundColor: _c.neutralPrimaryMedium,
@@ -2154,8 +2215,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
   }
 
   Widget _buildGameRankingTab(MoldoGroup group) {
-    return StreamBuilder<List<MateStatus>>(
-      stream: widget.socialService.getGroupMembersStatusStream(group.members),
+    return LiveStreamBuilder<List<MateStatus>>(
+      queryKey: group.members.join(','),
+      create: () =>
+          widget.socialService.getGroupMembersStatusStream(group.members),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return Center(

@@ -7,8 +7,11 @@ const String env = String.fromEnvironment('ENV', defaultValue: 'prod');
 /// 지원하지 않는 값은 암묵적으로 프로덕션이나 Mock으로 대체하지 않습니다.
 final AppEnvironment appEnvironment = AppEnvironment.parse(env);
 
-/// true면 Firebase 연결을 걸러뛰고 Mock 서비스로 동작합니다.
-final bool isMockMode = !appEnvironment.usesFirebase;
+/// true면 서버에 연결하지 않고 Mock 서비스로 동작합니다.
+final bool isMockMode = !appEnvironment.usesBackend;
 
-/// Firebase 초기화 상태. main.dart에서 설정됨.
+/// Supabase 초기화 상태. main.dart에서 설정됨.
+bool isBackendReady = false;
+
+/// Firebase 초기화 상태. 분석(Analytics, Performance)에만 사용함.
 bool isFirebaseInitialized = false;

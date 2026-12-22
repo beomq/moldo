@@ -1,10 +1,8 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
+import 'package:moldo/core/account_service.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
-import 'package:moldo/core/constants.dart';
-import 'package:moldo/core/mock_auth_session.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
 
@@ -48,14 +46,7 @@ class SettingsViewModel {
     } on Object catch (error) {
       debugPrint('[HomeWidget] 로그아웃 데이터 삭제 실패: $error');
     }
-    final injectedSignOut = _authSignOut;
-    if (injectedSignOut != null) {
-      await injectedSignOut();
-    } else if (isMockMode) {
-      MockAuthSession.signOut();
-    } else {
-      await FirebaseAuth.instance.signOut();
-    }
+    await (_authSignOut ?? AccountService.signOut)();
   }
 
   // 테마 모드 조회 및 변경
@@ -65,11 +56,6 @@ class SettingsViewModel {
     await ThemeModeService.set(mode);
   }
 
-  // 회원 탈퇴 처리
-  Future<void> unregister() async {
-    try {
-      await IosHomeWidgetService.clearPrivateData();
-      await FirebaseAuth.instance.currentUser?.delete();
-    } catch (_) {}
-  }
+  // 회원 탈퇴 처리. 실패하면 예외를 던진다.
+  Future<void> unregister() => AccountService.deleteAccount();
 }

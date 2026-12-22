@@ -225,7 +225,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     confirmText: context.tr('main.logout'),
                                     onConfirm: () async {
                                       await _viewModel.logout();
-                                      navigator.pop(); // 설정화면 닫기
+                                      navigator
+                                          .popUntil((route) => route.isFirst);
                                     },
                                   );
                                 },
@@ -245,8 +246,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     confirmText: context.tr('main.unregister'),
                                     isDangerous: true,
                                     onConfirm: () async {
-                                      await _viewModel.unregister();
-                                      navigator.pop(); // 설정화면 닫기
+                                      try {
+                                        await _viewModel.unregister();
+                                      } on Object catch (error) {
+                                        debugPrint('[Account] 탈퇴 실패: $error');
+                                        if (!context.mounted) return;
+                                        AppToast.show(
+                                          context,
+                                          context.tr('main.unregister_failed'),
+                                          type: AppToastType.error,
+                                        );
+                                        return;
+                                      }
+                                      navigator
+                                          .popUntil((route) => route.isFirst);
                                     },
                                   );
                                 },

@@ -1,4 +1,5 @@
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_10y.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -10,6 +11,7 @@ class NotificationManager {
   static const backgroundBreakCompleteId = 201;
   static const ongoingTimerId = 400;
   static const morningReminderId = 500;
+  static const _scheduleProbeId = 900;
 
   static final NotificationManager _instance = NotificationManager._internal();
   factory NotificationManager() => _instance;
@@ -41,7 +43,7 @@ class NotificationManager {
     );
 
     await _notificationsPlugin.initialize(
-      initializationSettings,
+      settings: initializationSettings,
     );
   }
 
@@ -73,19 +75,18 @@ class NotificationManager {
     );
 
     await _notificationsPlugin.show(
-      id,
-      title,
-      body,
-      platformDetails,
-    );
+        id: id, title: title, body: body, notificationDetails: platformDetails);
   }
 
+  /// 남은 시간을 세는 알림. iOS 알림은 시간을 셀 수 없고 잠금화면의
+  /// Live Activity가 같은 일을 하므로 Android에만 띄운다.
   Future<void> showOngoingTimerNotification({
     required int id,
     required String title,
     required String body,
     required Duration remaining,
   }) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
     await init();
     final int targetEpoch =
         DateTime.now().add(remaining).millisecondsSinceEpoch;
@@ -103,24 +104,15 @@ class NotificationManager {
       when: targetEpoch,
       ongoing: true,
       onlyAlertOnce: true,
-    );
-
-    const DarwinNotificationDetails darwinDetails = DarwinNotificationDetails(
-      presentAlert: false,
-      presentBadge: false,
-      presentSound: false,
-    );
-
-    final NotificationDetails platformDetails = NotificationDetails(
-      android: androidDetails,
-      iOS: darwinDetails,
+      // 앱이 멈춰 있어도 종료 시각에 사라지게 해 음수로 세지 않게 한다.
+      timeoutAfter: remaining.inMilliseconds,
     );
 
     await _notificationsPlugin.show(
-      id,
-      title,
-      body,
-      platformDetails,
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(android: androidDetails),
     );
   }
 
@@ -155,14 +147,12 @@ class NotificationManager {
 
     final scheduleMode = await _androidScheduleMode();
     await _notificationsPlugin.zonedSchedule(
-      id,
-      title,
-      body,
-      tz.TZDateTime.now(tz.local).add(delay),
-      platformDetails,
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: tz.TZDateTime.now(tz.local).add(delay),
+      notificationDetails: platformDetails,
       androidScheduleMode: scheduleMode,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
 
@@ -221,7 +211,8 @@ class NotificationManager {
       android: _alarmAndroidDetails(),
       iOS: _alarmDarwinDetails(),
     );
-    await _notificationsPlugin.show(id, title, body, platformDetails);
+    await _notificationsPlugin.show(
+        id: id, title: title, body: body, notificationDetails: platformDetails);
   }
 
   /// 예약 알람 스타일 알림 (백그라운드에서 전환 시점에 발화).
@@ -242,14 +233,12 @@ class NotificationManager {
     );
     final scheduleMode = await _androidScheduleMode();
     await _notificationsPlugin.zonedSchedule(
-      id,
-      title,
-      body,
-      tz.TZDateTime.now(tz.local).add(delay),
-      platformDetails,
+      id: id,
+      title: title,
+      body: body,
+      scheduledDate: tz.TZDateTime.now(tz.local).add(delay),
+      notificationDetails: platformDetails,
       androidScheduleMode: scheduleMode,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
 
@@ -307,7 +296,7 @@ class NotificationManager {
 
   Future<void> cancelNotification(int id) async {
     await init();
-    await _notificationsPlugin.cancel(id);
+    await _notificationsPlugin.cancel(id: id);
   }
 
   Future<void> cancelActiveTimerNotifications() async {
@@ -322,16 +311,44 @@ class NotificationManager {
     }
   }
 
-  Future<AndroidScheduleMode> _androidScheduleMode() async {
+  /// 예약한 알림이 정한 시각에 울리는지. Android에서 "알람 및 리마인더"를
+  /// 허용하지 않으면 시스템이 알림을 늦춘다.
+  Future<bool> canScheduleExactAlarms() async {
+    await init();
     final androidImpl =
         _notificationsPlugin.resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
-    if (androidImpl == null) {
-      return AndroidScheduleMode.exactAllowWhileIdle;
+    if (androidImpl == null) return true;
+    return await androidImpl.canScheduleExactNotifications() ?? false;
+  }
+
+  /// 권한이 있어도 iOS가 예약을 받지 않는 상태인지 확인한다.
+  ///
+  /// 기기를 켠 직후에 설치한 앱은 알림 대상에서 빠져 예약이 거부될 수 있다.
+  /// 플러그인은 이 오류를 돌려주지 않으므로 하나를 예약해 등록되는지 본다.
+  Future<bool> acceptsScheduledAlarms() async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return true;
+    await init();
+    try {
+      await _notificationsPlugin.zonedSchedule(
+        id: _scheduleProbeId,
+        scheduledDate: tz.TZDateTime.now(tz.local).add(const Duration(days: 1)),
+        notificationDetails: const NotificationDetails(
+          iOS: DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+      final pending = await _notificationsPlugin.pendingNotificationRequests();
+      return pending.any((request) => request.id == _scheduleProbeId);
+    } on PlatformException {
+      return false;
+    } finally {
+      await _notificationsPlugin.cancel(id: _scheduleProbeId);
     }
-    final canScheduleExact =
-        await androidImpl.canScheduleExactNotifications() ?? false;
-    return canScheduleExact
+  }
+
+  Future<AndroidScheduleMode> _androidScheduleMode() async {
+    return await canScheduleExactAlarms()
         ? AndroidScheduleMode.exactAllowWhileIdle
         : AndroidScheduleMode.inexactAllowWhileIdle;
   }

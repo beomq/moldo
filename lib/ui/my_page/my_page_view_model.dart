@@ -1,42 +1,21 @@
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
+import 'package:moldo/timer/streak.dart';
 
 class MyPageViewModel {
   MyPageViewModel({
     String Function()? userUid,
-    Future<void> Function(String)? authDisplayNameUpdater,
     SocialService Function()? socialServiceFactory,
   })  : _userUid = userUid,
-        _authDisplayNameUpdater = authDisplayNameUpdater,
         _socialServiceFactory = socialServiceFactory;
 
   final String Function()? _userUid;
-  final Future<void> Function(String)? _authDisplayNameUpdater;
   final SocialService Function()? _socialServiceFactory;
-
-  Future<void> logout() async {
-    try {
-      await IosHomeWidgetService.clearPrivateData();
-    } catch (_) {}
-    try {
-      await FirebaseAuth.instance.signOut();
-    } catch (_) {}
-  }
-
-  Future<void> unregister() async {
-    try {
-      await IosHomeWidgetService.clearPrivateData();
-    } catch (_) {}
-    try {
-      await FirebaseAuth.instance.currentUser?.delete();
-    } catch (_) {}
-  }
 
   Future<void> allDelete() async {
     var box = Hive.box<StudyData>(getUserUid());
@@ -77,16 +56,6 @@ class MyPageViewModel {
     final uid = getUserUid();
     await (_socialServiceFactory?.call() ?? SocialServiceFactory.create())
         .updateUserProfile(uid, nickname: normalized);
-
-    final injectedUpdater = _authDisplayNameUpdater;
-    if (injectedUpdater != null) {
-      await injectedUpdater(normalized);
-    } else {
-      final user = currentFirebaseUser;
-      if (user != null && user.displayName != normalized) {
-        await user.updateDisplayName(normalized);
-      }
-    }
 
     final box = await Hive.openBox<dynamic>('settings_$uid');
     await box.put('nickname', normalized);
@@ -217,16 +186,12 @@ class MyPageViewModel {
   // 현재 스트릭 가져오기
   Future<int> getCurrentStreak() async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-    final String? lastSuccess = box.get('last_success_date') as String?;
-    if (lastSuccess != null) {
-      final lastDate = DateTime.parse(lastSuccess);
-      final todayDate =
-          DateTime.parse(DateFormat('yyyy-MM-dd').format(DateTime.now()));
-      final difference = todayDate.difference(lastDate).inDays;
-      if (difference > 1) {
-        await box.put('current_streak', 0);
-      }
-    }
-    return box.get('current_streak', defaultValue: 0) as int;
+    return visibleStreak(
+      (
+        count: box.get('current_streak', defaultValue: 0) as int,
+        lastDay: box.get('last_success_date') as String?,
+      ),
+      today: DateFormat('yyyy-MM-dd').format(DateTime.now()),
+    );
   }
 }

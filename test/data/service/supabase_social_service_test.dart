@@ -1,0 +1,258 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/data/model/mate_status.dart';
+import 'package:moldo/data/model/moldo_group.dart';
+import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/data/service/supabase_social_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+void main() {
+  late _FakeBackend backend;
+  late SupabaseSocialService service;
+
+  setUp(() {
+    backend = _FakeBackend();
+    service = SupabaseSocialService(backend: backend);
+  });
+
+  test('모든 RPC 호출이 마이그레이션의 함수 이름과 인자에 일치한다', () async {
+    final temp = await Directory.systemTemp.createTemp('rpc_contract_');
+    Hive.init(temp.path);
+    addTearDown(() async {
+      await Hive.close();
+      await temp.delete(recursive: true);
+    });
+    backend.results.addAll({
+      'pending_gem_grants': [
+        {'id': 1, 'amount': 5},
+      ],
+      'join_group_by_code': true,
+      'create_group': {'inviteCode': 'ABCD1234'},
+      'get_group': _group('g'),
+      'list_groups': <dynamic>[],
+      'list_my_groups': <dynamic>[],
+    });
+    final group = MoldoGroup.fromMap(_group('g'));
+
+    await service.updateMyStatus(_status());
+    await service.getGroupsStream(category: '개발').first;
+    await service.getMyGroupsStream('u').first;
+    await service.getGroupDetailStream('g').first;
+    expect(await service.createGroup(group), 'ABCD1234');
+    await service.requestJoinGroup('g', 'u');
+    expect(await service.joinGroupByInviteCode('g', 'code', 'u'), isTrue);
+    await service.joinGroupDirectly('g', 'u');
+    await service.approveMember('g', 't');
+    await service.rejectMember('g', 't');
+    await service.kickMember('g', 't');
+    await service.leaveGroup('g', 'u');
+    await service.delegateCreator('g', 'u', 't');
+    await service.deleteGroup('g');
+    await service.updateGroupSettings('g', name: '새 이름');
+    await service.postGuestbookMessage('g', 'u', 'n', 'm');
+    await service.reportGuestbookMessage('g', 'id');
+    await service.checkInGroup('g', 'u', isLate: false);
+    await service.excuseMemberFromGroup('g', 'u');
+    await service.attackBoss('g', 10, 'u', settlementId: 's');
+    await service.resetBoss('g');
+    await service.reportGameScore('g', 'u', 'slasher', 1);
+    await service.updateUserProfile('u', gems: 1);
+    await service.getUserProfile('u');
+
+    final declared = _declaredFunctions();
+    for (final (name, params) in backend.calls) {
+      final signature = declared[name];
+      expect(signature, isNotNull, reason: '$name 함수가 스키마에 없다');
+      expect(signature!.all, containsAll(params.keys), reason: name);
+      expect(params.keys, containsAll(signature.required), reason: name);
+    }
+    final called = {for (final (name, _) in backend.calls) name};
+    expect(
+      declared.keys.toSet().difference(called),
+      _calledByEdgeFunctions(),
+      reason: '앱과 서버 함수가 모두 쓰지 않는 RPC가 있다',
+    );
+  });
+
+  test('시각은 UTC로 보내고 받은 시각은 기기 시간으로 바꾼다', () async {
+    final start = DateTime(2026, 12, 22, 9);
+    await service.updateMyStatus(_status(startTime: start));
+
+    final sent = backend.calls.single.$2['p_status'] as Map;
+    expect(sent['startTime'], start.toUtc().toIso8601String());
+
+    final mate = mateFromRow({
+      'uid': 'u',
+      'start_time': start.toUtc().toIso8601String(),
+      'timer_state': 'focusing',
+      'target_group_ids': ['g'],
+      'group_focus_seconds': {'g': 60},
+    });
+    expect(mate.startTime, start);
+    expect(mate.targetsGroup('g'), isTrue);
+    expect(mate.targetsGroup('other'), isFalse);
+    expect(mate.groupFocusSeconds, {'g': 60});
+  });
+
+  test('실시간 변경을 받으면 다시 읽고 구독을 취소하면 채널을 닫는다', () async {
+    backend.results['get_group'] = _group('g', name: '처음');
+    final names = <String>[];
+    final subscription = service
+        .getGroupDetailStream('g')
+        .listen((group) => names.add(group.groupName));
+    await pumpEventQueue();
+
+    backend.results['get_group'] = _group('g', name: '변경');
+    backend.groupListeners.single();
+    backend.groupListeners.single();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+
+    expect(names, ['처음', '변경']);
+    await subscription.cancel();
+    expect(backend.groupListeners, isEmpty);
+  });
+
+  test('보고 있던 화면은 일시적 오류로 비우지 않지만 강퇴되면 알린다', () async {
+    backend.results['get_group'] = _group('g');
+    final events = <String>[];
+    final subscription = service.getGroupDetailStream('g').listen(
+          (_) => events.add('data'),
+          onError: (Object error) =>
+              events.add((error as SocialException).code),
+        );
+    await pumpEventQueue();
+
+    backend.errors['get_group'] = const SocketException('offline');
+    backend.groupListeners.single();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(events, ['data']);
+
+    backend.errors['get_group'] =
+        const PostgrestException(message: 'not_member', code: '42501');
+    backend.groupListeners.single();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(events, ['data', 'not_member']);
+    await subscription.cancel();
+  });
+
+  test('가입하면 열려 있던 모임 목록을 다시 불러온다', () async {
+    backend.results['list_my_groups'] = <dynamic>[];
+    final counts = <int>[];
+    final subscription = service
+        .getMyGroupsStream('u')
+        .listen((groups) => counts.add(groups.length));
+    await pumpEventQueue();
+
+    backend.results['list_my_groups'] = [_group('g')];
+    await service.joinGroupDirectly('g', 'u');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+
+    expect(counts, [0, 1]);
+    await subscription.cancel();
+  });
+
+  test('서버 오류 코드를 사용자 문구로 바꾼다', () {
+    expect(
+      toSocialException(const PostgrestException(message: 'banned')).toString(),
+      '이 모임에는 다시 가입할 수 없습니다.',
+    );
+    expect(
+      toSocialException(
+        const PostgrestException(
+            message: 'relation secret_table', code: '42P01'),
+      ).toString(),
+      isNot(contains('secret_table')),
+    );
+    expect(toSocialException(TimeoutException('t')).code, 'network');
+    expect(toSocialException(TimeoutException('t')).isPermanent, isFalse);
+  });
+}
+
+typedef _Signature = ({Set<String> all, Set<String> required});
+
+/// Edge Function이 부르는 RPC. 앱은 직접 부르지 않는다.
+Set<String> _calledByEdgeFunctions() {
+  final source =
+      File('supabase/functions/_shared/backend.ts').readAsStringSync();
+  return {
+    for (final match in RegExp(r"#rpc\('(\w+)'").allMatches(source))
+      match.group(1)!,
+  };
+}
+
+Map<String, _Signature> _declaredFunctions() {
+  final sql = Directory('supabase/migrations')
+      .listSync()
+      .whereType<File>()
+      .map((file) => file.readAsStringSync())
+      .join('\n');
+  final pattern =
+      RegExp(r'create function public\.(\w+)\(([^)]*)\)', multiLine: true);
+  return {
+    for (final match in pattern.allMatches(sql))
+      match.group(1)!: (
+        all: {
+          for (final arg in _arguments(match.group(2)!)) arg.split(' ').first,
+        },
+        required: {
+          for (final arg in _arguments(match.group(2)!))
+            if (!arg.contains(' default ')) arg.split(' ').first,
+        },
+      ),
+  };
+}
+
+Iterable<String> _arguments(String source) =>
+    source.split(',').map((arg) => arg.trim()).where((arg) => arg.isNotEmpty);
+
+Map<String, dynamic> _group(String id, {String name = '모임'}) => {
+      'groupId': id,
+      'groupName': name,
+      'category': '개발',
+      'members': ['u'],
+      'createdAt': '2026-12-22T04:00:00.123+00:00',
+    };
+
+MateStatus _status({DateTime? startTime}) => MateStatus(
+      uid: 'u',
+      nickname: 'n',
+      focusSubject: '',
+      statusMessage: '',
+      category: '기타',
+      isFocusing: true,
+      startTime: startTime ?? DateTime(2026),
+      todayFocusMinutes: 1,
+      weeklyGardenData: const [0, 0, 0, 0, 0, 0, 0],
+      reactionCount: 0,
+    );
+
+class _FakeBackend implements SocialBackend {
+  final calls = <(String, Map<String, dynamic>)>[];
+  final results = <String, dynamic>{};
+  final errors = <String, Object>{};
+  final groupListeners = <VoidCallback>[];
+
+  @override
+  Future<dynamic> rpc(String function, Map<String, dynamic> params) async {
+    calls.add((function, params));
+    if (errors[function] case final error?) throw error;
+    return results[function];
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchMates(List<String> uids) async => [];
+
+  @override
+  Unsubscribe watchGroup(String groupId, VoidCallback onChange) {
+    groupListeners.add(onChange);
+    return () async => groupListeners.remove(onChange);
+  }
+
+  @override
+  Unsubscribe watchMates(List<String> uids, VoidCallback onChange) =>
+      () async {};
+}

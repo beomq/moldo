@@ -124,10 +124,9 @@ Future<void> _verifyProject(
   );
 
   final runnerInfoXml = runnerInfo.readAsStringSync();
-  final naverClientSecret =
-      _stringForKey(runnerInfoXml, 'NidClientSecret') ?? '';
+  // 로그인 제공자의 비밀키는 앱에 넣지 않는다.
   _require(
-    naverClientSecret.isEmpty || naverClientSecret == r'$(NAVER_CLIENT_SECRET)',
+    !runnerInfoXml.contains('ClientSecret'),
     'provider_secret_value',
   );
   _require(

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('Google 로그인은 Firebase 웹 OAuth 클라이언트를 사용한다', () async {
+  test('Google 로그인은 등록된 웹 OAuth 클라이언트를 사용한다', () async {
     final googleServices = jsonDecode(
       await File('android/app/google-services.json').readAsString(),
     ) as Map<String, dynamic>;
@@ -17,9 +17,10 @@ void main() {
     final configuredWebClientId = oauthClients.singleWhere(
         (client) => client['client_type'] == 3)['client_id'] as String;
 
-    final authGate = await File('lib/ui/auth/auth_gate.dart').readAsString();
+    final source =
+        await File('lib/core/social_auth_service.dart').readAsString();
     expect(
-      authGate,
+      source,
       contains("defaultValue:\n        '$configuredWebClientId',"),
     );
   });

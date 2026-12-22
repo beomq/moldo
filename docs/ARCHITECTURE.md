@@ -40,7 +40,7 @@ lib/
 
 ## Dependency Rules
 
-- `core/`: 외부 프레임워크에 의존 가능 (Firebase, Sentry 등)
+- `core/`: 외부 프레임워크에 의존 가능 (Supabase, Firebase Analytics, Sentry 등)
 - `timer/`: **Flutter/Firebase import 금지**. pure Dart만 사용.
-- `data/`: Firebase, Hive 등 외부 SDK 직접 사용 가능
+- `data/`: Supabase, Hive 등 외부 SDK 직접 사용 가능. 서버 구조는 [SUPABASE.md](SUPABASE.md) 참고
 - `ui/`: Flutter, Provider, feature 엔진 사용

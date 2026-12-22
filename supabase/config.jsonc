@@ -1,0 +1,24 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "moldo",
+  // supabase config push는 여기에 적은 항목만 서버에 반영한다.
+  // 서버의 다른 설정을 덮지 않도록 필요한 것만 둔다.
+  "auth": {
+    // 네이버 웹 로그인이 끝난 뒤 앱으로 돌아오는 주소
+    "additional_redirect_urls": ["moldo://login-callback"],
+    // 앱이 받은 ID 토큰을 검증할 때 허용하는 앱 식별자. 모두 공개 값이다.
+    // 비밀키가 필요한 카카오와 네이버는 대시보드에서 설정한다(docs/SUPABASE.md).
+    "external": {
+      "google": {
+        "enabled": true,
+        // 웹 클라이언트 ID, iOS 클라이언트 ID
+        "client_id": "885231111892-lfucq2ki00rlda8jbfbfor8atn2qglmr.apps.googleusercontent.com,885231111892-i7911l1q8p165p243j3cbqhfse4poi79.apps.googleusercontent.com"
+      },
+      "apple": {
+        "enabled": true,
+        // iOS 번들 ID
+        "client_id": "com.beomseok.moldo"
+      }
+    }
+  }
+}

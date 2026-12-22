@@ -29,17 +29,21 @@ dart run scripts/check_coverage.dart lib/timer/ 20
 flutter test test/widget_test.dart
 ```
 
-## E2E Tests (Patrol)
+## E2E Tests
 
-### 로컬 실행
+에뮬레이터나 시뮬레이터를 켠 뒤 서버 없이 도는 Mock 모드로 실행합니다. 기록이 남는
+최소 시간인 1분을 실제로 기다립니다.
+
 ```bash
-# Android
-patrol test --target integration_test/timer_flow_test.dart
-
-# iOS
-patrol test --target integration_test/timer_flow_test.dart --device "iPhone 15"
+flutter test integration_test/timer_flow_test.dart --dart-define=ENV=mock
 ```
 
-### 주의사항
-- Patrol은 실제 기기/에뮬레이터에서 실행됩니다.
-- CI에서는 nightly로 실행됩니다 (PR 체크에는 포함되지 않음).
+main에 합쳐질 때마다 Android 에뮬레이터에서 실행됩니다.
+
+## 서버 스키마 테스트
+
+Postgres 엔진(PGlite)에서 `supabase/migrations`를 그대로 실행해 권한과 RPC를 검증합니다.
+
+```bash
+cd supabase/tests && npm ci && npm test
+```

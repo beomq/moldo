@@ -70,7 +70,8 @@
     "minutes_unit": "{}분",
     "seconds_unit": "{}초",
     "days_unit": "일",
-    "trend_tooltip": "{}\n{}분 집중"
+    "trend_tooltip": "{}\n{}분 집중",
+    "unregister_failed": "탈퇴를 완료하지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요."
   },
   "timer": {
     "study_meditation": "명상 집중 중",
@@ -286,5 +287,13 @@
     "avatar_face_blush": "홍조",
     "avatar_face_glasses": "동그란 안경",
     "avatar_face_sunglasses": "선글라스"
+  },
+  "legacy_import": {
+    "title": "이전 기록을 찾았어요",
+    "description": "이 기기에 저장된 몰두 기록이 있습니다. 내 기록이라면 지금 로그인한 계정으로 가져올 수 있어요.",
+    "summary": "기록 {days}일 · Lv.{level} · 💎 {gems}",
+    "import": "이 기록 가져오기",
+    "skip": "가져오지 않고 새로 시작",
+    "failed": "저장된 기록을 여는 중 문제가 생겼습니다."
   }
 }
