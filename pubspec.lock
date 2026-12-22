@@ -1378,22 +1378,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "15.4.0"
-  watch_connectivity:
-    dependency: "direct main"
-    description:
-      name: watch_connectivity
-      sha256: "5ed91fb38e4df863a0ac74ed512b7d3f99624eaaba227c6b4f6728792a8e3dff"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.2.11"
-  watch_connectivity_platform_interface:
-    dependency: transitive
-    description:
-      name: watch_connectivity_platform_interface
-      sha256: "1590c9712915060013e4bbc914327c9530ffccb12d8a6c9db88a737f94772cb6"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.4.1"
   watcher:
     dependency: transitive
     description:
