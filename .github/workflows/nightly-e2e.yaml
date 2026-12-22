@@ -50,4 +50,4 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: flutter test integration_test/timer_flow_test.dart --dart-define=ENV=mock
+          script: timeout 15m flutter test integration_test/timer_flow_test.dart -d emulator-5554 --dart-define=ENV=mock
