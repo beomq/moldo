@@ -8,6 +8,8 @@ struct TimerAttributes: ActivityAttributes {
     var title: String
     var endTime: Date
     var isStudying: Bool
+    // 집중이 끝난 뒤 이어질 휴식의 종료 시각. 목표를 채우면 없다.
+    var breakEndTime: Date? = nil
   }
   var totalDuration: String
 }
@@ -40,7 +42,7 @@ struct TimerAttributes: ActivityAttributes {
              let remainingSeconds = args["remainingSeconds"] as? Int,
              let isStudying = args["isStudying"] as? Bool,
              let endTimeStamp = args["endTimeStamp"] as? Int64 {
-            self.startLiveActivity(title: title, remainingSeconds: remainingSeconds, isStudying: isStudying, endTimeStamp: endTimeStamp, result: result)
+            self.startLiveActivity(title: title, remainingSeconds: remainingSeconds, isStudying: isStudying, endTimeStamp: endTimeStamp, breakEndTimeStamp: args["breakEndTimeStamp"] as? Int64, result: result)
           } else {
             result(FlutterError(code: "INVALID_ARGUMENT", message: "Arguments are missing", details: nil))
           }
@@ -64,21 +66,32 @@ struct TimerAttributes: ActivityAttributes {
 
   // --- Swift Live Activities (ActivityKit) API 바인딩 메서드 ---
 
-  private func startLiveActivity(title: String, remainingSeconds: Int, isStudying: Bool, endTimeStamp: Int64, result: @escaping FlutterResult) {
+  private func startLiveActivity(title: String, remainingSeconds: Int, isStudying: Bool, endTimeStamp: Int64, breakEndTimeStamp: Int64?, result: @escaping FlutterResult) {
     if #available(iOS 16.1, *) {
       // 이미 켜진 라이브 액티비티가 있다면 선제적으로 정리
       self.stopAllActivities()
 
       let attributes = TimerAttributes(totalDuration: "\(remainingSeconds)초")
       let endTime = Date(timeIntervalSince1970: Double(endTimeStamp) / 1000.0)
-      let initialContentState = TimerAttributes.ContentState(title: title, endTime: endTime, isStudying: isStudying)
+      let breakEndTime = breakEndTimeStamp.map { Date(timeIntervalSince1970: Double($0) / 1000.0) }
+      let initialContentState = TimerAttributes.ContentState(title: title, endTime: endTime, isStudying: isStudying, breakEndTime: breakEndTime)
 
       do {
-        let activity = try Activity<TimerAttributes>.request(
-          attributes: attributes,
-          contentState: initialContentState,
-          pushType: nil
-        )
+        let activity: Activity<TimerAttributes>
+        if #available(iOS 16.2, *) {
+          // 앱이 멈춰 있어도 종료 시각에 화면을 다시 그리게 한다.
+          activity = try Activity.request(
+            attributes: attributes,
+            content: ActivityContent(state: initialContentState, staleDate: endTime),
+            pushType: nil
+          )
+        } else {
+          activity = try Activity.request(
+            attributes: attributes,
+            contentState: initialContentState,
+            pushType: nil
+          )
+        }
         self.currentActivity = activity
         result("Live Activity Started successfully: \(activity.id)")
       } catch {

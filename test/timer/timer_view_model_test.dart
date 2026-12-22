@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -265,6 +266,53 @@ void main() {
       expect(scheduled, isEmpty);
       expect(timer.currentPhase, TimerPhase.pausedFocus);
       expect(timer.time, const Duration(minutes: 20));
+    });
+  });
+
+  group('iOS 잠금화면', () {
+    const channel = MethodChannel('com.random_break_timer/live_activity');
+    final shown = <Map<Object?, Object?>>[];
+
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      shown.clear();
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+          (call) async {
+        if (call.method == 'startLiveActivity') {
+          shown.add(call.arguments as Map);
+        }
+        return null;
+      });
+    });
+
+    tearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    });
+
+    test('집중에 이어질 휴식의 종료 시각까지 넘긴다', () {
+      timer.startStudy();
+
+      final focusEnd = shown.single['endTimeStamp'] as int;
+      expect(
+        (shown.single['breakEndTimeStamp'] as int) - focusEnd,
+        _rest.inMilliseconds,
+      );
+    });
+
+    test('목표를 채우는 집중에는 휴식이 이어지지 않는다', () {
+      timer.applyActiveSessionGoal(_focus.inSeconds, isOneTime: true);
+      timer.startStudy();
+
+      expect(shown.single, isNot(contains('breakEndTimeStamp')));
+    });
+
+    test('실시간 알림을 끄면 띄우지 않는다', () async {
+      await Hive.box<dynamic>('settings_$_uid')
+          .put('realtime_notification_enabled', false);
+      timer.startStudy();
+
+      expect(shown, isEmpty);
     });
   });
 

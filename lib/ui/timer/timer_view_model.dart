@@ -364,11 +364,18 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _showLiveActivity() {
+    _refreshRealtimeNotiFlag();
+    if (!realtimeNotificationEnabled) {
+      _liveActivityManager.stopLiveActivity();
+      return;
+    }
     final isFocusing = currentPhase == TimerPhase.focusing;
     _liveActivityManager.startLiveActivity(
       title: isFocusing ? "몰입 집중 중 🔥" : "랜덤 휴식 시간 ☕",
       remainingSeconds: _remaining().inSeconds,
       isStudying: isFocusing,
+      breakAfter:
+          isFocusing && !_reachesGoalAtDeadline() ? _plannedBreak : null,
     );
   }
 
@@ -924,6 +931,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     _isInBackground = true;
     // 설정 화면에서 토글이 바뀌었을 수 있으므로 이미 열린 박스에서 최신값 동기 갱신
     _refreshRealtimeNotiFlag();
+    if (!realtimeNotificationEnabled) _liveActivityManager.stopLiveActivity();
     // 룰렛을 보여 주던 중이면 휴식이 시작된 것으로 본다.
     if (currentPhase == TimerPhase.breakReady) startBreakTime();
     _timer?.cancel();

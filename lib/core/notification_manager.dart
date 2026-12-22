@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_10y.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -76,12 +76,15 @@ class NotificationManager {
         id: id, title: title, body: body, notificationDetails: platformDetails);
   }
 
+  /// 남은 시간을 세는 알림. iOS 알림은 시간을 셀 수 없고 잠금화면의
+  /// Live Activity가 같은 일을 하므로 Android에만 띄운다.
   Future<void> showOngoingTimerNotification({
     required int id,
     required String title,
     required String body,
     required Duration remaining,
   }) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
     await init();
     final int targetEpoch =
         DateTime.now().add(remaining).millisecondsSinceEpoch;
@@ -103,19 +106,12 @@ class NotificationManager {
       timeoutAfter: remaining.inMilliseconds,
     );
 
-    const DarwinNotificationDetails darwinDetails = DarwinNotificationDetails(
-      presentAlert: false,
-      presentBadge: false,
-      presentSound: false,
-    );
-
-    final NotificationDetails platformDetails = NotificationDetails(
-      android: androidDetails,
-      iOS: darwinDetails,
-    );
-
     await _notificationsPlugin.show(
-        id: id, title: title, body: body, notificationDetails: platformDetails);
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(android: androidDetails),
+    );
   }
 
   Future<void> scheduleNotification({

@@ -34,6 +34,30 @@ void main() {
     expect(arguments['requestSoundPermission'], isFalse);
   });
 
+  test('남은 시간을 셀 수 없는 iOS에는 진행 중 알림을 띄우지 않는다', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final calls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return true;
+    });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+
+    await NotificationManager().showOngoingTimerNotification(
+      id: NotificationManager.ongoingTimerId,
+      title: '몰입 집중 진행 중',
+      body: '남은 집중 시간:',
+      remaining: const Duration(minutes: 25),
+    );
+
+    expect(calls, isNot(contains('show')));
+  });
+
   test('첫 타이머에서는 권한 요청, 이후 거부 상태에서는 경고를 선택한다', () {
     expect(
       notificationPermissionAction(
