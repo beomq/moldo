@@ -26,6 +26,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   final NotificationManager _notificationManager = NotificationManager();
   final LiveActivityManager _liveActivityManager = LiveActivityManager();
   final AnalyticsService _analytics = AnalyticsService();
+  final DateTime Function() _now;
 
   // 타이머 내부 상태
   Timer? _timer;
@@ -99,7 +100,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   int currentStreak = 0;
   String currentTheme = 'default';
 
-  TimerViewModel() {
+  TimerViewModel({DateTime Function()? now}) : _now = now ?? DateTime.now {
     WidgetsBinding.instance.addObserver(this);
     _notificationManager.init();
     loadSettings();
@@ -316,11 +317,18 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   void startStudy() {
     final generation = ++_timerGeneration;
     _notificationManager.cancelNotification(301);
-    if (currentPhase == TimerPhase.breaking && studyAndBreakTime.isNotEmpty) {
-      _timer?.cancel();
+    // 기록은 집중과 휴식이 번갈아 쌓인다. 휴식을 어느 상태에서 끝내더라도
+    // 휴식 한 칸을 닫아야 다음 집중이 휴식으로 세어지지 않는다.
+    final endsBreak = currentPhase == TimerPhase.breaking ||
+        currentPhase == TimerPhase.pausedBreak ||
+        currentPhase == TimerPhase.breakReady;
+    if (endsBreak && studyAndBreakTime.isNotEmpty) {
       studyAndBreakTime.add(elapsedBreakTime);
       elapsedBreakTime = Duration.zero;
+      breakTime = Duration.zero;
     }
+    // 집중을 끝까지 마친 뒤에는 남은 시간이 없으므로 새 인터벌을 시작한다.
+    if (time <= Duration.zero) time = targetStudyTime;
 
     currentPhase = TimerPhase.focusing;
     _timer?.cancel();
@@ -340,10 +348,10 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     // 벽시계 기준점 설정: 절대 종료시각 + 시작 시점 경과/잔여 스냅샷
     _phaseBaseElapsed = elapsedStudyTime;
     _phaseBaseRemaining = time;
-    _phaseDeadline = DateTime.now().add(time);
+    _phaseDeadline = _now().add(time);
 
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) async {
-      final rawRemaining = _phaseDeadline!.difference(DateTime.now());
+      final rawRemaining = _phaseDeadline!.difference(_now());
       final remaining = _ceilRemaining(rawRemaining);
       if (remaining > Duration.zero) {
         time = remaining;
@@ -435,10 +443,10 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     // 벽시계 기준점 설정
     _phaseBaseElapsed = elapsedBreakTime;
     _phaseBaseRemaining = breakTime;
-    _phaseDeadline = DateTime.now().add(breakTime);
+    _phaseDeadline = _now().add(breakTime);
 
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      final rawRemaining = _phaseDeadline!.difference(DateTime.now());
+      final rawRemaining = _phaseDeadline!.difference(_now());
       final remaining = _ceilRemaining(rawRemaining);
       if (remaining > Duration.zero) {
         breakTime = remaining;
@@ -857,7 +865,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       // 설정 화면에서 토글이 바뀌었을 수 있으므로 이미 열린 박스에서 최신값 동기 갱신
       _refreshRealtimeNotiFlag();
       // 백그라운드 진입 시점 기록
-      _suspendTime = DateTime.now();
+      _suspendTime = _now();
       _suspendPhase = currentPhase;
       _suspendTimeLeft = null;
       // 백그라운드에서는 Timer.periodic이 OS에 의해 스로틀링되어 부정확하게 틱한다.
@@ -919,7 +927,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       if (_suspendTime != null &&
           _suspendTimeLeft != null &&
           _suspendPhase == currentPhase) {
-        final rawDifference = DateTime.now().difference(_suspendTime!);
+        final rawDifference = _now().difference(_suspendTime!);
         final difference = Duration(seconds: rawDifference.inSeconds);
         _notificationManager.cancelActiveTimerNotifications(); // 백그라운드 예약 알림 취소
 
