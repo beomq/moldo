@@ -163,6 +163,42 @@ void main() {
     expect(settings.get('last_success_date'), day(1));
   });
 
+  test('매초에는 남은 시간만 알리고 화면 전체는 알리지 않는다', () {
+    run((pass) {
+      timer.startStudy();
+      var rebuilds = 0;
+      void count() => rebuilds++;
+      timer.addListener(count);
+      final ticksBefore = timer.secondTicks.value;
+
+      pass(const Duration(seconds: 10));
+
+      expect(timer.secondTicks.value - ticksBefore, 10);
+      expect(rebuilds, 0);
+
+      timer.pause();
+      expect(rebuilds, 1);
+      timer.removeListener(count);
+    });
+  });
+
+  test('일시정지해도 게이지는 멈춘 자리에 머문다', () {
+    run((pass) {
+      timer.startStudy();
+      pass(const Duration(minutes: 10));
+      expect(timer.phaseProgress, closeTo(0.4, 0.001));
+      timer.pause();
+      expect(timer.phaseProgress, closeTo(0.4, 0.001));
+      expect(timer.phaseRemaining, const Duration(minutes: 15));
+
+      timer.startBreakTime();
+      pass(const Duration(minutes: 3));
+      timer.pause();
+      expect(timer.phaseProgress, closeTo(0.6, 0.001));
+      expect(timer.phaseRemaining, const Duration(minutes: 2));
+    });
+  });
+
   group('화면이 꺼진 동안', () {
     void lock() => timer.didChangeAppLifecycleState(AppLifecycleState.paused);
     void unlock() =>

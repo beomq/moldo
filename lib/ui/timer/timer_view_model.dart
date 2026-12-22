@@ -94,6 +94,10 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _notificationTail = Future.value();
   Future<bool> _profileSyncTail = Future.value(true);
 
+  /// 남은 시간이 1초 줄 때마다 바뀐다. 매초 화면 전체를 다시 만들지 않도록
+  /// [notifyListeners]는 단계나 설정이 바뀔 때만 부른다.
+  final ValueNotifier<int> secondTicks = ValueNotifier(0);
+
   // 실시간(진행 중) 알림 허용 여부 (사용자 토글). 기본 ON.
   bool realtimeNotificationEnabled = true;
 
@@ -253,6 +257,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _liveActivityManager.stopLiveActivity();
+    secondTicks.dispose();
     super.dispose();
   }
 
@@ -403,7 +408,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     if (remaining > Duration.zero) {
       _applyRemaining(remaining);
       _scheduleTick();
-      notifyListeners();
+      secondTicks.value++;
     } else if (currentPhase == TimerPhase.focusing) {
       _finishFocus();
     } else {
@@ -828,6 +833,34 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
         autoStartBreak: true,
       ),
     );
+  }
+
+  bool get _isBreak =>
+      currentPhase == TimerPhase.breakReady ||
+      currentPhase == TimerPhase.breaking ||
+      currentPhase == TimerPhase.pausedBreak;
+
+  /// 지금 단계에서 남은 시간.
+  Duration get phaseRemaining => _isBreak ? breakTime : time;
+
+  /// 지금 단계가 지난 비율(0~1). 일시정지하면 멈춘 자리에 머문다.
+  double get phaseProgress {
+    if (currentPhase == TimerPhase.completed) return 1;
+    final total = _isBreak ? currentBreakDuration : targetStudyTime;
+    if (total <= Duration.zero) return 0;
+    return (1 - phaseRemaining.inMilliseconds / total.inMilliseconds)
+        .clamp(0.0, 1.0);
+  }
+
+  /// 이번 세션까지 더한 목표 달성률(%).
+  double get goalAchievement {
+    if (effectiveTargetGoalSeconds <= 0) return 0;
+    final focused = accumulatedFocusSecondsForGoal(
+      isOneTime: activeSessionGoalIsOneTime,
+      todaySavedSeconds: _savedFocus(goalDay).inSeconds,
+      currentSessionSeconds: (getTotalStudyTime() + elapsedStudyTime).inSeconds,
+    );
+    return focused / effectiveTargetGoalSeconds * 100;
   }
 
   /// 앱이 종료돼도 이어갈 수 있도록 현재 상태를 옮겨 담는다.

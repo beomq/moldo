@@ -12,7 +12,6 @@ import 'package:moldo/ui/widget/sega_badge.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
-import 'package:moldo/ui/widget/custom_time_text.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/study_data.dart';
@@ -37,6 +36,7 @@ import 'package:moldo/timer/session_recovery.dart';
 import 'package:moldo/timer/session_recommendation.dart';
 import 'package:moldo/timer/session_history.dart';
 import 'package:moldo/ui/timer/widget/session_start_sheet.dart';
+import 'package:moldo/ui/timer/widget/timer_dial.dart';
 
 class TimerScreen extends StatefulWidget {
   final Function() onMyPage;
@@ -114,6 +114,7 @@ class _TimerScreenState extends State<TimerScreen> {
     });
 
     _viewModel.addListener(_onViewModelChange);
+    _viewModel.secondTicks.addListener(_onSecondTick);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         await _recoverInterruptedSession();
@@ -465,9 +466,12 @@ class _TimerScreenState extends State<TimerScreen> {
   @override
   void dispose() {
     _viewModel.removeListener(_onViewModelChange);
+    _viewModel.secondTicks.removeListener(_onSecondTick);
     _viewModel.dispose();
     super.dispose();
   }
+
+  void _onSecondTick() => unawaited(_persistActiveSession());
 
   void _onViewModelChange() {
     unawaited(_persistActiveSession());
@@ -1161,8 +1165,7 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   // 집중/휴식 중 '중단' → 휴식(또는 집중 재개) vs 저장 후 종료를 선택받는다.
-  void _showInterruptDialog(
-      BuildContext context, TimerPhase phase, double goalAchievement) {
+  void _showInterruptDialog(BuildContext context, TimerPhase phase) {
     final bool isBreakPhase =
         phase == TimerPhase.breaking || phase == TimerPhase.pausedBreak;
     final String title = isBreakPhase ? '휴식을 중단할까요?' : '집중을 중단할까요?';
@@ -1366,7 +1369,7 @@ class _TimerScreenState extends State<TimerScreen> {
     }
   }
 
-  Widget _buildActionButtons(TimerPhase phase, double goalAchievement) {
+  Widget _buildActionButtons(TimerPhase phase) {
     final isLight = Theme.of(context).brightness == Brightness.light;
 
     String primaryText = '집중 시작';
@@ -1394,8 +1397,7 @@ class _TimerScreenState extends State<TimerScreen> {
         primaryVariant = SegaButtonVariant.warning;
 
         secondaryText = '중단';
-        secondaryAction =
-            () => _showInterruptDialog(context, phase, goalAchievement);
+        secondaryAction = () => _showInterruptDialog(context, phase);
         secondaryVariant = SegaButtonVariant.dark;
         break;
 
@@ -1405,8 +1407,7 @@ class _TimerScreenState extends State<TimerScreen> {
         primaryVariant = SegaButtonVariant.brand;
 
         secondaryText = '중단';
-        secondaryAction =
-            () => _showInterruptDialog(context, phase, goalAchievement);
+        secondaryAction = () => _showInterruptDialog(context, phase);
         secondaryVariant = SegaButtonVariant.dark;
         break;
 
@@ -1416,8 +1417,7 @@ class _TimerScreenState extends State<TimerScreen> {
         primaryVariant = SegaButtonVariant.secondary;
 
         secondaryText = '중단';
-        secondaryAction =
-            () => _showInterruptDialog(context, phase, goalAchievement);
+        secondaryAction = () => _showInterruptDialog(context, phase);
         secondaryVariant = SegaButtonVariant.dark;
         break;
 
@@ -1427,8 +1427,7 @@ class _TimerScreenState extends State<TimerScreen> {
         primaryVariant = SegaButtonVariant.warning;
 
         secondaryText = '중단';
-        secondaryAction =
-            () => _showInterruptDialog(context, phase, goalAchievement);
+        secondaryAction = () => _showInterruptDialog(context, phase);
         secondaryVariant = SegaButtonVariant.dark;
         break;
 
@@ -1438,8 +1437,7 @@ class _TimerScreenState extends State<TimerScreen> {
         primaryVariant = SegaButtonVariant.secondary;
 
         secondaryText = '중단';
-        secondaryAction =
-            () => _showInterruptDialog(context, phase, goalAchievement);
+        secondaryAction = () => _showInterruptDialog(context, phase);
         secondaryVariant = SegaButtonVariant.dark;
         break;
 
@@ -1639,6 +1637,29 @@ class _TimerScreenState extends State<TimerScreen> {
     );
   }
 
+  Widget _buildDial() {
+    final labels = _getPresetLabels();
+    final (title, color) = switch (_viewModel.currentPhase) {
+      TimerPhase.focusing || TimerPhase.pausedFocus => (
+          labels['studyTitle'] as String,
+          labels['themeColor'] as Color
+        ),
+      TimerPhase.breaking || TimerPhase.pausedBreak => (
+          labels['breakTitle'] as String,
+          labels['themeBreakColor'] as Color
+        ),
+      _ => ('timer_ui.status_achieved'.tr(), _c.warning),
+    };
+    final isBreak = _viewModel.currentPhase == TimerPhase.breaking ||
+        _viewModel.currentPhase == TimerPhase.pausedBreak;
+    return TimerDial(
+      viewModel: _viewModel,
+      statusLabel: title,
+      statusColor: color,
+      progressColors: labels[isBreak ? 'breakColors' : 'colors'] as List<Color>,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isRecoveringSession) {
@@ -1654,25 +1675,6 @@ class _TimerScreenState extends State<TimerScreen> {
       builder: (context, _) {
         final config =
             _viewModel.lastSessionConfig ?? SessionConfig.defaultConfig();
-        // 설정이 완료되지 않은 상태(0초)로 진입 시, 설정 유도 Empty State 화면 노출
-        final savedToday = UserSession.studies.values
-            .where((data) => data.date == _viewModel.goalDay)
-            .fold<Duration>(
-              Duration.zero,
-              (total, data) =>
-                  total + _viewModel.stringToDuration(data.totalStudyTime),
-            );
-        final currentSession =
-            _viewModel.getTotalStudyTime() + _viewModel.elapsedStudyTime;
-        final totalStudy = _viewModel.activeSessionGoalIsOneTime
-            ? currentSession
-            : savedToday + currentSession;
-        final dailyGoalDuration =
-            Duration(seconds: _viewModel.effectiveTargetGoalSeconds);
-        final goalAchievement = dailyGoalDuration.inSeconds > 0
-            ? (totalStudy.inSeconds / dailyGoalDuration.inSeconds * 100)
-            : 0.0;
-
         // 공부 시간이 다 되어 세션이 최종 종료되면 단일 결과 화면을 연다.
         if (_viewModel.currentPhase == TimerPhase.completed &&
             _viewModel.hasFinishedTriggered) {
@@ -1796,146 +1798,14 @@ class _TimerScreenState extends State<TimerScreen> {
                               ),
                             ),
                           ),
-                        ] else ...[
-                          // 원형 그라데이션 게이지 & 낸부 애니메이션/시간
-                          Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              SizedBox(
-                                width: 240,
-                                height: 240,
-                                child: CustomPaint(
-                                  painter: CircularTimerPainter(
-                                    progress: _viewModel.currentPhase ==
-                                            TimerPhase.focusing
-                                        ? (_viewModel
-                                                    .targetStudyTime.inSeconds >
-                                                0
-                                            ? (1.0 -
-                                                (_viewModel.time.inSeconds /
-                                                    _viewModel.targetStudyTime
-                                                        .inSeconds))
-                                            : 0.0)
-                                        : (_viewModel.currentPhase ==
-                                                TimerPhase.breaking)
-                                            ? (_viewModel.currentBreakDuration
-                                                        .inSeconds >
-                                                    0
-                                                ? (1.0 -
-                                                    (_viewModel.breakTime
-                                                            .inSeconds /
-                                                        _viewModel
-                                                            .currentBreakDuration
-                                                            .inSeconds))
-                                                : 0.0)
-                                            : 0.0,
-                                    baseColor: _c.borderDefault
-                                        .withValues(alpha: 0.08),
-                                    progressColors: _viewModel.currentPhase ==
-                                                TimerPhase.focusing ||
-                                            _viewModel.currentPhase ==
-                                                TimerPhase.pausedFocus
-                                        ? _getPresetLabels()['colors']
-                                            as List<Color>
-                                        : _getPresetLabels()['breakColors']
-                                            as List<Color>,
-                                  ),
-                                ),
-                              ),
-                              Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // 네온 상태 아이콘 & 상태 텍스트 (Lottie 완전 제거)
-                                  if (_viewModel.currentPhase ==
-                                          TimerPhase.focusing ||
-                                      _viewModel.currentPhase ==
-                                          TimerPhase.pausedFocus) ...[
-                                    Text(
-                                      _getPresetLabels()['studyTitle']
-                                          as String,
-                                      style: SegaTextStyles.caption.copyWith(
-                                        color: _getPresetLabels()['themeColor']
-                                            as Color,
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                  ] else if (_viewModel.currentPhase ==
-                                          TimerPhase.breaking ||
-                                      _viewModel.currentPhase ==
-                                          TimerPhase.pausedBreak) ...[
-                                    Text(
-                                      _getPresetLabels()['breakTitle']
-                                          as String,
-                                      style: SegaTextStyles.caption.copyWith(
-                                        color: _getPresetLabels()[
-                                            'themeBreakColor'] as Color,
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                  ] else ...[
-                                    Text(
-                                      'timer_ui.status_achieved'.tr(),
-                                      style: SegaTextStyles.caption.copyWith(
-                                        color: _c.warning,
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 12),
-
-                                  // 고품격 타이머 텍스트 렌더러
-                                  if (_viewModel.currentPhase !=
-                                          TimerPhase.idle &&
-                                      _viewModel.currentPhase !=
-                                          TimerPhase.completed)
-                                    CustomTimeText(
-                                      time: (_viewModel.currentPhase ==
-                                                  TimerPhase.focusing ||
-                                              _viewModel.currentPhase ==
-                                                  TimerPhase.pausedFocus)
-                                          ? _viewModel.time
-                                          : _viewModel.breakTime,
-                                    )
-                                  else
-                                    Text(
-                                      'timer_ui.status_ready'.tr(),
-                                      style: SegaTextStyles.pixelH4.copyWith(
-                                        color: _c.body,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 24),
-
-                          // 목표달성도 미니 캡슐 바
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.flag_rounded,
-                                  size: 14, color: _c.brand),
-                              const SizedBox(width: 4),
-                              Text(
-                                'timer_ui.goal_achievement_rate'.tr(
-                                    args: [goalAchievement.toStringAsFixed(1)]),
-                                style: SegaTextStyles.caption.copyWith(
-                                  color: _c.bodySubtle,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                        ] else
+                          _buildDial(),
                       ],
                     ),
                   ),
                   const SizedBox(height: 28),
 
-                  _buildActionButtons(_viewModel.currentPhase, goalAchievement),
+                  _buildActionButtons(_viewModel.currentPhase),
 
                   const SizedBox(height: 32),
 
@@ -2072,74 +1942,6 @@ class _TimerScreenState extends State<TimerScreen> {
         );
       },
     );
-  }
-}
-
-// 원형 타이머 네온 프로그레스 바 페인터
-class CircularTimerPainter extends CustomPainter {
-  final double progress;
-  final Color baseColor;
-  final List<Color> progressColors;
-
-  CircularTimerPainter({
-    required this.progress,
-    required this.baseColor,
-    required this.progressColors,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = (size.width - 12) / 2;
-    const strokeWidth = 6.0;
-
-    // 배경 원형 트랙
-    final paintBase = Paint()
-      ..color = baseColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth;
-    canvas.drawCircle(center, radius, paintBase);
-
-    // 실제 움직이는 프로그레스 원형 아크
-    final rect = Rect.fromCircle(center: center, radius: radius);
-
-    // 1. 은은한 발광 효과 (Glow)
-    final paintGlow = Paint()
-      ..shader = SweepGradient(
-        colors: progressColors.map((c) => c.withValues(alpha: 0.15)).toList(),
-        startAngle: -3.141592 / 2,
-        endAngle: 3 * 3.141592 / 2,
-        tileMode: TileMode.clamp,
-      ).createShader(rect)
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = strokeWidth + 4.0
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0);
-
-    canvas.drawArc(
-        rect, -3.141592 / 2, 2 * 3.141592 * progress, false, paintGlow);
-
-    // 2. 메인 프로그레스 선
-    final paintProgress = Paint()
-      ..shader = SweepGradient(
-        colors: progressColors,
-        startAngle: -3.141592 / 2,
-        endAngle: 3 * 3.141592 / 2,
-        tileMode: TileMode.clamp,
-      ).createShader(rect)
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = strokeWidth;
-
-    canvas.drawArc(
-        rect, -3.141592 / 2, 2 * 3.141592 * progress, false, paintProgress);
-  }
-
-  @override
-  bool shouldRepaint(covariant CircularTimerPainter oldDelegate) {
-    return oldDelegate.progress != progress ||
-        oldDelegate.baseColor != baseColor ||
-        oldDelegate.progressColors != progressColors;
   }
 }
 
