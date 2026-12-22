@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
@@ -18,9 +19,19 @@ final _startedAt = DateTime(2026, 12, 22, 14);
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   AndroidFlutterLocalNotificationsPlugin.registerWith();
+  final scheduled = <int, ({String title, DateTime at})>{};
   binding.defaultBinaryMessenger.setMockMethodCallHandler(
     const MethodChannel('dexterous.com/flutter/local_notifications'),
-    (_) async => true,
+    (call) async {
+      if (call.method == 'zonedSchedule') {
+        final arguments = call.arguments as Map;
+        scheduled[arguments['id'] as int] = (
+          title: arguments['title'] as String,
+          at: DateTime.parse(arguments['scheduledDateTimeISO8601'] as String),
+        );
+      }
+      return true;
+    },
   );
 
   late Directory directory;
@@ -145,5 +156,111 @@ void main() {
 
     expect(await timer.getCurrentStreak(), 10);
     expect(settings.get('last_success_date'), day(1));
+  });
+
+  group('화면이 꺼진 동안', () {
+    void lock() => timer.didChangeAppLifecycleState(AppLifecycleState.paused);
+    void unlock() =>
+        timer.didChangeAppLifecycleState(AppLifecycleState.resumed);
+
+    test('집중과 휴식의 종료 알림을 함께 예약한다', () async {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(minutes: 5));
+      });
+      scheduled.clear();
+      lock();
+      await pumpEventQueue();
+
+      expect(scheduled.keys, [101, 201]);
+      expect(scheduled[101]!.title, '휴식 시간이에요 ☕');
+      expect(
+        scheduled[201]!.at.difference(scheduled[101]!.at).inSeconds,
+        closeTo(_rest.inSeconds, 1),
+      );
+    });
+
+    test('집중이 끝났으면 휴식이 이미 흐른 만큼 진행돼 있다', () {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(minutes: 5));
+        lock();
+        now = _startedAt.add(_focus + const Duration(minutes: 2));
+        unlock();
+
+        expect(timer.currentPhase, TimerPhase.breaking);
+        expect(timer.getTotalStudyTime(), _focus);
+        expect(timer.breakTime, const Duration(minutes: 3));
+      });
+    });
+
+    test('휴식까지 끝났으면 기록을 남기고 다음 집중을 기다린다', () {
+      run((pass) {
+        timer.startStudy();
+        lock();
+        now = _startedAt.add(const Duration(hours: 1));
+        unlock();
+        pass(const Duration(seconds: 5));
+
+        expect(timer.currentPhase, TimerPhase.pausedFocus);
+        expect(timer.time, _focus);
+        expect(timer.getTotalStudyTime(), _focus);
+        expect(timer.getTotalBreakTime(), _rest);
+      });
+    });
+
+    test('목표를 채웠으면 휴식하지 않고 완료한다', () async {
+      timer.applyActiveSessionGoal(_focus.inSeconds, isOneTime: true);
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(minutes: 5));
+      });
+      scheduled.clear();
+      lock();
+      await pumpEventQueue();
+      expect(scheduled.keys, [101]);
+      expect(scheduled[101]!.title, '오늘 목표 달성!');
+
+      now = _startedAt.add(_focus + const Duration(minutes: 2));
+      unlock();
+      expect(timer.currentPhase, TimerPhase.completed);
+      expect(timer.hasFinishedTriggered, isTrue);
+      expect(timer.getTotalStudyTime(), _focus);
+    });
+
+    test('앱을 여러 번 오가도 처음 정한 시각에 끝난다', () {
+      run((pass) {
+        timer.startStudy();
+        for (var i = 0; i < 30; i++) {
+          pass(const Duration(milliseconds: 900));
+          lock();
+          pass(const Duration(milliseconds: 900));
+          unlock();
+        }
+        pass(_startedAt.add(_focus).difference(now) -
+            const Duration(seconds: 1));
+        expect(timer.time, const Duration(seconds: 1));
+        pass(const Duration(seconds: 1));
+        expect(timer.currentPhase, TimerPhase.breakReady);
+        expect(timer.getTotalStudyTime(), _focus);
+      });
+    });
+
+    test('일시정지한 타이머는 흐르지 않고 알림도 예약하지 않는다', () async {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(minutes: 5));
+      });
+      timer.pause();
+      scheduled.clear();
+      lock();
+      await pumpEventQueue();
+      now = now.add(const Duration(hours: 1));
+      unlock();
+
+      expect(scheduled, isEmpty);
+      expect(timer.currentPhase, TimerPhase.pausedFocus);
+      expect(timer.time, const Duration(minutes: 20));
+    });
   });
 }

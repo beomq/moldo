@@ -1080,6 +1080,7 @@ class _TimerScreenState extends State<TimerScreen> {
       _viewModel.applyActiveSessionGoal(
         plan.primaryGoal.targetSeconds,
         isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
+        day: _activeRewardDay,
       );
       _isLastSocialFocusing = true;
       _viewModel.startStudy();
@@ -1731,9 +1732,8 @@ class _TimerScreenState extends State<TimerScreen> {
         final config =
             _viewModel.lastSessionConfig ?? SessionConfig.defaultConfig();
         // 설정이 완료되지 않은 상태(0초)로 진입 시, 설정 유도 Empty State 화면 노출
-        final todayKey = DateTime.now().toIso8601String().substring(0, 10);
         final savedToday = UserSession.studies.values
-            .where((data) => data.date == todayKey)
+            .where((data) => data.date == _viewModel.goalDay)
             .fold<Duration>(
               Duration.zero,
               (total, data) =>

@@ -99,6 +99,8 @@ class NotificationManager {
       when: targetEpoch,
       ongoing: true,
       onlyAlertOnce: true,
+      // 앱이 멈춰 있어도 종료 시각에 사라지게 해 음수로 세지 않게 한다.
+      timeoutAfter: remaining.inMilliseconds,
     );
 
     const DarwinNotificationDetails darwinDetails = DarwinNotificationDetails(
