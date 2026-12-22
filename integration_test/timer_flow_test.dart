@@ -1,41 +1,53 @@
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:patrol/patrol.dart';
+import 'package:integration_test/integration_test.dart';
 import 'package:moldo/main.dart' as app;
+import 'package:patrol_finders/patrol_finders.dart';
 
+/// 서버 없이 도는 Mock 모드에서 집중 한 번을 처음부터 끝까지 진행한다.
+///
+/// flutter test integration_test/timer_flow_test.dart --dart-define=ENV=mock
 void main() {
-  patrolTest(
-    '타이머 설정 → 시작 → 완료 → 보상 확인',
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  patrolWidgetTest(
+    '집중을 시작하고 1분 뒤 끝내면 보상을 받고 대기 화면으로 돌아온다',
+    config: const PatrolTesterConfig(
+      visibleTimeout: Duration(seconds: 60),
+      settlePolicy: SettlePolicy.trySettle,
+    ),
     ($) async {
       app.main();
-      await $.pumpAndSettle();
+      await $('바로 시작').waitUntilVisible();
+      // 기기 언어와 상관없이 같은 문구로 확인한다.
+      await $.tester.element(find.byType(Scaffold).first).setLocale(
+            const Locale('ko'),
+          );
+      await $('타이머').waitUntilVisible();
 
-      // 1. Timer 탭(하단 네비게이션) 진입
-      await $('타이머').tap();
-      await $.pumpAndSettle();
-
-      // 2. "바로 시작" 버튼 탭 → 집중 시작
       await $('바로 시작').tap();
-      await $.pumpAndSettle();
+      // 알림 권한이 이미 있는 기기에서는 묻지 않고 바로 시작한다.
+      await $.pump(const Duration(seconds: 2));
+      if ($('알림 없이 시작').exists) await $('알림 없이 시작').tap();
+      await $('일시정지').waitUntilVisible();
 
-      // 3. 집중 중 상태 확인
-      expect($('일시정지'), findsOneWidget);
+      // 1분을 채워야 기록되고 보상이 나온다.
+      final recordableAt = DateTime.now().add(const Duration(seconds: 62));
+      while (DateTime.now().isBefore(recordableAt)) {
+        await $.pump(const Duration(seconds: 1));
+      }
 
-      // 4. 현재까지 기록을 저장하고 종료
       await $('중단').tap();
-      await $.pumpAndSettle();
       await $('타이머 종료').tap();
-      await $.pumpAndSettle();
 
-      // 5. 집중도 입력 없이 단일 결과 화면에 보상 표시
-      expect($('세션 완료'), findsOneWidget);
+      await $('세션 완료').waitUntilVisible();
       expect($('EXP'), findsOneWidget);
       expect($('젬'), findsOneWidget);
       expect($('몰두 P'), findsOneWidget);
 
-      // 6. 결과 확인 후 idle 복귀
       await $('확인').tap();
-      await $.pumpAndSettle();
-      expect($('바로 시작'), findsOneWidget);
+      await $('바로 시작').waitUntilVisible();
     },
   );
 }
