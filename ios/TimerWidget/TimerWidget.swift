@@ -9,6 +9,7 @@ struct TimerAttributes: ActivityAttributes {
         var endTime: Date
         var isStudying: Bool
         var breakEndTime: Date? = nil
+        var refreshesAtEnd: Bool? = nil
     }
     var totalDuration: String
 }
@@ -17,6 +18,8 @@ struct TimerAttributes: ActivityAttributes {
 ///
 /// 앱이 멈춰 있으면 상태를 갱신할 수 없다. 대신 종료 시각을 staleDate로 정해 두면
 /// 시스템이 그때 화면을 다시 그리므로, 이어질 휴식이나 완료 안내로 바꿔 보여 준다.
+/// 제때 다시 그려지지 않는 짧은 타이머는 끝난 뒤에도 맞는 문구와, 종료 시각부터
+/// 스스로 세기 시작하는 휴식 시계를 처음부터 함께 보여 준다.
 private struct TimerDisplay {
     let title: String
     let subtitle: String
@@ -24,6 +27,8 @@ private struct TimerDisplay {
     let isStudying: Bool
     /// 카운트다운할 구간. 더 셀 시간이 없으면 nil이다.
     let countdown: ClosedRange<Date>?
+    /// 휴식한 시간을 셀 구간. 종료 시각 전에는 0:00에 머문다.
+    var restClock: ClosedRange<Date>? = nil
 
     var symbol: String { isStudying ? "flame.fill" : "cup.and.saucer.fill" }
     var tint: Color { isStudying ? .orange : .cyan }
@@ -35,16 +40,26 @@ private struct TimerDisplay {
             hasEnded = hasEnded || context.isStale
         }
 
-        if !hasEnded {
+        let isRestNext = state.isStudying && (state.breakEndTime ?? .distantPast) > state.endTime
+        if !hasEnded, state.refreshesAtEnd == false {
+            title = state.isStudying ? "몰입 집중 🔥" : "랜덤 휴식 ☕"
+            subtitle = isRestNext ? "휴식한 시간"
+                : state.isStudying ? "0:00이면 오늘 목표 달성" : "0:00이면 다시 집중해요"
+            message = isRestNext ? "0:00이 되면 잠깐 쉬어가세요 ☕" : subtitle
+            isStudying = state.isStudying
+            countdown = min(Date.now, state.endTime)...state.endTime
+            restClock = isRestNext ? state.breakEndTime.map { state.endTime...$0 } : nil
+        } else if !hasEnded {
             title = state.title
             subtitle = state.isStudying ? "몰입 집중 시간" : "랜덤 휴식 시간"
             message = state.isStudying
                 ? "계속해서 집중을 몰아붙이세요! 🔥" : "충분히 숨을 고르고 휴식하세요 ☕"
             isStudying = state.isStudying
             countdown = min(Date.now, state.endTime)...state.endTime
-        } else if state.isStudying, let breakEnd = state.breakEndTime, breakEnd > state.endTime {
+        } else if isRestNext, let breakEnd = state.breakEndTime {
             title = "랜덤 휴식 시간 ☕"
-            subtitle = "집중 완료! 잠깐 쉬어가세요"
+            // 휴식이 끝나는 순간에는 다시 그려지지 않으므로 그 뒤에도 맞는 문구를 쓴다.
+            subtitle = "0:00이면 다시 집중해요"
             message = "충분히 숨을 고르고 휴식하세요 ☕"
             isStudying = false
             countdown = state.endTime...breakEnd
@@ -88,9 +103,15 @@ struct TimerWidget: Widget {
                             .font(.headline)
                             .foregroundColor(.white)
 
-                        Text(display.subtitle)
-                            .font(.caption)
-                            .foregroundColor(.gray)
+                        HStack(spacing: 4) {
+                            Text(display.subtitle)
+                            if let restClock = display.restClock {
+                                Text(timerInterval: restClock, countsDown: false)
+                                    .frame(maxWidth: 60, alignment: .leading)
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundColor(.gray)
                     }
 
                     Spacer()

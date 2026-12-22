@@ -40,29 +40,6 @@ class LiveActivityManager {
     }
   }
 
-  /// Live Activity 상태 실시간 갱신 (시간 단축이나 일시정지 시 호출)
-  Future<void> updateLiveActivity({
-    required String title,
-    required int remainingSeconds,
-    required bool isStudying,
-  }) async {
-    if (!_isSupportedPlatform) return;
-    try {
-      await _channel.invokeMethod('updateLiveActivity', {
-        'title': title,
-        'remainingSeconds': remainingSeconds,
-        'isStudying': isStudying,
-        'endTimeStamp': DateTime.now()
-            .add(Duration(seconds: remainingSeconds))
-            .millisecondsSinceEpoch,
-      });
-    } on MissingPluginException {
-      // Live Activity는 iOS 네이티브 구현이 있는 빌드에서만 동작한다.
-    } on PlatformException catch (e) {
-      debugPrint("Failed to update Live Activity: ${e.message}");
-    }
-  }
-
   /// Live Activity 즉시 종료 및 화면에서 제거
   Future<void> stopLiveActivity() async {
     if (!_isSupportedPlatform) return;

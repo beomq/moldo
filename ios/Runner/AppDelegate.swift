@@ -10,6 +10,8 @@ struct TimerAttributes: ActivityAttributes {
     var isStudying: Bool
     // 집중이 끝난 뒤 이어질 휴식의 종료 시각. 목표를 채우면 없다.
     var breakEndTime: Date? = nil
+    // 종료 시각에 iOS가 화면을 다시 그려 주는지.
+    var refreshesAtEnd: Bool? = nil
   }
   var totalDuration: String
 }
@@ -46,16 +48,6 @@ struct TimerAttributes: ActivityAttributes {
           } else {
             result(FlutterError(code: "INVALID_ARGUMENT", message: "Arguments are missing", details: nil))
           }
-        case "updateLiveActivity":
-          if let args = call.arguments as? [String: Any],
-             let title = args["title"] as? String,
-             let remainingSeconds = args["remainingSeconds"] as? Int,
-             let isStudying = args["isStudying"] as? Bool,
-             let endTimeStamp = args["endTimeStamp"] as? Int64 {
-            self.updateLiveActivity(title: title, remainingSeconds: remainingSeconds, isStudying: isStudying, endTimeStamp: endTimeStamp, result: result)
-          } else {
-            result(FlutterError(code: "INVALID_ARGUMENT", message: "Arguments are missing", details: nil))
-          }
         case "stopLiveActivity":
           self.stopLiveActivity(result: result)
         default:
@@ -74,7 +66,12 @@ struct TimerAttributes: ActivityAttributes {
       let attributes = TimerAttributes(totalDuration: "\(remainingSeconds)초")
       let endTime = Date(timeIntervalSince1970: Double(endTimeStamp) / 1000.0)
       let breakEndTime = breakEndTimeStamp.map { Date(timeIntervalSince1970: Double($0) / 1000.0) }
-      let initialContentState = TimerAttributes.ContentState(title: title, endTime: endTime, isStudying: isStudying, breakEndTime: breakEndTime)
+      // iOS 16.2부터, 요청하고 2분이 지난 뒤에만 화면을 다시 그려 준다.
+      var refreshesAtEnd = false
+      if #available(iOS 16.2, *) {
+        refreshesAtEnd = endTime.timeIntervalSinceNow >= 119
+      }
+      let initialContentState = TimerAttributes.ContentState(title: title, endTime: endTime, isStudying: isStudying, breakEndTime: breakEndTime, refreshesAtEnd: refreshesAtEnd)
 
       do {
         let activity: Activity<TimerAttributes>
@@ -99,28 +96,6 @@ struct TimerAttributes: ActivityAttributes {
       }
     } else {
       result(FlutterError(code: "UNSUPPORTED_OS", message: "Live Activities are only supported in iOS 16.1+", details: nil))
-    }
-  }
-
-  private func updateLiveActivity(title: String, remainingSeconds: Int, isStudying: Bool, endTimeStamp: Int64, result: @escaping FlutterResult) {
-    if #available(iOS 16.1, *) {
-      let endTime = Date(timeIntervalSince1970: Double(endTimeStamp) / 1000.0)
-      let updatedState = TimerAttributes.ContentState(title: title, endTime: endTime, isStudying: isStudying)
-
-      Task {
-        if let activity = self.currentActivity as? Activity<TimerAttributes> {
-          await activity.update(using: updatedState)
-          result("Live Activity Updated successfully")
-        } else {
-          // 활성화된 참조가 유실된 경우 대기 중인 모든 액티비티 검사 및 동기 업데이트
-          for activity in Activity<TimerAttributes>.activities {
-            await activity.update(using: updatedState)
-          }
-          result("Live Activity Batch Updated successfully")
-        }
-      }
-    } else {
-      result(FlutterError(code: "UNSUPPORTED_OS", message: "iOS 16.1+ required", details: nil))
     }
   }
 
