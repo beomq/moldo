@@ -18,6 +18,7 @@ import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/timer/reward_ledger.dart';
 import 'package:moldo/timer/session_history.dart';
+import 'package:moldo/timer/streak.dart';
 import 'package:moldo/garden/garden_engine.dart';
 import 'package:moldo/core/analytics_service.dart';
 import 'package:moldo/core/sentry_service.dart';
@@ -208,45 +209,24 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   // 현재 스트릭 가져오기
   Future<int> getCurrentStreak() async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-
-    // 날짜 유효성 검사: 어제 날짜를 넘어서도 접속이 없었다면 스트릭 초기화
-    final String? lastSuccess = box.get('last_success_date') as String?;
-    if (lastSuccess != null) {
-      final lastDate = DateTime.parse(lastSuccess);
-      final todayDate = DateTime.parse(formatDate(DateTime.now()));
-      final difference = todayDate.difference(lastDate).inDays;
-      if (difference > 1) {
-        await box.put('current_streak', 0);
-      }
-    }
-
-    return box.get('current_streak', defaultValue: 0) as int;
+    return visibleStreak(
+      _readStreak(box),
+      today: formatDate(DateTime.now()),
+    );
   }
 
-  // 스트릭 업데이트 로직
-  Future<void> updateStreakOnSuccess() async {
+  // 집중한 날을 스트릭에 반영
+  Future<void> updateStreakOnSuccess(String day) async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-    final String today = formatDate(DateTime.now());
-    final String? lastSuccess = box.get('last_success_date') as String?;
-    int currentStreakVal = box.get('current_streak', defaultValue: 0) as int;
-
-    if (lastSuccess == null) {
-      currentStreakVal = 1;
-    } else {
-      final lastDate = DateTime.parse(lastSuccess);
-      final todayDate = DateTime.parse(today);
-      final difference = todayDate.difference(lastDate).inDays;
-
-      if (difference == 1) {
-        currentStreakVal += 1;
-      } else if (difference > 1) {
-        currentStreakVal = 1;
-      }
-    }
-
-    await box.put('current_streak', currentStreakVal);
-    await box.put('last_success_date', today);
+    final streak = extendStreak(_readStreak(box), day: day);
+    await box.put('current_streak', streak.count);
+    await box.put('last_success_date', streak.lastDay);
   }
+
+  Streak _readStreak(Box<dynamic> box) => (
+        count: box.get('current_streak', defaultValue: 0) as int,
+        lastDay: box.get('last_success_date') as String?,
+      );
 
   @override
   void dispose() {
@@ -672,9 +652,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       debugPrint('[WeeklyRoutine] 루틴 완료 업데이트 에러: $e');
     }
 
-    if (rewardDay == formatDate(DateTime.now())) {
-      await updateStreakOnSuccess();
-    }
+    await updateStreakOnSuccess(rewardDay);
     await box.put('profile_sync_outbox_v1', {
       'gems': box.get('moldo_gems', defaultValue: 0) as int,
       'exp': reward.newExp,

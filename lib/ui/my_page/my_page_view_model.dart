@@ -5,6 +5,7 @@ import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
+import 'package:moldo/timer/streak.dart';
 
 class MyPageViewModel {
   MyPageViewModel({
@@ -185,16 +186,12 @@ class MyPageViewModel {
   // 현재 스트릭 가져오기
   Future<int> getCurrentStreak() async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-    final String? lastSuccess = box.get('last_success_date') as String?;
-    if (lastSuccess != null) {
-      final lastDate = DateTime.parse(lastSuccess);
-      final todayDate =
-          DateTime.parse(DateFormat('yyyy-MM-dd').format(DateTime.now()));
-      final difference = todayDate.difference(lastDate).inDays;
-      if (difference > 1) {
-        await box.put('current_streak', 0);
-      }
-    }
-    return box.get('current_streak', defaultValue: 0) as int;
+    return visibleStreak(
+      (
+        count: box.get('current_streak', defaultValue: 0) as int,
+        lastDay: box.get('last_success_date') as String?,
+      ),
+      today: DateFormat('yyyy-MM-dd').format(DateTime.now()),
+    );
   }
 }

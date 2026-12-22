@@ -124,4 +124,26 @@ void main() {
       });
     });
   });
+
+  test('자정을 넘겨 끝낸 세션은 시작한 날의 연속 기록으로 이어진다', () async {
+    final settings = Hive.box<dynamic>('settings_$_uid');
+    String day(int daysAgo) =>
+        timer.formatDate(DateTime.now().subtract(Duration(days: daysAgo)));
+    await settings.putAll({
+      'current_streak': 9,
+      'last_success_date': day(2),
+    });
+    // 자정이 지난 뒤 화면이 먼저 연속 기록을 읽어도 값이 사라지지 않아야 한다.
+    expect(await timer.getCurrentStreak(), 0);
+
+    timer.studyAndBreakTime = [const Duration(minutes: 40)];
+    await timer.finishSession(
+      settlementId: 'late-night',
+      rewardDay: day(1),
+      goals: const [],
+    );
+
+    expect(await timer.getCurrentStreak(), 10);
+    expect(settings.get('last_success_date'), day(1));
+  });
 }
