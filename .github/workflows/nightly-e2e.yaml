@@ -1,44 +1,53 @@
-name: Nightly E2E
+# 에뮬레이터에서 집중 한 번을 처음부터 끝까지 진행한다. main에 합쳐질 때마다 돈다.
+name: E2E
 
 on:
-  schedule:
-    - cron: '0 3 * * *'
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'store-assets/**'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  patrol-android:
+  android:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift "$AGENT_TOOLSDIRECTORY/CodeQL"
+          df -h /
 
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
-          flutter-version: '3.50.3'
-          channel: 'stable'
+          distribution: temurin
+          java-version: 17
+      - uses: ./.github/actions/setup-flutter
 
-      - name: Enable KVM group perms
+      - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Install dependencies
-        run: flutter pub get
+      # 에뮬레이터를 켜 둔 채 빌드하지 않도록 먼저 만든다.
+      - name: Build
+        run: flutter build apk --debug --target integration_test/timer_flow_test.dart --dart-define=ENV=mock
 
-      - name: Run Patrol E2E on Android emulator
+      - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: 35
           target: google_apis
           arch: x86_64
-          script: |
-            flutter test integration_test/timer_flow_test.dart
-
-      - name: Upload test artifacts
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: patrol-failure-artifacts
-          path: |
-            build/app/reports/
-            *.mp4
+          disable-animations: true
+          script: flutter test integration_test/timer_flow_test.dart --dart-define=ENV=mock
