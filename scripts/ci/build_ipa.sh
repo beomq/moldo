@@ -30,7 +30,14 @@ xcodebuild archive -quiet \
 
 # 내보내기는 보관본의 서명에서 권한을 읽는다. 서명이 없으면 Apple 로그인과 앱 그룹이
 # 빠진 채로 배포되므로 권한만 담은 임시 서명을 넣어 둔다.
-codesign --force --deep --sign - "$app"
+#
+# 정적 프레임워크는 Xcode가 번들 ID와 다른 이름으로 서명해 두는데, 그대로 내보내면
+# App Store가 서명을 거부하므로 번들 ID로 다시 서명한다.
+for framework in "$app"/Frameworks/*.framework; do
+  codesign --force --sign - \
+    --identifier "$(plutil -extract CFBundleIdentifier raw "$framework/Info.plist")" \
+    "$framework"
+done
 codesign --force --sign - \
   --entitlements ios/TimerWidget/TimerWidget.entitlements \
   "$app/PlugIns/TimerWidget.appex"
@@ -72,7 +79,10 @@ require_entitlement() {
 require_entitlement "$signed" com.apple.developer.applesignin
 require_entitlement "$signed" group.com.beomseok.moldo.shared
 require_entitlement "$signed/PlugIns/TimerWidget.appex" group.com.beomseok.moldo.shared
-codesign --verify --deep --strict "$signed"
+# --deep은 안쪽 번들의 서명 조건이 어긋난 것을 놓치므로 하나씩 확인한다.
+for bundle in "$signed"/Frameworks/*.framework "$signed"/PlugIns/*.appex "$signed"; do
+  codesign --verify --strict "$bundle"
+done
 
 mkdir -p "$output"
 cp "$ipa" "$output/moldo.ipa"
