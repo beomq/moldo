@@ -64,6 +64,7 @@ void main() {
         hasPrompted: false,
         isGranted: false,
         isAppEnabled: true,
+        shouldWarnLateAlarm: false,
       ),
       NotificationPermissionAction.request,
     );
@@ -72,6 +73,7 @@ void main() {
         hasPrompted: true,
         isGranted: false,
         isAppEnabled: true,
+        shouldWarnLateAlarm: false,
       ),
       NotificationPermissionAction.warnSystemDisabled,
     );
@@ -80,6 +82,7 @@ void main() {
         hasPrompted: true,
         isGranted: true,
         isAppEnabled: true,
+        shouldWarnLateAlarm: false,
       ),
       NotificationPermissionAction.proceed,
     );
@@ -88,9 +91,26 @@ void main() {
         hasPrompted: true,
         isGranted: true,
         isAppEnabled: false,
+        shouldWarnLateAlarm: false,
       ),
       NotificationPermissionAction.warnAppDisabled,
     );
+  });
+
+  test('알림을 허용했어도 정한 시각에 울릴 수 없으면 알려 준다', () {
+    NotificationPermissionAction actionWhen({required bool isGranted}) =>
+        notificationPermissionAction(
+          hasPrompted: true,
+          isGranted: isGranted,
+          isAppEnabled: true,
+          shouldWarnLateAlarm: true,
+        );
+
+    expect(actionWhen(isGranted: true),
+        NotificationPermissionAction.warnLateAlarm);
+    // 알림이 아예 오지 않는 상태라면 그 사실을 먼저 알린다.
+    expect(actionWhen(isGranted: false),
+        NotificationPermissionAction.warnSystemDisabled);
   });
 
   test('아침 시간이 지났으면 다음 날 같은 시각을 예약한다', () {

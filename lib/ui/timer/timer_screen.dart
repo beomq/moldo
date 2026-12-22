@@ -920,10 +920,14 @@ class _TimerScreenState extends State<TimerScreen> {
         box.get('realtime_notification_enabled', defaultValue: true) as bool;
     final hasPrompted = box.get('notification_permission_prompted',
         defaultValue: false) as bool;
+    final canAlarmExactly = await manager.canScheduleExactAlarms();
+    final hasWarnedLateAlarm =
+        box.get('late_alarm_warned', defaultValue: false) as bool;
     final action = notificationPermissionAction(
       hasPrompted: hasPrompted,
       isGranted: isGranted,
       isAppEnabled: isAppEnabled,
+      shouldWarnLateAlarm: !canAlarmExactly && !hasWarnedLateAlarm,
     );
 
     if (action == NotificationPermissionAction.proceed || !mounted) {
@@ -948,14 +952,22 @@ class _TimerScreenState extends State<TimerScreen> {
       return;
     }
 
+    if (action == NotificationPermissionAction.warnLateAlarm) {
+      await _warnLateAlarm(box);
+      return;
+    }
+
     final shouldEnable = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
           builder: (dialogContext) => SegaDialog(
             kicker: '집중 종료 알림',
             title: '몰두가 끝나면 알려드릴게요',
-            body: const Text(
-              '화면을 꺼두거나 다른 앱을 사용해도 집중 시간과 휴식 종료를 놓치지 않도록 알림을 켜 주세요.',
+            body: Text(
+              canAlarmExactly
+                  ? '화면을 꺼두거나 다른 앱을 사용해도 집중 시간과 휴식 종료를 놓치지 않도록 알림을 켜 주세요.'
+                  : '화면을 꺼두거나 다른 앱을 사용해도 집중 시간과 휴식 종료를 놓치지 않도록 알림을 켜 주세요. '
+                      '이어서 열리는 설정에서 "알람 및 리마인더"도 허용하면 정한 시각에 바로 알려드려요.',
             ),
             actions: [
               SegaButton(
@@ -978,13 +990,27 @@ class _TimerScreenState extends State<TimerScreen> {
     }
 
     final granted = await manager.requestPermissions();
-    if (!granted && mounted) {
+    if (!mounted) return;
+    if (!granted) {
       AppToast.show(
         context,
         '알림이 꺼져 있어 종료 알림 없이 타이머를 시작합니다.',
         type: AppToastType.info,
       );
+      return;
     }
+    if (!await manager.canScheduleExactAlarms()) await _warnLateAlarm(box);
+  }
+
+  /// 시작할 때마다 방해하지 않도록 한 번만 알린다.
+  Future<void> _warnLateAlarm(Box<dynamic> box) async {
+    await box.put('late_alarm_warned', true);
+    if (!mounted) return;
+    AppToast.show(
+      context,
+      '종료 알림이 몇 분 늦을 수 있어요. 기기 설정에서 "알람 및 리마인더"를 허용해 주세요.',
+      type: AppToastType.info,
+    );
   }
 
   Future<void> _startStudySession(

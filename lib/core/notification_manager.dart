@@ -309,16 +309,19 @@ class NotificationManager {
     }
   }
 
-  Future<AndroidScheduleMode> _androidScheduleMode() async {
+  /// 예약한 알림이 정한 시각에 울리는지. Android에서 "알람 및 리마인더"를
+  /// 허용하지 않으면 시스템이 알림을 늦춘다.
+  Future<bool> canScheduleExactAlarms() async {
+    await init();
     final androidImpl =
         _notificationsPlugin.resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
-    if (androidImpl == null) {
-      return AndroidScheduleMode.exactAllowWhileIdle;
-    }
-    final canScheduleExact =
-        await androidImpl.canScheduleExactNotifications() ?? false;
-    return canScheduleExact
+    if (androidImpl == null) return true;
+    return await androidImpl.canScheduleExactNotifications() ?? false;
+  }
+
+  Future<AndroidScheduleMode> _androidScheduleMode() async {
+    return await canScheduleExactAlarms()
         ? AndroidScheduleMode.exactAllowWhileIdle
         : AndroidScheduleMode.inexactAllowWhileIdle;
   }
