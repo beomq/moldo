@@ -18,7 +18,6 @@ import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:moldo/ui/settings/game_zone_screen.dart';
-import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/model/weekly_routine.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/core/user_session.dart';
@@ -29,6 +28,7 @@ import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/core/utils/meet_day_helper.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/timer/session_choice.dart';
+import 'package:moldo/timer/group_goal_store.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/timer/active_session_snapshot.dart';
@@ -86,6 +86,7 @@ class _TimerScreenState extends State<TimerScreen> {
   int _recommendedFocusSeconds = 25 * 60;
   Future<void> _socialStateTail = Future.value();
   Future<void> _syncOutboxTail = Future.value();
+  Future<void>? _groupGoalRefresh;
   int _lastHandledWidgetStartSettingsRequest = 0;
 
   SegaColorTokens get _c =>
@@ -227,9 +228,43 @@ class _TimerScreenState extends State<TimerScreen> {
     await _completeSession();
   }
 
-  Future<void> _refreshGoalState() async {
+  /// 저장된 목표로 바로 준비하고, 모임 목표는 뒤에서 새로 받는다.
+  ///
+  /// [groupWait]만큼은 새 모임 목록을 기다린다.
+  Future<void> _refreshGoalState({Duration groupWait = Duration.zero}) async {
     await _viewModel.loadSettings();
     await _loadSessionChoices();
+    final refresh = _groupGoalRefresh ??=
+        _refreshGroupGoals().whenComplete(() => _groupGoalRefresh = null);
+    if (groupWait > Duration.zero) {
+      await refresh.timeout(groupWait, onTimeout: () {});
+    }
+  }
+
+  Future<void> _refreshGroupGoals() async {
+    final uid = currentUserUid;
+    try {
+      final groups = await SocialServiceFactory.create()
+          .getMyGroupsStream(uid)
+          .first
+          .timeout(const Duration(seconds: 8));
+      if (!mounted || uid != currentUserUid) return;
+      final box = await Hive.openBox('settings_$uid');
+      final isChanged = await groupGoalStore.write(
+        box,
+        groups.where((group) => group.targetStudySeconds >= 900).map(
+              (group) => GroupGoal(
+                groupId: group.groupId,
+                title: group.groupName,
+                targetSeconds: group.targetStudySeconds,
+                meetDays: group.meetDays,
+              ),
+            ),
+      );
+      if (isChanged) await _loadSessionChoices();
+    } on Object catch (error) {
+      debugPrint('[SessionGoal] 모임 목표 새로고침 실패: $error');
+    }
   }
 
   Future<void> _loadSessionChoices() async {
@@ -272,33 +307,8 @@ class _TimerScreenState extends State<TimerScreen> {
       }
     }
 
-    List<MoldoGroup>? groups;
-    try {
-      groups = await SocialServiceFactory.create()
-          .getMyGroupsStream(uid)
-          .first
-          .timeout(const Duration(seconds: 8));
-    } on Object catch (error) {
-      debugPrint('[SessionGoal] 모임 목표 새로고침 실패: $error');
-    }
-    final groupGoals = groups == null
-        ? _sessionGoals
-            .where((goal) => goal.type == SessionGoalType.group)
-            .toList(growable: false)
-        : groups
-            .where(
-              (group) => group.targetStudySeconds >= 900,
-            )
-            .map(
-              (group) => SessionGoal(
-                id: 'group:${group.groupId}',
-                type: SessionGoalType.group,
-                title: group.groupName,
-                targetSeconds: group.targetStudySeconds,
-                groupId: group.groupId,
-              ),
-            );
-    goals.addAll(groupGoals);
+    final groupGoals = groupGoalStore.read(settingsBox);
+    goals.addAll(groupGoals.map((goal) => goal.toSessionGoal()));
     goals.add(
       SessionGoal(
         id: 'direct',
@@ -333,13 +343,9 @@ class _TimerScreenState extends State<TimerScreen> {
             ? groupFocus[goal.groupId] ?? 0
             : todayFocus.inSeconds,
     };
-    final scheduledGroupIds = (groups ?? const <MoldoGroup>[])
-        .where(
-          (group) =>
-              group.members.contains(uid) &&
-              isMeetDayToday(group.meetDays, today),
-        )
-        .map((group) => group.groupId)
+    final scheduledGroupIds = groupGoals
+        .where((goal) => isMeetDayToday(goal.meetDays, today))
+        .map((goal) => goal.groupId)
         .toSet();
     final recentBoundary = today.subtract(const Duration(days: 7));
     final historyBox = await Hive.openBox<StudyData>(uid);
@@ -851,7 +857,8 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   void _startStudyWithDialog() async {
-    await _refreshGoalState();
+    // 모임을 고르는 화면이라 새 목록을 잠깐 기다린다.
+    await _refreshGoalState(groupWait: const Duration(seconds: 1));
     if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) return;
 
     final result = await showDialog<SessionStartResult>(
