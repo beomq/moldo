@@ -741,6 +741,7 @@
 		};
 		A50000A1A50000A1A50000A1 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = TimerWidget/TimerWidget.entitlements;
@@ -768,6 +769,7 @@
 		};
 		A50000A2A50000A2A50000A2 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = TimerWidget/TimerWidget.entitlements;
@@ -794,6 +796,7 @@
 		};
 		A50000A3A50000A3A50000A3 /* Profile */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = TimerWidget/TimerWidget.entitlements;
