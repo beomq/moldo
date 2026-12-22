@@ -163,19 +163,11 @@ class _TimerScreenState extends State<TimerScreen> {
     _lastSnapshotPhase = phase;
     _lastSnapshotMinute = minute;
     final userId = currentUserUid;
-    final isFocusPhase = phase == TimerPhase.focusing.name ||
-        phase == TimerPhase.pausedFocus.name;
     final snapshot = ActiveSessionSnapshot(
       userId: userId,
       settlementId: settlementId,
       rewardDay: rewardDay,
-      phase: phase,
-      savedAt: DateTime.now().toUtc(),
-      phaseDeadline: _viewModel.phaseDeadline,
-      elapsedFocusBeforePhase: _viewModel.getTotalStudyTime(),
-      phaseElapsedFocus:
-          isFocusPhase ? _viewModel.elapsedStudyTime : Duration.zero,
-      phaseRemaining: isFocusPhase ? _viewModel.time : Duration.zero,
+      timer: _viewModel.snapshot(),
       primaryGoal: plan.primaryGoal,
       targetGroups: plan.targetGroups,
     );
@@ -194,30 +186,23 @@ class _TimerScreenState extends State<TimerScreen> {
     final box = await Hive.openBox('settings_$currentUserUid');
     final snapshot = await activeSessionStore.read(box, userId: currentUserUid);
     if (snapshot == null) return;
-    final decision = decideSessionRecovery(
-      phase: snapshot.phase,
-      phaseDeadline: snapshot.phaseDeadline,
-      elapsedFocusBeforePhase: snapshot.elapsedFocusBeforePhase,
-      phaseElapsedFocus: snapshot.phaseElapsedFocus,
-      phaseRemaining: snapshot.phaseRemaining,
-      savedAt: snapshot.savedAt,
-      now: DateTime.now().toUtc(),
-    );
-    _viewModel.clearRecoveredArtifacts();
-    if (decision.action != RecoveryAction.recordAndClose) {
+    await _viewModel.ready;
+    final decision = decideSessionRecovery(snapshot.timer, now: DateTime.now());
+    if (decision.action == RecoveryAction.discardAndClose) {
+      _viewModel.clearRecoveredArtifacts();
       await activeSessionStore.clear(
         box,
         settlementId: snapshot.settlementId,
       );
-      try {
-        await _uploadSocialState(
+      unawaited(
+        _uploadSocialState(
           isFocusing: false,
           timerState: 'idle',
           targetGroupIds: const {},
-        );
-      } on Object catch (error) {
-        debugPrint('[SessionRecovery] idle 동기화 실패: $error');
-      }
+        ).onError((error, stackTrace) {
+          debugPrint('[SessionRecovery] idle 동기화 실패: $error');
+        }),
+      );
       return;
     }
 
@@ -225,82 +210,20 @@ class _TimerScreenState extends State<TimerScreen> {
     _activeSessionPlan = plan;
     _activeSettlementId = snapshot.settlementId;
     _activeRewardDay = snapshot.rewardDay;
-    _viewModel.stageRecoveredFocus(
-      focused: decision.creditedFocus,
-      targetGoalSeconds: plan.primaryGoal.targetSeconds,
+    _snapshotGeneration++;
+    _isLastSocialFocusing = true;
+    _viewModel.applyActiveSessionGoal(
+      plan.primaryGoal.targetSeconds,
       isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
+      day: snapshot.rewardDay,
     );
-    final savedFocus =
-        await _viewModel.getStudyDurationForDay(snapshot.rewardDay);
-    final totalFocus = savedFocus + decision.creditedFocus;
-    final groupTotals = await _recordGroupFocus(
-      plan.targetGroupIds,
-      decision.creditedFocus,
-      snapshot.settlementId,
-      snapshot.rewardDay,
-    );
-    final rewardGoals = plan.resultGoals
-        .map(
-          (goal) => GoalRewardInput(
-            identity: goal.id,
-            targetSeconds: goal.targetSeconds,
-            focusedSeconds: focusedDurationForGoal(
-              goal: goal,
-              todayFocused: totalFocus,
-              sessionFocused: decision.creditedFocus,
-              groupFocusSeconds: groupTotals,
-            ).inSeconds,
-            attendanceGroupId: goal.groupId,
-            label: goal.title,
-          ),
-        )
-        .toList(growable: false);
-    final reward = await _viewModel.finishSession(
-      settlementId: snapshot.settlementId,
-      rewardDay: snapshot.rewardDay,
-      goals: rewardGoals,
-    );
-    await _syncAttendance(
-      reward.newAttendanceGroupIds,
-      snapshot.settlementId,
-      snapshot.rewardDay,
-    );
-    await activeSessionStore.clear(
-      box,
-      settlementId: snapshot.settlementId,
-    );
-    _activeSessionPlan = null;
-    _activeSettlementId = null;
-    _activeRewardDay = null;
-    final outcomes = plan.resultGoals
-        .map(
-          (goal) => calculateSessionOutcomes(
-            focused: focusedDurationForGoal(
-              goal: goal,
-              todayFocused: totalFocus,
-              sessionFocused: decision.creditedFocus,
-              groupFocusSeconds: groupTotals,
-            ),
-            goals: [goal],
-          ).single,
-        )
-        .toList(growable: false);
-    if (mounted) {
-      _showSessionOutcomeDialog(
-        focused: decision.creditedFocus,
-        reward: reward,
-        outcomes: outcomes,
-      );
+    if (decision.action == RecoveryAction.resume) {
+      _viewModel.restore(snapshot.timer);
+      await _persistActiveSession(force: true);
+      return;
     }
-    try {
-      await _uploadSocialState(
-        isFocusing: false,
-        timerState: 'idle',
-        targetGroupIds: const {},
-      );
-    } on Object catch (error) {
-      debugPrint('[SessionRecovery] idle 동기화 실패: $error');
-    }
+    _viewModel.restoreForSettlement(snapshot.timer, decision.creditedFocus);
+    await _completeSession();
   }
 
   Future<void> _refreshGoalState() async {

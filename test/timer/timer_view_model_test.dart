@@ -9,6 +9,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/core/status.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
 import 'package:moldo/data/model/study_data.dart';
+import 'package:moldo/timer/timer_snapshot.dart';
 import 'package:moldo/ui/timer/timer_view_model.dart';
 
 const _uid = 'local_test_user';
@@ -49,7 +50,7 @@ void main() {
     await Hive.openBox<StudyData>(_uid);
     now = _startedAt;
     timer = TimerViewModel(now: () => now);
-    await pumpEventQueue();
+    await timer.ready;
     timer.initialize(targetStudy: _focus, minBreak: _rest, maxBreak: _rest);
     await pumpEventQueue();
     timer.applyActiveSessionGoal(const Duration(hours: 8).inSeconds,
@@ -57,6 +58,9 @@ void main() {
   });
 
   tearDown(() async {
+    // 화면 모델이 시작해 둔 읽기가 끝난 뒤에 저장소를 닫는다.
+    await timer.ready;
+    await timer.loadSettings();
     timer.dispose();
     await pumpEventQueue();
     await Hive.close();
@@ -261,6 +265,84 @@ void main() {
       expect(scheduled, isEmpty);
       expect(timer.currentPhase, TimerPhase.pausedFocus);
       expect(timer.time, const Duration(minutes: 20));
+    });
+  });
+
+  group('앱이 종료된 뒤', () {
+    /// 저장된 값만 남기고 앱이 다시 켜진 상황을 만든다.
+    Future<void> relaunchAt(DateTime at) async {
+      final saved = TimerSnapshot.fromMap(timer.snapshot().toMap());
+      timer.dispose();
+      now = at;
+      timer = TimerViewModel(now: () => now);
+      await timer.ready;
+      timer.applyActiveSessionGoal(const Duration(hours: 8).inSeconds,
+          isOneTime: true);
+      timer.restore(saved);
+    }
+
+    test('집중이 끝나기 전에 돌아오면 남은 시간을 이어서 센다', () async {
+      run((_) => timer.startStudy());
+      await relaunchAt(_startedAt.add(const Duration(minutes: 24)));
+
+      expect(timer.currentPhase, TimerPhase.focusing);
+      expect(timer.time, const Duration(minutes: 1));
+      expect(timer.elapsedStudyTime, const Duration(minutes: 24));
+    });
+
+    test('이어서 센 집중도 처음 정한 시각에 끝난다', () async {
+      run((_) => timer.startStudy());
+      await relaunchAt(_startedAt.add(const Duration(minutes: 24)));
+      run((pass) {
+        // 다시 켠 앱의 시계를 가짜 시간 안에서 돌린다.
+        timer.didChangeAppLifecycleState(AppLifecycleState.paused);
+        timer.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        pass(const Duration(minutes: 1));
+        expect(timer.currentPhase, TimerPhase.breakReady);
+        expect(timer.getTotalStudyTime(), _focus);
+      });
+    });
+
+    test('휴식 중에 종료돼도 앞선 집중과 남은 휴식이 남는다', () async {
+      run((pass) {
+        timer.startStudy();
+        pass(_focus + const Duration(minutes: 1));
+      });
+      expect(timer.currentPhase, TimerPhase.breaking);
+      final breakLeft = timer.breakTime;
+      await relaunchAt(now.add(const Duration(minutes: 2)));
+
+      expect(timer.currentPhase, TimerPhase.breaking);
+      expect(timer.getTotalStudyTime(), _focus);
+      expect(timer.breakTime, breakLeft - const Duration(minutes: 2));
+    });
+
+    test('멈춰 둔 휴식은 그대로이고, 남겨 둔 집중도 이어진다', () async {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(minutes: 10));
+        timer.startBreakTime();
+        pass(const Duration(minutes: 2));
+        timer.pause();
+      });
+      await relaunchAt(now.add(const Duration(minutes: 30)));
+
+      expect(timer.currentPhase, TimerPhase.pausedBreak);
+      expect(timer.breakTime, const Duration(minutes: 3));
+      timer.startStudy();
+      expect(timer.time, const Duration(minutes: 15));
+      expect(timer.getTotalBreakTime(), const Duration(minutes: 2));
+    });
+
+    test('기기 시계가 뒤로 갔으면 저장된 값에서 멈춘다', () async {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(minutes: 10));
+      });
+      await relaunchAt(_startedAt.subtract(const Duration(hours: 3)));
+
+      expect(timer.currentPhase, TimerPhase.pausedFocus);
+      expect(timer.time, const Duration(minutes: 15));
     });
   });
 }

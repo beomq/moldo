@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/core/status.dart';
 import 'package:moldo/timer/active_session_snapshot.dart';
 import 'package:moldo/timer/session_choice.dart';
+import 'package:moldo/timer/timer_snapshot.dart';
 
 void main() {
   const primary = SessionGoal(
@@ -23,12 +25,21 @@ void main() {
     userId: 'user-1',
     settlementId: 'session-1',
     rewardDay: '2026-09-03',
-    phase: 'focusing',
-    savedAt: DateTime.utc(2026, 9, 3, 12),
-    phaseDeadline: DateTime.utc(2026, 9, 3, 12, 25),
-    elapsedFocusBeforePhase: const Duration(minutes: 10),
-    phaseElapsedFocus: const Duration(minutes: 5),
-    phaseRemaining: const Duration(minutes: 20),
+    timer: TimerSnapshot(
+      phase: TimerPhase.focusing,
+      savedAt: DateTime.utc(2026, 9, 3, 12),
+      deadline: DateTime.utc(2026, 9, 3, 12, 20),
+      timeline: const [Duration(minutes: 10), Duration(minutes: 3)],
+      focusInterval: const Duration(minutes: 25),
+      focusElapsed: const Duration(minutes: 5),
+      focusRemaining: const Duration(minutes: 20),
+      breakMin: const Duration(minutes: 5),
+      breakMax: const Duration(minutes: 9),
+      plannedBreak: const Duration(minutes: 7, seconds: 31),
+      breakTotal: const Duration(minutes: 3),
+      breakElapsed: Duration.zero,
+      breakRemaining: Duration.zero,
+    ),
     primaryGoal: primary,
     targetGroups: const [groupGoal],
   );
@@ -39,9 +50,8 @@ void main() {
     expect(restored.userId, snapshot.userId);
     expect(restored.settlementId, snapshot.settlementId);
     expect(restored.rewardDay, snapshot.rewardDay);
-    expect(restored.phase, snapshot.phase);
-    expect(restored.phaseDeadline, snapshot.phaseDeadline);
-    expect(restored.elapsedFocusBeforePhase, snapshot.elapsedFocusBeforePhase);
+    expect(restored.timer.toMap(), snapshot.timer.toMap());
+    expect(restored.timer.deadline, snapshot.timer.deadline);
     expect(restored.primaryGoal.id, 'direct');
     expect(restored.primaryGoal.targetSeconds, 1800);
     expect(restored.targetGroups.single.groupId, 'g1');

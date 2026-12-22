@@ -14,6 +14,7 @@ import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/data/model/session_config.dart';
 import 'package:moldo/timer/timer_catch_up.dart';
 import 'package:moldo/timer/timer_engine.dart';
+import 'package:moldo/timer/timer_snapshot.dart';
 import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/reward_engine.dart';
@@ -93,8 +94,6 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _notificationTail = Future.value();
   Future<bool> _profileSyncTail = Future.value(true);
 
-  DateTime? get phaseDeadline => _phaseDeadline;
-
   // 실시간(진행 중) 알림 허용 여부 (사용자 토글). 기본 ON.
   bool realtimeNotificationEnabled = true;
 
@@ -114,9 +113,11 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   TimerViewModel({DateTime Function()? now}) : _now = now ?? DateTime.now {
     WidgetsBinding.instance.addObserver(this);
     _notificationManager.init();
-    loadSettings();
-    loadSessionConfig(); // [NEW] 최근 타이머 설정 카드 로드
+    // 최근 타이머 설정까지 읽어야 저장된 세션을 덮어쓰지 않고 이어갈 수 있다.
+    ready = Future.wait([loadSettings(), loadSessionConfig()]);
   }
+
+  late final Future<void> ready;
 
   Future<void> loadSettings() async {
     // 집중이 끝나는 순간 기다리지 않고 목표 달성을 판단할 수 있게 열어 둔다.
@@ -163,7 +164,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     targetStudyTime = Duration(seconds: lastSessionConfig!.focusSeconds);
     minBreakTime = Duration(minutes: lastSessionConfig!.breakMin);
     maxBreakTime = Duration(minutes: lastSessionConfig!.breakMax);
-    time = targetStudyTime;
+    if (currentPhase == TimerPhase.idle) time = targetStudyTime;
     notifyListeners();
   }
 
@@ -185,7 +186,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     targetStudyTime = Duration(seconds: lastSessionConfig!.focusSeconds);
     minBreakTime = Duration(minutes: lastSessionConfig!.breakMin);
     maxBreakTime = Duration(minutes: lastSessionConfig!.breakMax);
-    time = targetStudyTime;
+    if (currentPhase == TimerPhase.idle) time = targetStudyTime;
     notifyListeners();
   }
 
@@ -822,18 +823,67 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  void stageRecoveredFocus({
-    required Duration focused,
-    required int targetGoalSeconds,
-    required bool isOneTime,
-  }) {
+  /// 앱이 종료돼도 이어갈 수 있도록 현재 상태를 옮겨 담는다.
+  TimerSnapshot snapshot() => TimerSnapshot(
+        phase: currentPhase,
+        savedAt: _now(),
+        deadline: _phaseDeadline,
+        timeline: List.of(studyAndBreakTime),
+        focusInterval: targetStudyTime,
+        focusElapsed: elapsedStudyTime,
+        focusRemaining: time,
+        breakMin: minBreakTime,
+        breakMax: maxBreakTime,
+        plannedBreak: _plannedBreak,
+        breakTotal: currentBreakDuration,
+        breakElapsed: elapsedBreakTime,
+        breakRemaining: breakTime,
+      );
+
+  /// 저장된 타이머를 이어간다. 앱이 종료된 동안에도 시간은 흐른 것으로 본다.
+  void restore(TimerSnapshot snapshot) {
+    _load(snapshot);
+    _queueNotifications(_notificationManager.cancelActiveTimerNotifications);
+
+    var deadline = snapshot.deadline;
+    if (currentPhase == TimerPhase.breakReady) {
+      currentPhase = TimerPhase.breaking;
+      deadline = snapshot.savedAt.add(breakTime);
+    }
+    final clockMovedBack = _now().isBefore(snapshot.savedAt);
+    if (deadline == null || clockMovedBack) {
+      pause();
+      return;
+    }
+    final isFocusing = currentPhase == TimerPhase.focusing;
+    _phaseBaseElapsed = isFocusing ? elapsedStudyTime : elapsedBreakTime;
+    _phaseBaseRemaining = isFocusing ? time : breakTime;
+    _phaseDeadline = deadline;
+    _catchUp(isRestoring: true);
+    notifyListeners();
+  }
+
+  /// 오래 비워 둔 세션을 이어가지 않고 정산할 수 있게 멈춘 상태로 불러온다.
+  void restoreForSettlement(TimerSnapshot snapshot, Duration creditedFocus) {
+    _load(snapshot);
+    _queueNotifications(_notificationManager.cancelActiveTimerNotifications);
+    elapsedStudyTime = creditedFocus - getTotalStudyTime();
+    pause();
+  }
+
+  void _load(TimerSnapshot snapshot) {
     _timer?.cancel();
-    currentPhase = TimerPhase.pausedFocus;
-    studyAndBreakTime = [focused];
-    elapsedStudyTime = Duration.zero;
-    elapsedBreakTime = Duration.zero;
-    activeSessionGoalSeconds = targetGoalSeconds;
-    activeSessionGoalIsOneTime = isOneTime;
+    targetStudyTime = snapshot.focusInterval;
+    minBreakTime = snapshot.breakMin;
+    maxBreakTime = snapshot.breakMax;
+    currentPhase = snapshot.phase;
+    studyAndBreakTime = List.of(snapshot.timeline);
+    time = snapshot.focusRemaining;
+    elapsedStudyTime = snapshot.focusElapsed;
+    _plannedBreak = snapshot.plannedBreak;
+    currentBreakDuration = snapshot.breakTotal;
+    breakTime = snapshot.breakRemaining;
+    elapsedBreakTime = snapshot.breakElapsed;
   }
 
   void clearRecoveredArtifacts() {
@@ -914,7 +964,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// 멈춰 있던 동안 지난 시간을 반영하고, 아직 진행 중이면 시계를 다시 돌린다.
-  void _catchUp() {
+  void _catchUp({bool isRestoring = false}) {
     final deadline = _phaseDeadline;
     if (deadline == null) return;
     ++_timerGeneration;
@@ -941,7 +991,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     if (next.deadline != null) {
       _applyRemaining(_remaining());
       _scheduleTick();
-      if (focusEnded) _showLiveActivity();
+      if (focusEnded || isRestoring) _showLiveActivity();
       return;
     }
     _timer?.cancel();

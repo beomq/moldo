@@ -1,32 +1,23 @@
 import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/timer/session_choice.dart';
+import 'package:moldo/timer/timer_snapshot.dart';
 
 class ActiveSessionSnapshot {
   const ActiveSessionSnapshot({
     required this.userId,
     required this.settlementId,
     required this.rewardDay,
-    required this.phase,
-    required this.savedAt,
-    required this.phaseDeadline,
-    required this.elapsedFocusBeforePhase,
-    required this.phaseElapsedFocus,
-    required this.phaseRemaining,
+    required this.timer,
     required this.primaryGoal,
     required this.targetGroups,
   });
 
-  static const version = 1;
+  static const version = 2;
 
   final String userId;
   final String settlementId;
   final String rewardDay;
-  final String phase;
-  final DateTime savedAt;
-  final DateTime? phaseDeadline;
-  final Duration elapsedFocusBeforePhase;
-  final Duration phaseElapsedFocus;
-  final Duration phaseRemaining;
+  final TimerSnapshot timer;
   final SessionGoal primaryGoal;
   final List<SessionGoal> targetGroups;
 
@@ -40,12 +31,7 @@ class ActiveSessionSnapshot {
         'userId': userId,
         'settlementId': settlementId,
         'rewardDay': rewardDay,
-        'phase': phase,
-        'savedAt': savedAt.toUtc().toIso8601String(),
-        'phaseDeadline': phaseDeadline?.toUtc().toIso8601String(),
-        'elapsedFocusBeforePhase': elapsedFocusBeforePhase.inMilliseconds,
-        'phaseElapsedFocus': phaseElapsedFocus.inMilliseconds,
-        'phaseRemaining': phaseRemaining.inMilliseconds,
+        'timer': timer.toMap(),
         'primaryGoal': _goalToMap(primaryGoal),
         'targetGroups': targetGroups.map(_goalToMap).toList(growable: false),
       };
@@ -56,20 +42,11 @@ class ActiveSessionSnapshot {
     }
     try {
       final rawGroups = map['targetGroups'] as Iterable? ?? const [];
-      final deadline = map['phaseDeadline'];
       return ActiveSessionSnapshot(
         userId: map['userId'] as String,
         settlementId: map['settlementId'] as String,
         rewardDay: map['rewardDay'] as String,
-        phase: map['phase'] as String,
-        savedAt: DateTime.parse(map['savedAt'] as String).toUtc(),
-        phaseDeadline:
-            deadline is String ? DateTime.parse(deadline).toUtc() : null,
-        elapsedFocusBeforePhase:
-            Duration(milliseconds: map['elapsedFocusBeforePhase'] as int),
-        phaseElapsedFocus:
-            Duration(milliseconds: map['phaseElapsedFocus'] as int),
-        phaseRemaining: Duration(milliseconds: map['phaseRemaining'] as int),
+        timer: TimerSnapshot.fromMap(map['timer'] as Map),
         primaryGoal: _goalFromMap(
           Map<dynamic, dynamic>.from(map['primaryGoal'] as Map),
         ),
