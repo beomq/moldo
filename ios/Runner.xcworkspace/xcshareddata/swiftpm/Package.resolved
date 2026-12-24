@@ -28,15 +28,6 @@
       }
     },
     {
-      "identity" : "cocoaasyncsocket",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/robbiehanson/CocoaAsyncSocket",
-      "state" : {
-        "revision" : "dbdc00669c1ced63b27c3c5f052ee4d28f10150c",
-        "version" : "7.6.5"
-      }
-    },
-    {
       "identity" : "firebase-ios-sdk",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/firebase/firebase-ios-sdk",
@@ -158,8 +149,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/getsentry/sentry-apple-binaries",
       "state" : {
-        "revision" : "9fa7c3f9d24bb3f2b8b55ca7de7a7e8e2db1c21f",
-        "version" : "9.37.1"
+        "revision" : "fa02dd961ef59c8992e586276e8e13998b9681ec",
+        "version" : "9.38.0"
       }
     }
   ],

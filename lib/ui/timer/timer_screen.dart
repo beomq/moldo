@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/status.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
@@ -27,6 +27,7 @@ import 'package:moldo/core/notification_permission_flow.dart';
 import 'package:moldo/core/sentry_service.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/core/utils/meet_day_helper.dart';
+import 'package:moldo/ui/widget/app_scaffold.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/timer/group_goal_store.dart';
@@ -1291,6 +1292,7 @@ class _TimerScreenState extends State<TimerScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (context) {
         return const MeditationTherapyWidget();
@@ -1717,8 +1719,8 @@ class _TimerScreenState extends State<TimerScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isRecoveringSession) {
-      return Scaffold(
-        backgroundColor: _c.dark,
+      return AppScaffold(
+        title: context.tr('timer.today_title'),
         body: Center(
           child: CircularProgressIndicator(color: _c.brand),
         ),
@@ -1791,207 +1793,164 @@ class _TimerScreenState extends State<TimerScreen> {
           return Column(children: tiles);
         }
 
-        return Scaffold(
-          backgroundColor: _c.dark,
-          body: SafeArea(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        return AppScaffold(
+          title: context.tr('timer.today_title'),
+          body: AppPageBody(
+            primary: [
+              SegaCard(
+                backgroundColor: _c.neutralPrimaryMedium,
+                padding: const EdgeInsets.symmetric(
+                    vertical: 28.0, horizontal: 22.0),
+                child: Column(
+                  children: [
+                    if (_viewModel.currentPhase == TimerPhase.idle) ...[
+                      _buildSummaryCard(config),
+                    ] else if (_viewModel.currentPhase ==
+                        TimerPhase.breakReady) ...[
+                      SizedBox(
+                        height: 240,
+                        child: Center(
+                          child: BreakTimeRouletteWidget(
+                            targetDuration: _viewModel.breakTime,
+                            onFinished: () {
+                              debugPrint(
+                                  '룰렛 롤링 완료! 확정 휴식 시간: ${_viewModel.breakTime.inMinutes}분');
+                            },
+                          ),
+                        ),
+                      ),
+                    ] else
+                      _buildDial(),
+                  ],
+                ),
+              ),
+              _buildActionButtons(_viewModel.currentPhase),
+            ],
+            secondary: [
+              // [NEW] 뇌 휴식 게임 포털 배너 (휴식 중일 때만 노출)
+              if (_viewModel.currentPhase == TimerPhase.breaking ||
+                  _viewModel.currentPhase == TimerPhase.pausedBreak) ...[
+                SegaCard(
+                  backgroundColor: _c.neutralPrimaryMedium,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (context) => const GameZoneScreen()),
+                    );
+                  },
+                  child: Row(
                     children: [
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '오늘의 몰두',
-                              style: SegaTextStyles.caption.copyWith(
-                                color: _c.bodySubtle,
+                              '휴식 게임',
+                              style: SegaTextStyles.bodySmall.copyWith(
+                                color: _c.heading,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              _viewModel.currentStatus == StudyStatus.studying
-                                  ? _getPresetLabels()['studyTitle'] as String
-                                  : _getPresetLabels()['breakTitle'] as String,
-                              style: SegaTextStyles.pixelH4.copyWith(
-                                color: _c.heading,
+                              '휴식 중에만 짧게 여는 보조 기능입니다.',
+                              style: SegaTextStyles.caption.copyWith(
+                                color: _c.bodySubtle,
+                                height: 1.3,
                               ),
                             ),
                           ],
                         ),
                       ),
+                      Text(
+                        '열기',
+                        style: SegaTextStyles.caption.copyWith(
+                          color: _c.bodySubtle,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 22),
+                ),
+              ],
 
-                  SegaCard(
-                    backgroundColor: _c.neutralPrimaryMedium,
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 28.0, horizontal: 22.0),
-                    child: Column(
-                      children: [
-                        if (_viewModel.currentPhase == TimerPhase.idle) ...[
-                          _buildSummaryCard(config),
-                        ] else if (_viewModel.currentPhase ==
-                            TimerPhase.breakReady) ...[
-                          SizedBox(
-                            height: 240,
-                            child: Center(
-                              child: BreakTimeRouletteWidget(
-                                targetDuration: _viewModel.breakTime,
-                                onFinished: () {
-                                  debugPrint(
-                                      '룰렛 롤링 완료! 확정 휴식 시간: ${_viewModel.breakTime.inMinutes}분');
-                                },
-                              ),
-                            ),
-                          ),
-                        ] else
-                          _buildDial(),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-
-                  _buildActionButtons(_viewModel.currentPhase),
-
-                  const SizedBox(height: 32),
-
-                  // [NEW] 뇌 휴식 게임 포털 배너 (휴식 중일 때만 노출)
-                  if (_viewModel.currentPhase == TimerPhase.breaking ||
-                      _viewModel.currentPhase == TimerPhase.pausedBreak) ...[
-                    SegaCard(
-                      backgroundColor: _c.neutralPrimaryMedium,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 16),
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (context) => const GameZoneScreen()),
-                        );
-                      },
-                      child: Row(
+              // 집중력 강화 테라피 패널 호출 배너
+              SegaCard(
+                backgroundColor: _c.neutralPrimaryMedium,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                onTap: () => _showTherapyBottomSheet(context),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '휴식 게임',
-                                  style: SegaTextStyles.bodySmall.copyWith(
-                                    color: _c.heading,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '휴식 중에만 짧게 여는 보조 기능입니다.',
-                                  style: SegaTextStyles.caption.copyWith(
-                                    color: _c.bodySubtle,
-                                    height: 1.3,
-                                  ),
-                                ),
-                              ],
+                          Text(
+                            'therapy.title'.tr(),
+                            style: SegaTextStyles.bodySmall.copyWith(
+                              color: _c.heading,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
+                          const SizedBox(height: 4),
                           Text(
-                            '열기',
+                            'therapy.breath_tip'.tr(),
                             style: SegaTextStyles.caption.copyWith(
                               color: _c.bodySubtle,
-                              fontWeight: FontWeight.bold,
+                              height: 1.3,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    Text(
+                      '열기',
+                      style: SegaTextStyles.caption.copyWith(
+                        color: _c.bodySubtle,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ],
-
-                  // 집중력 강화 테라피 패널 호출 배너
-                  SegaCard(
-                    backgroundColor: _c.neutralPrimaryMedium,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 16),
-                    onTap: () => _showTherapyBottomSheet(context),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'therapy.title'.tr(),
-                                style: SegaTextStyles.bodySmall.copyWith(
-                                  color: _c.heading,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'therapy.breath_tip'.tr(),
-                                style: SegaTextStyles.caption.copyWith(
-                                  color: _c.bodySubtle,
-                                  height: 1.3,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          '열기',
-                          style: SegaTextStyles.caption.copyWith(
-                            color: _c.bodySubtle,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 32),
-
-                  // 집중 및 휴식 세션 타임라인 보드
-                  SegaCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'timer.timeline_title'.tr(),
-                          style: SegaTextStyles.bodySmall.copyWith(
-                            color: _c.heading,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        if (_viewModel.studyAndBreakTime.isEmpty)
-                          Center(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 36),
-                              child: Text(
-                                'timer.no_timeline_session'.tr(),
-                                textAlign: TextAlign.center,
-                                style: SegaTextStyles.caption.copyWith(
-                                  color: _c.bodySubtle,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ),
-                          )
-                        else
-                          buildStudyBreakPairs(),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+
+              // 집중 및 휴식 세션 타임라인 보드
+              SegaCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'timer.timeline_title'.tr(),
+                      style: SegaTextStyles.bodySmall.copyWith(
+                        color: _c.heading,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (_viewModel.studyAndBreakTime.isEmpty)
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 36),
+                          child: Text(
+                            'timer.no_timeline_session'.tr(),
+                            textAlign: TextAlign.center,
+                            style: SegaTextStyles.caption.copyWith(
+                              color: _c.bodySubtle,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      buildStudyBreakPairs(),
+                  ],
+                ),
+              ),
+            ],
           ),
         );
       },

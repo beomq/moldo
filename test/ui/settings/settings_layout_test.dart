@@ -1,13 +1,15 @@
 import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/core/app_localizations.dart';
 import 'package:moldo/ui/settings/settings_screen.dart';
 import 'package:moldo/ui/timer/widget/meditation_therapy_widget.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 void main() {
   late Directory tempDirectory;
@@ -21,6 +23,13 @@ void main() {
           methodCall.method == 'getAll' ? <String, Object>{} : null,
     );
     await EasyLocalization.ensureInitialized();
+    PackageInfo.setMockInitialValues(
+      appName: 'moldo',
+      packageName: 'com.beomseok.moldo',
+      version: '1.2.3',
+      buildNumber: '45',
+      buildSignature: '',
+    );
     tempDirectory = Directory.systemTemp.createTempSync('settings-layout-');
     Hive.init(tempDirectory.path);
   });
@@ -45,6 +54,13 @@ void main() {
     expect(languageTitle.overflow, isNot(TextOverflow.ellipsis));
     expect(themeDescription.overflow, isNot(TextOverflow.ellipsis));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('설치된 앱의 버전을 보여 준다', (tester) async {
+    await _pumpLocalized(tester, const SettingsScreen());
+    await tester.pumpAndSettle();
+
+    expect(find.text('1.2.3 (45)', skipOffstage: false), findsOneWidget);
   });
 
   testWidgets('좁은 화면에서도 테라피 제목과 사운드 이름을 자르지 않는다', (tester) async {
@@ -132,7 +148,7 @@ Future<void> _pumpLocalized(
         builder: (context) => MaterialApp(
           locale: context.locale,
           supportedLocales: context.supportedLocales,
-          localizationsDelegates: context.localizationDelegates,
+          localizationsDelegates: context.appLocalizationDelegates,
           home: Scaffold(
             body: TickerMode(enabled: false, child: child),
           ),
@@ -174,7 +190,6 @@ class _TestAssetLoader extends AssetLoader {
             ? 'Shows the remaining time while the app is in the background'
             : '백그라운드에서 남은 시간을 실시간으로 알려드려요',
         'app_version': isEnglish ? 'App Version' : '앱 버전',
-        'app_version_val': '1.0.0',
       },
       'therapy': {
         'title': isEnglish ? 'Focus Therapy' : '집중력 테라피',

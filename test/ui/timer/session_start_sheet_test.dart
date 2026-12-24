@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moldo/core/app_localizations.dart';
 import 'package:moldo/data/model/session_config.dart';
 import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/ui/timer/widget/session_start_sheet.dart';
@@ -112,7 +113,7 @@ Future<void> _pumpSheet(
         builder: (context) => MaterialApp(
           locale: context.locale,
           supportedLocales: context.supportedLocales,
-          localizationsDelegates: context.localizationDelegates,
+          localizationsDelegates: context.appLocalizationDelegates,
           home: Scaffold(
             body: SessionStartSheet(
               goals: goals,

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 
 /// Sega Design System bottom navigation bar.
@@ -22,7 +22,7 @@ class SegaBottomNav extends StatelessWidget {
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return Container(
-      height: 72 + bottomPadding,
+      height: 60 + bottomPadding,
       decoration: BoxDecoration(
         color: c.neutralPrimaryStrong,
         border: Border(

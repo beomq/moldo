@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_performance/firebase_performance.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart' as kakao;
+import 'package:moldo/core/app_localizations.dart';
 import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
@@ -26,10 +28,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 타이머 레이아웃은 세로 화면을 기준으로 만들어졌다.
-  await SystemChrome.setPreferredOrientations(const [
-    DeviceOrientation.portraitUp,
-  ]);
+  // 휴대폰은 세로로 고정한다. iOS는 iPhone과 iPad의 방향을 Info.plist에서 따로
+  // 정하므로, 여기서 부르면 iPad와 펼친 iPhone Duo까지 세로로 묶인다.
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    await SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.portraitUp,
+    ]);
+  }
 
   const String sentryDsn = String.fromEnvironment('SENTRY_DSN');
   if (sentryDsn.isNotEmpty) {
@@ -211,7 +216,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           theme: SegaAppTheme.light(),
           // 🌙 다크 모드 테마 정의
           darkTheme: SegaAppTheme.dark(),
-          localizationsDelegates: context.localizationDelegates,
+          localizationsDelegates: context.appLocalizationDelegates,
           supportedLocales: context.supportedLocales,
           locale: context.locale,
           debugShowCheckedModeBanner: false,

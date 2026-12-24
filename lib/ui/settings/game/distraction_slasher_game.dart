@@ -1,13 +1,16 @@
+import 'dart:math';
+
 import 'package:flame/game.dart';
 import 'package:flame/components.dart';
 import 'package:flame/events.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
+import 'package:moldo/ui/widget/app_scaffold.dart';
 import '../../../game/game_engine.dart';
 
-class DistractionSlasherScreen extends StatelessWidget {
+class DistractionSlasherScreen extends StatefulWidget {
   final String groupId;
   final String myUid;
   final Function(int score) onGameComplete;
@@ -20,36 +23,36 @@ class DistractionSlasherScreen extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    final game = DistractionSlasherGame(
+  State<DistractionSlasherScreen> createState() =>
+      _DistractionSlasherScreenState();
+}
+
+class _DistractionSlasherScreenState extends State<DistractionSlasherScreen> {
+  late final DistractionSlasherGame _game;
+
+  @override
+  void initState() {
+    super.initState();
+    _game = DistractionSlasherGame(
       onFinished: (score) {
-        onGameComplete(score);
-        Navigator.pop(context);
+        widget.onGameComplete(score);
+        if (mounted) {
+          Navigator.pop(context);
+        }
       },
     );
+  }
 
-    return Scaffold(
-      backgroundColor: c.neutralPrimary,
-      appBar: AppBar(
-        backgroundColor: c.neutralPrimaryMedium,
-        elevation: 0,
-        iconTheme: IconThemeData(color: c.heading),
-        title: Text(
-          '잡념 브레이커 ⚔️',
-          style: SegaTextStyles.pixelH4.copyWith(
-            color: c.heading,
-          ),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
+  @override
+  Widget build(BuildContext context) {
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    return AppScaffold(
+      title: '잡념 브레이커 ⚔️',
+      backIcon: Icons.close,
       body: SafeArea(
         child: Stack(
           children: [
-            GameWidget(game: game),
+            GameWidget(game: _game),
             // 게임 내 안내 가이드 오버레이
             Positioned(
               top: SegaSpacing.sm,
@@ -65,8 +68,10 @@ class DistractionSlasherScreen extends StatelessWidget {
                   borderRadius: BorderRadius.zero,
                   border: Border.all(color: c.cyan.withValues(alpha: 0.2)),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: SegaSpacing.sm,
+                  runSpacing: SegaSpacing.xxs,
                   children: [
                     Text(
                       '🔴 잡념(유튜브/침대): 탭하여 격파!',
@@ -98,6 +103,10 @@ class DistractionSlasherGame extends FlameGame {
 
   DistractionSlasherGame({required this.onFinished});
 
+  // 게임판이 앱 바탕과 이어져 보이게 한다. 게임 안의 글자색은 다크 팔레트 기준이다.
+  @override
+  Color backgroundColor() => SegaColorTokens.darkTheme.dark;
+
   late TextComponent scoreText;
   late TextComponent lifeText;
 
@@ -113,7 +122,7 @@ class DistractionSlasherGame extends FlameGame {
     // 스코어 텍스트 컴포넌트 탑재
     scoreText = TextComponent(
       text: '점수: 0',
-      position: Vector2(20, 80),
+      position: Vector2(20, 92),
       textRenderer: TextPaint(
         style: TextStyle(
           color: _c.cyan,
@@ -128,7 +137,8 @@ class DistractionSlasherGame extends FlameGame {
     // 하트 라이프 컴포넌트 탑재
     lifeText = TextComponent(
       text: '❤️ ❤️ ❤️',
-      position: Vector2(size.x - 140, 80),
+      anchor: Anchor.topRight,
+      position: Vector2(size.x - 20, 92),
       textRenderer: TextPaint(
         style: const TextStyle(
           color: Colors.redAccent,
@@ -138,6 +148,17 @@ class DistractionSlasherGame extends FlameGame {
       ),
     );
     add(lifeText);
+  }
+
+  // 접거나 펼쳐서 폭이 바뀌면 하트와 떨어지던 단어를 화면 안으로 옮긴다.
+  @override
+  void onGameResize(Vector2 size) {
+    super.onGameResize(size);
+    if (!isLoaded) return;
+    lifeText.x = size.x - 20;
+    for (final word in children.whereType<FallWordComponent>()) {
+      word.x = min(word.x, size.x - word.width);
+    }
   }
 
   @override

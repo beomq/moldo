@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 
@@ -36,6 +36,7 @@ class SegaCard extends StatefulWidget {
 
 class _SegaCardState extends State<SegaCard> {
   bool _hover = false;
+  bool _pressed = false;
 
   SegaColorTokens get _c =>
       SegaColorTokens.forBrightness(Theme.of(context).brightness);
@@ -66,6 +67,9 @@ class _SegaCardState extends State<SegaCard> {
               width: SegaSpacing.borderDefault,
             ),
       ),
+      foregroundDecoration: BoxDecoration(
+        color: _pressed ? Theme.of(context).highlightColor : null,
+      ),
       child: Material(type: MaterialType.transparency, child: widget.child),
     );
 
@@ -86,6 +90,9 @@ class _SegaCardState extends State<SegaCard> {
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
           onTap: widget.onTap,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
           child: content,
         ),
       );

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
@@ -80,10 +80,11 @@ class _ToastWidgetState extends State<_ToastWidget> {
     final brightness = Theme.of(context).brightness;
     final color = AppToast.colorFor(widget.type, brightness);
     final c = SegaColorTokens.forBrightness(brightness);
+    final insets = MediaQuery.paddingOf(context);
     return Positioned(
       bottom: MediaQuery.of(context).viewInsets.bottom + 60,
-      left: 24,
-      right: 24,
+      left: 24 + insets.left,
+      right: 24 + insets.right,
       child: IgnorePointer(
         child: AnimatedOpacity(
           opacity: _opacity,

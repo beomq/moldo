@@ -1,4 +1,5 @@
 import 'package:moldo/core/theme/app_colors.dart';
+import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/ui/widget/sega_text_field.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
@@ -6,7 +7,7 @@ import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_badge.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 
@@ -19,6 +20,7 @@ import 'package:moldo/core/utils/meet_day_helper.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/ui/widget/section_label.dart';
 import 'package:moldo/ui/widget/app_chip.dart';
+import 'package:moldo/ui/widget/app_scaffold.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/ui/widget/live_stream_builder.dart';
 import 'package:moldo/ui/social/widget/group_form/weekday_selector.dart';
@@ -97,35 +99,24 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _c.dark,
-      appBar: AppBar(
-        backgroundColor: _c.dark,
-        elevation: 0,
-        title: Text(
-          '몰두 모임 스퀘어',
-          style: SegaTextStyles.pixelH4.copyWith(
-            color: _c.heading,
-          ),
+    return AppScaffold(
+      title: '몰두 모임 스퀘어',
+      bottom: TabBar(
+        controller: _tabController,
+        indicatorColor: _c.tertiaryBrandStrong,
+        indicatorWeight: 3,
+        labelColor: _c.tertiaryBrandStrong,
+        unselectedLabelColor: _c.bodySubtle,
+        labelStyle: SegaTextStyles.bodySmall.copyWith(
+          fontWeight: FontWeight.bold,
+          color: _c.tertiaryBrandStrong,
         ),
-        centerTitle: true,
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: _c.tertiaryBrandStrong,
-          indicatorWeight: 3,
-          labelColor: _c.tertiaryBrandStrong,
-          unselectedLabelColor: _c.bodySubtle,
-          labelStyle: SegaTextStyles.bodySmall.copyWith(
-            fontWeight: FontWeight.bold,
-            color: _c.tertiaryBrandStrong,
-          ),
-          unselectedLabelStyle:
-              SegaTextStyles.bodySmall.copyWith(color: _c.bodySubtle),
-          tabs: const [
-            Tab(text: '모임 둘러보기'),
-            Tab(text: '내 모임방'),
-          ],
-        ),
+        unselectedLabelStyle:
+            SegaTextStyles.bodySmall.copyWith(color: _c.bodySubtle),
+        tabs: const [
+          Tab(text: '모임 둘러보기'),
+          Tab(text: '내 모임방'),
+        ],
       ),
       body: Column(
         children: [
@@ -135,7 +126,8 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
             color: _c.dark,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: SegaSpacing.sm, vertical: 8),
               itemCount: _categories.length,
               itemBuilder: (context, index) {
                 final cat = _categories[index];
@@ -196,24 +188,19 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
 
         return RefreshIndicator(
             onRefresh: _socialService.refreshGroups,
-            child: ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
+            child: AppCardList(
               itemCount: groups.length,
               itemBuilder: (context, index) {
                 final group = groups[index];
                 final isJoined = group.members.contains(_myUid);
                 final isWaiting = group.waitingMembers.contains(_myUid);
 
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _GroupCard(
-                    group: group,
-                    isJoined: isJoined,
-                    isWaiting: isWaiting,
-                    onJoinTap: () => _handleGroupJoin(group),
-                    onEnterTap: () => _enterGroup(group),
-                  ),
+                return _GroupCard(
+                  group: group,
+                  isJoined: isJoined,
+                  isWaiting: isWaiting,
+                  onJoinTap: () => _handleGroupJoin(group),
+                  onEnterTap: () => _enterGroup(group),
                 );
               },
             ));
@@ -243,21 +230,16 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
 
         return RefreshIndicator(
             onRefresh: _socialService.refreshGroups,
-            child: ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
+            child: AppCardList(
               itemCount: myGroups.length,
               itemBuilder: (context, index) {
                 final group = myGroups[index];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: _GroupCard(
-                    group: group,
-                    isJoined: true,
-                    isWaiting: false,
-                    onJoinTap: () {},
-                    onEnterTap: () => _enterGroup(group),
-                  ),
+                return _GroupCard(
+                  group: group,
+                  isJoined: true,
+                  isWaiting: false,
+                  onJoinTap: () {},
+                  onEnterTap: () => _enterGroup(group),
                 );
               },
             ));
@@ -1329,15 +1311,14 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
     return LiveStreamBuilder<MoldoGroup>(
       queryKey: widget.groupId,
       create: () => widget.socialService.getGroupDetailStream(widget.groupId),
-      errorBuilder: (context, error, retry) => Scaffold(
-        backgroundColor: _c.dark,
-        appBar: AppBar(backgroundColor: _c.dark, elevation: 0),
+      errorBuilder: (context, error, retry) => AppScaffold(
+        title: '',
         body: LoadFailureView(message: '$error', onRetry: retry),
       ),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
-          return Scaffold(
-            backgroundColor: _c.dark,
+          return AppScaffold(
+            title: '',
             body: Center(
                 child:
                     CircularProgressIndicator(color: _c.tertiaryBrandStrong)),
@@ -1347,132 +1328,156 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
         _promptMeetReminderOnce(group);
         final isCreator = group.creatorUid == widget.myUid;
 
-        return Scaffold(
-          backgroundColor: _c.dark,
-          appBar: AppBar(
-            backgroundColor: _c.dark,
-            elevation: 0,
-            title: Text(group.groupName,
-                style: SegaTextStyles.pixelH4.copyWith(color: _c.heading)),
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_rounded, size: 20),
-              onPressed: () => Navigator.pop(context),
-            ),
-            actions: [
-              if (isCreator)
-                TextButton(
-                  onPressed: () => _showWaitingMembersDialog(group),
-                  child: Text(
-                    group.waitingMembers.isEmpty
-                        ? '승인'
-                        : '승인 ${group.waitingMembers.length}',
-                    style: TextStyle(
-                      color: _c.brand,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              PopupMenuButton<String>(
-                color: _c.neutralPrimaryMedium,
-                tooltip: '모임 메뉴',
-                onSelected: (value) {
-                  switch (value) {
-                    case 'settings':
-                      _showGroupSettingsDialog(group);
-                      break;
-                    case 'delete':
-                      _showDeleteConfirmDialog(group);
-                      break;
-                    case 'leave':
-                      _showLeaveConfirmDialog(group);
-                      break;
-                  }
-                },
-                itemBuilder: (context) => [
-                  if (isCreator)
-                    PopupMenuItem(
-                      value: 'settings',
-                      child: Text('모임 설정', style: TextStyle(color: _c.heading)),
-                    ),
-                  if (isCreator)
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Text('모임 해체', style: TextStyle(color: _c.danger)),
-                    ),
-                  PopupMenuItem(
-                    value: 'leave',
-                    child: Text('모임 나가기', style: TextStyle(color: _c.body)),
-                  ),
-                ],
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: Text(
-                    '메뉴',
-                    style: TextStyle(
-                      color: _c.body,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
+        return AppScaffold(
+          title: group.groupName,
+          actions: [
+            if (isCreator)
+              TextButton(
+                onPressed: () => _showWaitingMembersDialog(group),
+                child: Text(
+                  group.waitingMembers.isEmpty
+                      ? '승인'
+                      : '승인 ${group.waitingMembers.length}',
+                  style: TextStyle(
+                    color: _c.brand,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-            ],
-          ),
-          body: NestedScrollView(
-            physics: const BouncingScrollPhysics(),
-            headerSliverBuilder: (context, innerBoxIsScrolled) {
-              return [
-                SliverToBoxAdapter(
-                  child: Column(
-                    children: [
-                      // 1. 모임 기본 대시보드 요약부
-                      _buildGroupHeaderSummary(group),
-
-                      // 1.2 출석 현황 및 출석체크 (접기에서 완전히 나와 항상 즉시 노출)
-                      if (isMeetDayToday(group.meetDays, DateTime.now()))
-                        _buildAttendancePanel(group),
-                    ],
+            PopupMenuButton<String>(
+              color: _c.neutralPrimaryMedium,
+              tooltip: '모임 메뉴',
+              onSelected: (value) {
+                switch (value) {
+                  case 'settings':
+                    _showGroupSettingsDialog(group);
+                    break;
+                  case 'delete':
+                    _showDeleteConfirmDialog(group);
+                    break;
+                  case 'leave':
+                    _showLeaveConfirmDialog(group);
+                    break;
+                }
+              },
+              itemBuilder: (context) => [
+                if (isCreator)
+                  PopupMenuItem(
+                    value: 'settings',
+                    child: Text('모임 설정', style: TextStyle(color: _c.heading)),
                   ),
-                ),
-                SliverPersistentHeader(
-                  pinned: true,
-                  delegate: _StickyTabBarDelegate(
-                    TabBar(
-                      controller: _detailTabController,
-                      isScrollable: true,
-                      tabAlignment: TabAlignment.start,
-                      indicatorColor: _c.brand,
-                      labelColor: _c.brand,
-                      unselectedLabelColor: _c.bodySubtle,
-                      indicatorWeight: 2.5,
-                      labelStyle: SegaTextStyles.bodySmall.copyWith(
-                          fontWeight: FontWeight.bold, color: _c.brand),
-                      unselectedLabelStyle: SegaTextStyles.bodySmall
-                          .copyWith(color: _c.bodySubtle),
-                      tabs: const [
-                        Tab(text: '실시간'),
-                        Tab(text: '몬스터'),
-                        Tab(text: '한줄 각오'),
-                        Tab(text: '몰두 랭킹'),
-                        Tab(text: '게임 랭킹'),
-                      ],
-                    ),
+                if (isCreator)
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text('모임 해체', style: TextStyle(color: _c.danger)),
                   ),
+                PopupMenuItem(
+                  value: 'leave',
+                  child: Text('모임 나가기', style: TextStyle(color: _c.body)),
                 ),
-              ];
-            },
-            body: TabBarView(
-              controller: _detailTabController,
-              children: [
-                _buildLiveGrid(group),
-                _buildBossRaidTab(group, isCreator),
-                _buildGuestbookTab(group),
-                _buildGroupRanking(group),
-                _buildGameRankingTab(group),
               ],
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Text(
+                  '메뉴',
+                  style: TextStyle(
+                    color: _c.body,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             ),
+          ],
+          body: SafeArea(child: _buildDetailBody(group, isCreator)),
+        );
+      },
+    );
+  }
+
+  /// 넓은 화면에서는 모임 정보를 왼쪽에 두고 탭을 오른쪽에 둔다.
+  Widget _buildDetailBody(MoldoGroup group, bool isCreator) {
+    final summary = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 1. 모임 기본 대시보드 요약부
+        _buildGroupHeaderSummary(group),
+
+        // 1.2 출석 현황 및 출석체크 (접기에서 완전히 나와 항상 즉시 노출)
+        if (isMeetDayToday(group.meetDays, DateTime.now()))
+          Padding(
+              padding: const EdgeInsets.fromLTRB(SegaSpacing.sm, SegaSpacing.sm,
+                  SegaSpacing.sm, SegaSpacing.xs),
+              child: _buildAttendancePanel(group)),
+      ],
+    );
+    final tabBar = _DetailTabBar(
+      tabBar: TabBar(
+        controller: _detailTabController,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        indicatorColor: _c.brand,
+        labelColor: _c.brand,
+        unselectedLabelColor: _c.bodySubtle,
+        indicatorWeight: 2.5,
+        labelStyle: SegaTextStyles.bodySmall
+            .copyWith(fontWeight: FontWeight.bold, color: _c.brand),
+        unselectedLabelStyle:
+            SegaTextStyles.bodySmall.copyWith(color: _c.bodySubtle),
+        tabs: const [
+          Tab(text: '실시간'),
+          Tab(text: '몬스터'),
+          Tab(text: '한줄 각오'),
+          Tab(text: '몰두 랭킹'),
+          Tab(text: '게임 랭킹'),
+        ],
+      ),
+    );
+    final tabView = TabBarView(
+      controller: _detailTabController,
+      children: [
+        _buildLiveGrid(group),
+        _buildBossRaidTab(group, isCreator),
+        _buildGuestbookTab(group),
+        _buildGroupRanking(group),
+        _buildGameRankingTab(group),
+      ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final twoColumns = AppPageBody.fitsTwoColumns(constraints.maxWidth);
+        return Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: AppPageBody.maxWidthFor(twoColumns: twoColumns),
+            ),
+            child: twoColumns
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: SegaSpacing.md,
+                    children: [
+                      Expanded(child: SingleChildScrollView(child: summary)),
+                      Expanded(
+                        child: Column(
+                          children: [tabBar, Expanded(child: tabView)],
+                        ),
+                      ),
+                    ],
+                  )
+                : NestedScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    headerSliverBuilder: (context, _) => [
+                      SliverToBoxAdapter(child: summary),
+                      SliverPersistentHeader(
+                        pinned: true,
+                        delegate: _StickyTabBarDelegate(tabBar),
+                      ),
+                    ],
+                    body: tabView,
+                  ),
           ),
         );
       },
@@ -1668,7 +1673,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                           confirmText: '등록',
                           onConfirm: () async {
                             await runSocialAction(
-                              this.context,
+                              context,
                               () => widget.socialService.excuseMemberFromGroup(
                                 group.groupId,
                                 widget.myUid,
@@ -1700,7 +1705,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                           isDangerous: true,
                           onConfirm: () async {
                             await runSocialAction(
-                              this.context,
+                              context,
                               () => widget.socialService.checkInGroup(
                                 group.groupId,
                                 widget.myUid,
@@ -1732,12 +1737,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
   Widget _buildBossRaidTab(MoldoGroup group, bool isCreator) {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.only(top: 8, bottom: 24),
-      child: Column(
-        children: [
-          _buildBossRaidPanel(group, isCreator),
-        ],
-      ),
+      padding: const EdgeInsets.all(SegaSpacing.sm),
+      child: _buildBossRaidPanel(group, isCreator),
     );
   }
 
@@ -2253,7 +2254,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.all(12.0),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: SegaSpacing.sm, vertical: 12),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -2284,7 +2286,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: SegaSpacing.sm),
                 child: SegaCard(
                   backgroundColor: _c.neutralPrimaryMedium,
                   padding: const EdgeInsets.all(4),
@@ -2320,8 +2322,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
               )
             else
               SliverPadding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: SegaSpacing.sm, vertical: 12),
                 sliver: SliverList.builder(
                   itemCount: gameRankings.length,
                   itemBuilder: (context, index) {
@@ -2423,15 +2425,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
 }
 
 class _StickyTabBarDelegate extends SliverPersistentHeaderDelegate {
-  final TabBar tabBar;
+  final _DetailTabBar tabBar;
 
   _StickyTabBarDelegate(this.tabBar);
 
   @override
-  double get minExtent => tabBar.preferredSize.height;
+  double get minExtent => tabBar.height;
 
   @override
-  double get maxExtent => tabBar.preferredSize.height;
+  double get maxExtent => tabBar.height;
 
   @override
   Widget build(
@@ -2441,6 +2443,30 @@ class _StickyTabBarDelegate extends SliverPersistentHeaderDelegate {
       color: c.dark,
       elevation: overlapsContent ? 4 : 0,
       shadowColor: c.black.withValues(alpha: 0.35),
+      child: tabBar,
+    );
+  }
+
+  @override
+  bool shouldRebuild(_StickyTabBarDelegate oldDelegate) {
+    return tabBar != oldDelegate.tabBar;
+  }
+}
+
+/// 모임방 탭바. 위아래에 옅은 선을 둔다.
+class _DetailTabBar extends StatelessWidget {
+  const _DetailTabBar({required this.tabBar});
+
+  final TabBar tabBar;
+
+  double get height => tabBar.preferredSize.height;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    return SizedBox(
+      height: height,
+      width: double.infinity,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: c.neutralPrimaryStrong,
@@ -2452,11 +2478,6 @@ class _StickyTabBarDelegate extends SliverPersistentHeaderDelegate {
         child: tabBar,
       ),
     );
-  }
-
-  @override
-  bool shouldRebuild(_StickyTabBarDelegate oldDelegate) {
-    return tabBar != oldDelegate.tabBar;
   }
 }
 

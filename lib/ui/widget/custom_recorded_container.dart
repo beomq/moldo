@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CustomRecordedContainer extends StatelessWidget {
   final IconData iconData;
@@ -6,11 +6,10 @@ class CustomRecordedContainer extends StatelessWidget {
   final String detailText;
 
   const CustomRecordedContainer(
-      {Key? key,
+      {super.key,
       required this.iconData,
       required this.resultText,
-      required this.detailText})
-      : super(key: key);
+      required this.detailText});
 
   @override
   Widget build(BuildContext context) {

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
 
 /// 하위호환용 확인 다이얼로그.

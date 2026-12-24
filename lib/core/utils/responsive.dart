@@ -1,5 +1,5 @@
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 extension ResponsiveExtension on BuildContext {
   /// 현재 기기의 화면 폭 (가로)
@@ -23,7 +23,7 @@ extension ResponsiveExtension on BuildContext {
 
   /// 반응형 폭 계산 (Width)
   double rWidth(double size) {
-    return (size * _scaleRatio).roundToDouble();
+    return (size * _safeScaleRatio).roundToDouble();
   }
 
   /// 반응형 높이 계산 (Height)

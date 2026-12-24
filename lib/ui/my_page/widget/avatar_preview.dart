@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/garden_engine.dart';
 

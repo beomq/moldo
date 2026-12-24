@@ -74,6 +74,7 @@
     "unregister_failed": "탈퇴를 완료하지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요."
   },
   "timer": {
+    "today_title": "오늘의 몰두",
     "study_meditation": "명상 집중 중",
     "study_focus": "몰두 집중 중",
     "break_interval": "인터벌 휴식 중",
@@ -208,8 +209,7 @@
     "live_notification_disabled": "실시간 알림이 꺼졌습니다.",
     "biometric_label": "Face ID / 생체인식 로그인",
     "biometric_desc": "생체 인증을 활용해 간편하고 안전하게 로그인합니다.",
-    "app_version": "앱 버전",
-    "app_version_val": "1.0.0"
+    "app_version": "앱 버전"
   },
   "therapy": {
     "title": "집중력 테라피",
