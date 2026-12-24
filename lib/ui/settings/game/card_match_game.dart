@@ -5,6 +5,7 @@ import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
+import 'package:moldo/ui/widget/app_scaffold.dart';
 import '../../../game/game_engine.dart';
 
 class CardMatchScreen extends StatefulWidget {
@@ -108,23 +109,9 @@ class _CardMatchScreenState extends State<CardMatchScreen> {
   @override
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    return Scaffold(
-      backgroundColor: c.neutralPrimary,
-      appBar: AppBar(
-        backgroundColor: c.neutralPrimaryMedium,
-        elevation: 0,
-        iconTheme: IconThemeData(color: c.heading),
-        title: Text(
-          '집중 짝맞추기 🧩',
-          style: SegaTextStyles.pixelH4.copyWith(
-            color: c.heading,
-          ),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
+    return AppScaffold(
+      title: '집중 짝맞추기 🧩',
+      backIcon: Icons.close,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(SegaSpacing.sm),
@@ -207,28 +194,42 @@ class _CardMatchScreenState extends State<CardMatchScreen> {
               ),
               const SizedBox(height: SegaSpacing.lg),
 
-              // 2. 4x4 카드 게임판
+              // 2. 카드 게임판. 모든 줄이 스크롤 없이 보이도록 칸 높이를 맞춘다.
               Expanded(
-                child: Center(
-                  child: GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 4,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 1.0,
-                    ),
-                    itemCount: _engine.cards.length,
-                    itemBuilder: (context, index) {
-                      final card = _engine.cards[index];
-                      return _CardItemWidget(
-                        card: card,
-                        onTap: () => _onCardTap(index),
-                      );
-                    },
-                  ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    const gap = 12.0;
+                    final columns =
+                        AppPageBody.fitsTwoColumns(constraints.maxWidth)
+                            ? 8
+                            : 4;
+                    final rows = (_engine.cards.length / columns).ceil();
+                    final cardWidth =
+                        (constraints.maxWidth - gap * (columns - 1)) / columns;
+                    final cardHeight =
+                        (constraints.maxHeight - gap * (rows - 1)) / rows;
+                    return Center(
+                      child: GridView.builder(
+                        shrinkWrap: true,
+                        padding: EdgeInsets.zero,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          crossAxisSpacing: gap,
+                          mainAxisSpacing: gap,
+                          mainAxisExtent: max(0, min(cardWidth, cardHeight)),
+                        ),
+                        itemCount: _engine.cards.length,
+                        itemBuilder: (context, index) {
+                          final card = _engine.cards[index];
+                          return _CardItemWidget(
+                            card: card,
+                            onTap: () => _onCardTap(index),
+                          );
+                        },
+                      ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: SegaSpacing.md),

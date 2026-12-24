@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
+import 'package:moldo/ui/widget/app_scaffold.dart';
 import '../../../game/game_engine.dart';
 
 class BreatheSyncScreen extends StatefulWidget {
@@ -43,65 +44,17 @@ class _BreatheSyncScreenState extends State<BreatheSyncScreen> {
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    return Scaffold(
-      backgroundColor: c.neutralPrimary,
-      appBar: AppBar(
-        backgroundColor: c.neutralPrimaryMedium,
-        elevation: 0,
-        iconTheme: IconThemeData(color: c.heading),
-        title: Text(
-          '평온 호흡 플로우 🧘',
-          style: SegaTextStyles.pixelH4.copyWith(
-            color: c.heading,
-          ),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
+    const gameColors = SegaColorTokens.darkTheme;
+    final scoreStyle = SegaTextStyles.pixelNumberSmall.copyWith(fontSize: 20);
+    return AppScaffold(
+      title: '평온 호흡 플로우 🧘',
+      backIcon: Icons.close,
       body: SafeArea(
         child: Stack(
           children: [
             GameWidget(
               game: _game,
               overlayBuilderMap: {
-                'hud': (context, BreatheSyncGame game) {
-                  return ValueListenableBuilder<int>(
-                    valueListenable: game.scoreNotifier,
-                    builder: (context, score, child) {
-                      return ValueListenableBuilder<int>(
-                        valueListenable: game.countNotifier,
-                        builder: (context, count, child) {
-                          return Positioned(
-                            top: 80,
-                            left: 20,
-                            right: 20,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  '호흡 점수: $score',
-                                  style:
-                                      SegaTextStyles.pixelNumberSmall.copyWith(
-                                    color: c.teal,
-                                  ),
-                                ),
-                                Text(
-                                  '남은 횟수: ${10 - count}/10',
-                                  style:
-                                      SegaTextStyles.pixelNumberSmall.copyWith(
-                                    color: c.heading,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  );
-                },
                 'feedback': (context, BreatheSyncGame game) {
                   return ValueListenableBuilder<String>(
                     valueListenable: game.feedbackNotifier,
@@ -138,53 +91,83 @@ class _BreatheSyncScreenState extends State<BreatheSyncScreen> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTapDown: (_) => game.onTapScreen(),
-                      child: Center(
-                        child: Text(
-                          '구체가 가이드 라인에 맞닿았을 때 화면을 탭하세요!',
-                          style: SegaTextStyles.caption
-                              .copyWith(color: c.bodySubtle),
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.all(SegaSpacing.md),
+                          child: Text(
+                            '구체가 가이드 라인에 맞닿았을 때 화면을 탭하세요!',
+                            textAlign: TextAlign.center,
+                            style: SegaTextStyles.caption
+                                .copyWith(color: gameColors.bodySubtle),
+                          ),
                         ),
                       ),
                     ),
                   );
                 },
               },
-              initialActiveOverlays: const ['hud', 'feedback', 'tap_area'],
+              initialActiveOverlays: const ['feedback', 'tap_area'],
             ),
-            // 명상 호흡 가이드 설명창
+            // 명상 호흡 가이드 설명창과 점수
             Positioned(
               top: SegaSpacing.sm,
               left: SegaSpacing.sm,
               right: SegaSpacing.sm,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: SegaSpacing.sm,
-                  vertical: SegaSpacing.xs,
-                ),
-                decoration: BoxDecoration(
-                  color: c.neutralPrimaryMedium.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.zero,
-                  border: Border.all(color: c.teal.withValues(alpha: 0.2)),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      '🌬️ 들숨과 날숨에 맞춰 팽창/수축하는 녹색 구체에 집중하세요.',
-                      textAlign: TextAlign.center,
-                      style: SegaTextStyles.caption.copyWith(
-                        color: c.heading,
-                        fontWeight: FontWeight.bold,
-                      ),
+              child: IgnorePointer(
+                  child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: SegaSpacing.xs,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: SegaSpacing.sm,
+                      vertical: SegaSpacing.xs,
                     ),
-                    const SizedBox(height: SegaSpacing.xxs),
-                    Text(
-                      '구체가 가장 바깥 점선 가이드에 완벽히 정렬되었을 때 탭!',
-                      textAlign: TextAlign.center,
-                      style: SegaTextStyles.caption.copyWith(color: c.teal),
+                    decoration: BoxDecoration(
+                      color: c.neutralPrimaryMedium.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.zero,
+                      border: Border.all(color: c.teal.withValues(alpha: 0.2)),
                     ),
-                  ],
-                ),
-              ),
+                    child: Column(
+                      children: [
+                        Text(
+                          '🌬️ 들숨과 날숨에 맞춰 팽창/수축하는 녹색 구체에 집중하세요.',
+                          textAlign: TextAlign.center,
+                          style: SegaTextStyles.caption.copyWith(
+                            color: c.heading,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: SegaSpacing.xxs),
+                        Text(
+                          '구체가 가장 바깥 점선 가이드에 완벽히 정렬되었을 때 탭!',
+                          textAlign: TextAlign.center,
+                          style: SegaTextStyles.caption.copyWith(color: c.teal),
+                        ),
+                      ],
+                    ),
+                  ),
+                  ListenableBuilder(
+                    listenable: Listenable.merge(
+                        [_game.scoreNotifier, _game.countNotifier]),
+                    builder: (context, _) => Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: SegaSpacing.sm,
+                      children: [
+                        Text(
+                          '호흡 점수: ${_game.scoreNotifier.value}',
+                          style: scoreStyle.copyWith(color: gameColors.teal),
+                        ),
+                        Text(
+                          '남은 횟수: ${10 - _game.countNotifier.value}/10',
+                          style: scoreStyle.copyWith(color: gameColors.heading),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              )),
             ),
           ],
         ),
@@ -197,6 +180,10 @@ class BreatheSyncGame extends FlameGame {
   final Function(int score) onFinished;
 
   BreatheSyncGame({required this.onFinished});
+
+  // 게임판이 앱 바탕과 이어져 보이게 한다. 게임 안의 글자색은 다크 팔레트 기준이다.
+  @override
+  Color backgroundColor() => SegaColorTokens.darkTheme.dark;
 
   final scoreNotifier = ValueNotifier<int>(0);
   final countNotifier = ValueNotifier<int>(0);
@@ -227,6 +214,14 @@ class BreatheSyncGame extends FlameGame {
       maxRadius: 120,
     );
     add(sphere);
+  }
+
+  @override
+  void onGameResize(Vector2 size) {
+    super.onGameResize(size);
+    if (!isLoaded) return;
+    guide.position = size / 2;
+    sphere.position = size / 2;
   }
 
   @override

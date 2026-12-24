@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
+import 'package:moldo/ui/widget/app_scaffold.dart';
 import '../../../game/game_engine.dart';
 
 class StroopMatcherScreen extends StatefulWidget {
@@ -41,23 +42,9 @@ class _StroopMatcherScreenState extends State<StroopMatcherScreen> {
   @override
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    return Scaffold(
-      backgroundColor: c.neutralPrimary,
-      appBar: AppBar(
-        backgroundColor: c.neutralPrimaryMedium,
-        elevation: 0,
-        iconTheme: IconThemeData(color: c.heading),
-        title: Text(
-          '스트루프 컬러 매처 🧠',
-          style: SegaTextStyles.pixelH4.copyWith(
-            color: c.heading,
-          ),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
+    return AppScaffold(
+      title: '스트루프 컬러 매처 🧠',
+      backIcon: Icons.close,
       body: SafeArea(
         child: Stack(
           children: [
@@ -210,6 +197,10 @@ class StroopMatcherGame extends FlameGame {
 
   StroopMatcherGame({required this.onFinished});
 
+  // 게임판이 앱 바탕과 이어져 보이게 한다. 게임 안의 글자색은 다크 팔레트 기준이다.
+  @override
+  Color backgroundColor() => SegaColorTokens.darkTheme.dark;
+
   final scoreNotifier = ValueNotifier<int>(0);
   final livesNotifier = ValueNotifier<int>(3);
 
@@ -254,6 +245,16 @@ class StroopMatcherGame extends FlameGame {
     add(timerBar);
 
     _nextRound();
+  }
+
+  @override
+  void onGameResize(Vector2 size) {
+    super.onGameResize(size);
+    if (!isLoaded) return;
+    wordComponent.position = Vector2(size.x / 2, size.y / 2 - 40);
+    timerBar
+      ..position = Vector2(40, size.y / 2 + 50)
+      ..width = size.x - 80;
   }
 
   void _nextRound() {
@@ -318,13 +319,12 @@ class StroopMatcherGame extends FlameGame {
 }
 
 class TimerBarComponent extends PositionComponent {
-  final double barWidth;
   double maxTime = 3.0;
   double progress = 1.0;
 
   TimerBarComponent({
     required Vector2 position,
-    required this.barWidth,
+    required double barWidth,
   }) : super(position: position, size: Vector2(barWidth, 12));
 
   SegaColorTokens get _c => SegaColorTokens.darkTheme;
@@ -337,7 +337,7 @@ class TimerBarComponent extends PositionComponent {
     final bgPaint = Paint()..color = _c.neutralPrimaryStrong;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(0, 0, barWidth, size.y),
+        Rect.fromLTWH(0, 0, width, height),
         const Radius.circular(6),
       ),
       bgPaint,
@@ -347,7 +347,7 @@ class TimerBarComponent extends PositionComponent {
     final barPaint = Paint()..color = progress > 0.4 ? _c.cyan : _c.danger;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(0, 0, barWidth * progress, size.y),
+        Rect.fromLTWH(0, 0, width * progress, height),
         const Radius.circular(6),
       ),
       barPaint,
