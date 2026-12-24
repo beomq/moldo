@@ -44,8 +44,10 @@ class SegaAppTheme {
         backgroundColor: c.dark,
         foregroundColor: c.heading,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         centerTitle: true,
-        titleTextStyle: textTheme.titleLarge?.copyWith(color: c.heading),
+        titleTextStyle: SegaTextStyles.pixelH4.copyWith(color: c.heading),
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarIconBrightness: c.brightness == Brightness.dark
@@ -224,8 +226,11 @@ class SegaAppTheme {
       ),
       // VisualDensity
       visualDensity: VisualDensity.standard,
+      // 탭바와 아이콘 버튼은 splashColor를 따르지 않으므로 물결 자체를 끄고,
+      // 누르는 동안의 옅은 색으로만 반응을 보여 준다.
+      splashFactory: NoSplash.splashFactory,
       splashColor: Colors.transparent,
-      highlightColor: Colors.transparent,
+      highlightColor: c.heading.withValues(alpha: 0.08),
     );
   }
 }
