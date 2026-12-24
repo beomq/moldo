@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/admin_access.dart';
@@ -498,7 +498,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     final progress = GardenEngine.expProgress(_level, _exp);
 
     return AppPageBody(
-      children: [
+      primary: [
         // 1. 보유 젬 대시보드 섹션
         SegaCard(
           backgroundColor: _c.neutralPrimaryMedium,

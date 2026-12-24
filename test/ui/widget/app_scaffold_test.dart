@@ -1,10 +1,11 @@
 import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/core/app_localizations.dart';
 import 'package:moldo/core/theme/app_theme.dart';
 import 'package:moldo/ui/garden/garden_screen.dart';
 import 'package:moldo/ui/widget/app_scaffold.dart';
@@ -19,8 +20,8 @@ void main() {
         home: const AppScaffold(
           title: '제목',
           body: AppPageBody(
+            primary: [Text('첫째')],
             secondary: [Text('둘째')],
-            children: [Text('첫째')],
           ),
         ),
       ),
@@ -147,7 +148,7 @@ void main() {
               theme: SegaAppTheme.dark(),
               locale: context.locale,
               supportedLocales: context.supportedLocales,
-              localizationsDelegates: context.localizationDelegates,
+              localizationsDelegates: context.appLocalizationDelegates,
               home: const GardenScreen(),
             ),
           ),

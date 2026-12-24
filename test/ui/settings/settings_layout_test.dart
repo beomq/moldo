@@ -1,11 +1,12 @@
 import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/core/app_localizations.dart';
 import 'package:moldo/ui/settings/settings_screen.dart';
 import 'package:moldo/ui/timer/widget/meditation_therapy_widget.dart';
 
@@ -132,7 +133,7 @@ Future<void> _pumpLocalized(
         builder: (context) => MaterialApp(
           locale: context.locale,
           supportedLocales: context.supportedLocales,
-          localizationsDelegates: context.localizationDelegates,
+          localizationsDelegates: context.appLocalizationDelegates,
           home: Scaffold(
             body: TickerMode(enabled: false, child: child),
           ),

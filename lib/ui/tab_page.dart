@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/ui/timer/timer_screen.dart';
 import 'package:moldo/ui/my_page/my_page_screen.dart';
@@ -8,7 +8,7 @@ import 'package:moldo/ui/widget/sega_bottom_nav.dart';
 import 'package:easy_localization/easy_localization.dart';
 
 class TabPage extends StatefulWidget {
-  const TabPage({Key? key}) : super(key: key);
+  const TabPage({super.key});
 
   @override
   State<TabPage> createState() => _TabPageState();

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 
@@ -9,9 +9,9 @@ class CustomTimeText extends StatelessWidget {
   final Duration time;
 
   const CustomTimeText({
-    Key? key,
+    super.key,
     required this.time,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {

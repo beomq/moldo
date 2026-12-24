@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 
 /// 모든 화면이 함께 쓰는 골격. 앱바와 안전 영역을 같은 방식으로 처리한다.
@@ -52,7 +52,7 @@ class AppScaffold extends StatelessWidget {
 class AppPageBody extends StatelessWidget {
   const AppPageBody({
     super.key,
-    required this.children,
+    required this.primary,
     this.secondary = const [],
   });
 
@@ -71,7 +71,7 @@ class AppPageBody extends StatelessWidget {
       const EdgeInsets.all(SegaSpacing.sm) +
       EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom);
 
-  final List<Widget> children;
+  final List<Widget> primary;
   final List<Widget> secondary;
 
   @override
@@ -94,11 +94,11 @@ class AppPageBody extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: SegaSpacing.md,
                       children: [
-                        Expanded(child: _column(children)),
+                        Expanded(child: _column(primary)),
                         Expanded(child: _column(secondary)),
                       ],
                     )
-                  : _column([...children, ...secondary]),
+                  : _column([...primary, ...secondary]),
             ),
           ),
         );

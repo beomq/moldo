@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/status.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
@@ -1796,7 +1796,7 @@ class _TimerScreenState extends State<TimerScreen> {
         return AppScaffold(
           title: context.tr('timer.today_title'),
           body: AppPageBody(
-            children: [
+            primary: [
               SegaCard(
                 backgroundColor: _c.neutralPrimaryMedium,
                 padding: const EdgeInsets.symmetric(

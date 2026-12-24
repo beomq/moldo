@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/model/weekly_routine.dart';
@@ -244,7 +244,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
             ),
           ],
           body: AppPageBody(
-            children: [
+            primary: [
               // 프로필
               Row(
                 children: [

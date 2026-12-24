@@ -1,7 +1,7 @@
 import 'dart:io';
 
 /// 커버리지 리포트를 읽어 지정한 디렉토리의 커버리지가 임계값을 넘는지 검사합니다.
-/// dart run scripts/check_coverage.dart <dir1> <dir2> ... <threshold_percent>
+/// `dart run scripts/check_coverage.dart <dir1> <dir2> ... <threshold_percent>`
 void main(List<String> args) {
   if (args.length < 2) {
     stderr.writeln(

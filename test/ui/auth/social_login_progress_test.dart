@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldo/core/social_auth_service.dart';
 import 'package:moldo/ui/auth/auth_gate.dart';

@@ -1,5 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:moldo/ui/my_page/widget/focus_garden_widget.dart';
 import 'package:moldo/ui/widget/app_scaffold.dart';
 

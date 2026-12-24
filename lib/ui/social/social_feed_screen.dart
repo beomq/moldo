@@ -7,7 +7,7 @@ import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_badge.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 
@@ -1673,7 +1673,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                           confirmText: '등록',
                           onConfirm: () async {
                             await runSocialAction(
-                              this.context,
+                              context,
                               () => widget.socialService.excuseMemberFromGroup(
                                 group.groupId,
                                 widget.myUid,
@@ -1705,7 +1705,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                           isDangerous: true,
                           onConfirm: () async {
                             await runSocialAction(
-                              this.context,
+                              context,
                               () => widget.socialService.checkInGroup(
                                 group.groupId,
                                 widget.myUid,

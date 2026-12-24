@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moldo/core/app_localizations.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:moldo/ui/my_page/widget/avatar_shop_dialog.dart';
@@ -175,7 +176,7 @@ Future<void> _pumpDialog(
         builder: (context) => MaterialApp(
           locale: context.locale,
           supportedLocales: context.supportedLocales,
-          localizationsDelegates: context.localizationDelegates,
+          localizationsDelegates: context.appLocalizationDelegates,
           theme: ThemeData.dark(),
           home: AvatarShopDialog(
             level: 2,

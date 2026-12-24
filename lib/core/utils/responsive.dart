@@ -1,5 +1,5 @@
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 extension ResponsiveExtension on BuildContext {
   /// 현재 기기의 화면 폭 (가로)

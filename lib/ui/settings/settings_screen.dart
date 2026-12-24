@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
@@ -49,7 +49,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return AppScaffold(
       title: context.tr('settings.title'),
       body: AppPageBody(
-        children: [
+        primary: [
           // 1. 일반 설정 섹션
           _buildSection(
             title: context.tr('settings.general_settings'),
