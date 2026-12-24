@@ -74,6 +74,7 @@
     "unregister_failed": "We could not delete your account. Check your connection and try again."
   },
   "timer": {
+    "today_title": "Today's Focus",
     "study_meditation": "Meditation Focus",
     "study_focus": "Immersive Focus 🏃",
     "break_interval": "Interval Break 👟",

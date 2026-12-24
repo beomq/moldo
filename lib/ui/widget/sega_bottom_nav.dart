@@ -22,7 +22,7 @@ class SegaBottomNav extends StatelessWidget {
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     return Container(
-      height: 72 + bottomPadding,
+      height: 60 + bottomPadding,
       decoration: BoxDecoration(
         color: c.neutralPrimaryStrong,
         border: Border(

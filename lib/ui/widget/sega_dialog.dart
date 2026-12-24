@@ -99,7 +99,7 @@ class SegaDialog extends StatelessWidget {
                                   color: c.heading,
                                 ),
                                 overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
+                                maxLines: 2,
                               ),
                             ],
                           ),

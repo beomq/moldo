@@ -4,6 +4,7 @@ import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/ui/settings/settings_view_model.dart';
+import 'package:moldo/ui/widget/app_scaffold.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
@@ -45,278 +46,218 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    return Scaffold(
-      backgroundColor: c.dark,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // 상단 헤더 영역 (Back 버튼 + 타이틀)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: SegaSpacing.sm,
-                vertical: SegaSpacing.sm,
+    return AppScaffold(
+      title: context.tr('settings.title'),
+      body: AppPageBody(
+        children: [
+          // 1. 일반 설정 섹션
+          _buildSection(
+            title: context.tr('settings.general_settings'),
+            c: c,
+            children: [
+              // 언어 설정 카드
+              _buildSelectionSettingCard(
+                icon: Icons.language_rounded,
+                title: context.tr('main.app_language_label'),
+                description: context.tr('main.app_language_desc'),
+                backgroundColor: c.neutralPrimaryMedium,
+                border: Border.all(color: c.borderBrand, width: 1),
+                choices: [
+                  _buildLanguageButton('ko', '한국어'),
+                  _buildLanguageButton('en', 'English'),
+                ],
               ),
-              child: Row(
-                children: [
-                  SegaButton(
-                    label: '',
-                    variant: SegaButtonVariant.ghost,
-                    size: SegaButtonSize.xs,
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                    onPressed: () => Navigator.pop(context),
+              const SizedBox(height: SegaSpacing.sm),
+
+              // 테마 모드 설정 카드
+              _buildSelectionSettingCard(
+                icon: Icons.brightness_6_rounded,
+                title: context.tr('settings.theme_label'),
+                description: context.tr('settings.theme_desc'),
+                backgroundColor: c.neutralPrimaryMedium,
+                border: Border.all(color: c.borderBrand, width: 1),
+                choices: [
+                  _buildThemeButton(
+                    ThemeMode.system,
+                    context.tr('settings.theme_system'),
                   ),
-                  const SizedBox(width: SegaSpacing.xs),
-                  Text(
-                    context.tr('settings.title'),
-                    style: SegaTextStyles.pixelH4.copyWith(color: c.heading),
+                  _buildThemeButton(
+                    ThemeMode.light,
+                    context.tr('settings.theme_light'),
+                  ),
+                  _buildThemeButton(
+                    ThemeMode.dark,
+                    context.tr('settings.theme_dark'),
                   ),
                 ],
               ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: SegaSpacing.sm),
+
+              const SizedBox(height: SegaSpacing.sm),
+
+              // 실시간(진행 중) 알림 카드
+              _buildSettingCard(
+                backgroundColor: c.neutralPrimaryMedium,
+                border: Border.all(color: c.borderBrand, width: 1),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: SegaSpacing.sm),
-
-                    // 1. 일반 설정 섹션
-                    _buildSection(
-                      title: context.tr('settings.general_settings'),
-                      backgroundColor: c.dark,
-                      cardBackgroundColor: c.brandSofter,
-                      c: c,
-                      children: [
-                        // 언어 설정 카드
-                        _buildSelectionSettingCard(
-                          icon: Icons.language_rounded,
-                          title: context.tr('main.app_language_label'),
-                          description: context.tr('main.app_language_desc'),
-                          backgroundColor: c.neutralPrimaryMedium,
-                          border: Border.all(color: c.borderBrand, width: 1),
-                          choices: [
-                            _buildLanguageButton('ko', '한국어'),
-                            _buildLanguageButton('en', 'English'),
-                          ],
-                        ),
-                        const SizedBox(height: SegaSpacing.sm),
-
-                        // 테마 모드 설정 카드
-                        _buildSelectionSettingCard(
-                          icon: Icons.brightness_6_rounded,
-                          title: context.tr('settings.theme_label'),
-                          description: context.tr('settings.theme_desc'),
-                          backgroundColor: c.neutralPrimaryMedium,
-                          border: Border.all(color: c.borderBrand, width: 1),
-                          choices: [
-                            _buildThemeButton(
-                              ThemeMode.system,
-                              context.tr('settings.theme_system'),
-                            ),
-                            _buildThemeButton(
-                              ThemeMode.light,
-                              context.tr('settings.theme_light'),
-                            ),
-                            _buildThemeButton(
-                              ThemeMode.dark,
-                              context.tr('settings.theme_dark'),
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(height: SegaSpacing.sm),
-
-                        // 실시간(진행 중) 알림 카드
-                        _buildSettingCard(
-                          backgroundColor: c.neutralPrimaryMedium,
-                          border: Border.all(color: c.borderBrand, width: 1),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(Icons.notifications_active_rounded,
-                                      color: c.cyan, size: 22),
-                                  const SizedBox(width: SegaSpacing.sm),
-                                  Expanded(
-                                    child: Text(
-                                      context.tr(
-                                          'settings.live_notification_label'),
-                                      style: SegaTextStyles.bodySmall.copyWith(
-                                        color: c.heading,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: SegaSpacing.xs),
-                                  Switch(
-                                    value: _isRealtimeNotiEnabled,
-                                    activeThumbColor: c.tertiaryBrand,
-                                    activeTrackColor: c.brandSoft,
-                                    inactiveThumbColor: c.gray,
-                                    inactiveTrackColor: c.neutralPrimaryMedium,
-                                    onChanged: (bool value) async {
-                                      final result = await _viewModel
-                                          .setRealtimeNotificationEnabled(
-                                              value);
-                                      if (!context.mounted) return;
-                                      setState(() =>
-                                          _isRealtimeNotiEnabled = result);
-                                      if (value && !result) {
-                                        AppToast.show(
-                                          context,
-                                          context.tr(
-                                              'settings.live_notification_denied'),
-                                          type: AppToastType.error,
-                                        );
-                                        return;
-                                      }
-                                      AppToast.show(
-                                        context,
-                                        result
-                                            ? context.tr(
-                                                'settings.live_notification_enabled')
-                                            : context.tr(
-                                                'settings.live_notification_disabled'),
-                                        type: AppToastType.success,
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: SegaSpacing.xxs),
-                              Text(
-                                context.tr('settings.live_notification_desc'),
-                                style: SegaTextStyles.caption
-                                    .copyWith(color: c.bodySubtle),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: SegaSpacing.lg),
-
-                    // 2. 계정 설정 섹션
-                    _buildSection(
-                      title: context.tr('settings.account_settings'),
-                      backgroundColor: c.dark,
-                      cardBackgroundColor: c.secondaryBrandSofter,
-                      c: c,
-                      children: [
-                        // 계정 행동 카드 (로그아웃 / 회원탈퇴)
-                        _buildSettingCard(
-                          backgroundColor: c.neutralPrimaryMedium,
-                          border: Border.all(color: c.borderPurple, width: 1),
-                          child: Column(
-                            children: [
-                              _buildAccountOption(
-                                icon: Icons.logout_rounded,
-                                title: context.tr('main.logout'),
-                                color: c.heading,
-                                onTap: () {
-                                  final navigator = Navigator.of(context);
-                                  SegaConfirmDialog.show(
-                                    context: context,
-                                    title: context.tr('main.logout'),
-                                    content: context.tr('main.logout_confirm'),
-                                    confirmText: context.tr('main.logout'),
-                                    onConfirm: () async {
-                                      await _viewModel.logout();
-                                      navigator
-                                          .popUntil((route) => route.isFirst);
-                                    },
-                                  );
-                                },
-                              ),
-                              Divider(color: c.borderDefaultSubtle, height: 24),
-                              _buildAccountOption(
-                                icon: Icons.no_accounts_rounded,
-                                title: context.tr('main.unregister'),
-                                color: c.fgDanger,
-                                onTap: () {
-                                  final navigator = Navigator.of(context);
-                                  SegaConfirmDialog.show(
-                                    context: context,
-                                    title: context.tr('main.unregister'),
-                                    content:
-                                        context.tr('main.unregister_confirm'),
-                                    confirmText: context.tr('main.unregister'),
-                                    isDangerous: true,
-                                    onConfirm: () async {
-                                      try {
-                                        await _viewModel.unregister();
-                                      } on Object catch (error) {
-                                        debugPrint('[Account] 탈퇴 실패: $error');
-                                        if (!context.mounted) return;
-                                        AppToast.show(
-                                          context,
-                                          context.tr('main.unregister_failed'),
-                                          type: AppToastType.error,
-                                        );
-                                        return;
-                                      }
-                                      navigator
-                                          .popUntil((route) => route.isFirst);
-                                    },
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: SegaSpacing.lg),
-
-                    // 3. 앱 정보
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          context.tr('settings.app_version'),
-                          style: SegaTextStyles.caption
-                              .copyWith(color: c.bodySubtle),
+                        Icon(Icons.notifications_active_rounded,
+                            color: c.cyan, size: 22),
+                        const SizedBox(width: SegaSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            context.tr('settings.live_notification_label'),
+                            style: SegaTextStyles.bodySmall.copyWith(
+                              color: c.heading,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
-                        Text(
-                          context.tr('settings.app_version_val'),
-                          style: SegaTextStyles.caption
-                              .copyWith(color: c.bodySubtle),
+                        const SizedBox(width: SegaSpacing.xs),
+                        Switch(
+                          value: _isRealtimeNotiEnabled,
+                          activeThumbColor: c.tertiaryBrand,
+                          activeTrackColor: c.brandSoft,
+                          inactiveThumbColor: c.gray,
+                          inactiveTrackColor: c.neutralPrimaryMedium,
+                          onChanged: (bool value) async {
+                            final result = await _viewModel
+                                .setRealtimeNotificationEnabled(value);
+                            if (!context.mounted) return;
+                            setState(() => _isRealtimeNotiEnabled = result);
+                            if (value && !result) {
+                              AppToast.show(
+                                context,
+                                context.tr('settings.live_notification_denied'),
+                                type: AppToastType.error,
+                              );
+                              return;
+                            }
+                            AppToast.show(
+                              context,
+                              result
+                                  ? context
+                                      .tr('settings.live_notification_enabled')
+                                  : context.tr(
+                                      'settings.live_notification_disabled'),
+                              type: AppToastType.success,
+                            );
+                          },
                         ),
                       ],
                     ),
-                    const SizedBox(height: SegaSpacing.md),
+                    const SizedBox(height: SegaSpacing.xxs),
+                    Text(
+                      context.tr('settings.live_notification_desc'),
+                      style:
+                          SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+                    ),
                   ],
                 ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
+        secondary: [
+          // 2. 계정 설정 섹션
+          _buildSection(
+            title: context.tr('settings.account_settings'),
+            c: c,
+            children: [
+              // 계정 행동 카드 (로그아웃 / 회원탈퇴)
+              _buildSettingCard(
+                backgroundColor: c.neutralPrimaryMedium,
+                border: Border.all(color: c.borderPurple, width: 1),
+                child: Column(
+                  children: [
+                    _buildAccountOption(
+                      icon: Icons.logout_rounded,
+                      title: context.tr('main.logout'),
+                      color: c.heading,
+                      onTap: () {
+                        final navigator = Navigator.of(context);
+                        SegaConfirmDialog.show(
+                          context: context,
+                          title: context.tr('main.logout'),
+                          content: context.tr('main.logout_confirm'),
+                          confirmText: context.tr('main.logout'),
+                          onConfirm: () async {
+                            await _viewModel.logout();
+                            navigator.popUntil((route) => route.isFirst);
+                          },
+                        );
+                      },
+                    ),
+                    Divider(color: c.borderDefaultSubtle, height: 24),
+                    _buildAccountOption(
+                      icon: Icons.no_accounts_rounded,
+                      title: context.tr('main.unregister'),
+                      color: c.fgDanger,
+                      onTap: () {
+                        final navigator = Navigator.of(context);
+                        SegaConfirmDialog.show(
+                          context: context,
+                          title: context.tr('main.unregister'),
+                          content: context.tr('main.unregister_confirm'),
+                          confirmText: context.tr('main.unregister'),
+                          isDangerous: true,
+                          onConfirm: () async {
+                            try {
+                              await _viewModel.unregister();
+                            } on Object catch (error) {
+                              debugPrint('[Account] 탈퇴 실패: $error');
+                              if (!context.mounted) return;
+                              AppToast.show(
+                                context,
+                                context.tr('main.unregister_failed'),
+                                type: AppToastType.error,
+                              );
+                              return;
+                            }
+                            navigator.popUntil((route) => route.isFirst);
+                          },
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          // 3. 앱 정보
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                context.tr('settings.app_version'),
+                style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+              ),
+              Text(
+                context.tr('settings.app_version_val'),
+                style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildSection({
     required String title,
-    required Color backgroundColor,
-    required Color cardBackgroundColor,
     required List<Widget> children,
     required SegaColorTokens c,
   }) {
-    return Container(
-      decoration: BoxDecoration(color: backgroundColor),
-      padding: const EdgeInsets.all(SegaSpacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildSectionHeader(title, c),
-          const SizedBox(height: SegaSpacing.sm),
-          ...children,
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildSectionHeader(title, c),
+        const SizedBox(height: SegaSpacing.sm),
+        ...children,
+      ],
     );
   }
 

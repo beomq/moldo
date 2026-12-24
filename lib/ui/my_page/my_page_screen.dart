@@ -6,6 +6,7 @@ import 'package:moldo/ui/my_page/my_page_view_model.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/ui/settings/settings_screen.dart';
+import 'package:moldo/ui/widget/app_scaffold.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/garden/garden_engine.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
@@ -203,8 +204,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
       valueListenable: studyDataNotifier,
       builder: (context, box, child) {
         if (box == null) {
-          return Scaffold(
-            backgroundColor: c.dark,
+          return AppScaffold(
+            title: context.tr('tab.mypage'),
             body: Center(
               child: CircularProgressIndicator(color: c.brand),
             ),
@@ -228,676 +229,599 @@ class _MyPageScreenState extends State<MyPageScreen> {
           currentStreak: currentStreak,
         );
 
-        return Scaffold(
-          backgroundColor: c.dark,
-          body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+        return AppScaffold(
+          title: context.tr('tab.mypage'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.settings_outlined),
+              tooltip: context.tr('settings.title'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (context) => const SettingsScreen(),
+                ),
+              ),
+            ),
+          ],
+          body: AppPageBody(
+            children: [
+              // 프로필
+              Row(
                 children: [
-                  // 상단 프로필 및 타이틀
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Row(
+                  Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: [c.brand, c.secondaryBrand],
+                      ),
+                    ),
+                    child: StoneAvatar(
+                      level: gardenLevel,
+                      equipped: _equippedAvatar,
+                      size: 56,
+                      backgroundColor: c.neutralPrimaryStrong,
+                      semanticLabel: '$_nickname 원석 캐릭터',
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              colors: [c.brand, c.secondaryBrand],
-                            ),
-                          ),
-                          child: StoneAvatar(
-                            level: gardenLevel,
-                            equipped: _equippedAvatar,
-                            size: 56,
-                            backgroundColor: c.neutralPrimaryStrong,
-                            semanticLabel: '$_nickname 원석 캐릭터',
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '$_nickname${'main.title_suffix'.tr()}',
-                                      style: SegaTextStyles.pixelH4.copyWith(
-                                        color: c.heading,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    key: const ValueKey('edit_nickname_button'),
-                                    tooltip: '닉네임 수정',
-                                    visualDensity: VisualDensity.compact,
-                                    icon: Icon(
-                                      Icons.edit_outlined,
-                                      color: c.bodySubtle,
-                                      size: 18,
-                                    ),
-                                    onPressed: () =>
-                                        _showNicknameDialog(context),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'main.main_subtitle'.tr(),
-                                style: SegaTextStyles.caption.copyWith(
-                                  color: c.bodySubtle,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '$_nickname${'main.title_suffix'.tr()}',
+                                style: SegaTextStyles.pixelH4.copyWith(
+                                  color: c.heading,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
-                            ],
-                          ),
+                            ),
+                            IconButton(
+                              key: const ValueKey('edit_nickname_button'),
+                              tooltip: '닉네임 수정',
+                              visualDensity: VisualDensity.compact,
+                              icon: Icon(
+                                Icons.edit_outlined,
+                                color: c.bodySubtle,
+                                size: 18,
+                              ),
+                              onPressed: () => _showNicknameDialog(context),
+                            ),
+                          ],
                         ),
-                        IconButton(
-                          icon: Icon(Icons.settings_outlined,
-                              color: c.body, size: 24),
-                          onPressed: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) => const SettingsScreen()),
+                        const SizedBox(height: 4),
+                        Text(
+                          'main.main_subtitle'.tr(),
+                          style: SegaTextStyles.caption.copyWith(
+                            color: c.bodySubtle,
                           ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                ],
+              ),
 
-                  // 핵심 지표 요약 카드
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: SegaCard(
-                      backgroundColor: c.neutralPrimaryMedium,
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          _buildStatColumn(
-                            Icons.timer_outlined,
-                            totalStudy.inHours > 0
-                                ? 'main.hours_minutes_unit'.tr(args: [
-                                    totalStudy.inHours.toString(),
-                                    (totalStudy.inMinutes % 60).toString()
-                                  ])
-                                : 'main.minutes_unit'.tr(
-                                    args: [totalStudy.inMinutes.toString()]),
-                            'main.total_focus'.tr(),
-                            c,
-                          ),
-                          _buildStatColumn(
-                            Icons.offline_bolt_outlined,
-                            totalAchievement.isNaN
-                                ? '0%'
-                                : '${totalAchievement.toStringAsFixed(1)}%',
-                            'main.avg_achievement'.tr(),
-                            c,
-                          ),
-                          _buildStatColumn(
-                            Icons.calendar_today_outlined,
-                            '${allData.length}${'main.days_unit'.tr()}',
-                            'main.accumulated_days'.tr(),
-                            c,
-                          ),
-                        ],
-                      ),
+              // 핵심 지표 요약 카드
+              SegaCard(
+                backgroundColor: c.neutralPrimaryMedium,
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildStatColumn(
+                      Icons.timer_outlined,
+                      totalStudy.inHours > 0
+                          ? 'main.hours_minutes_unit'.tr(args: [
+                              totalStudy.inHours.toString(),
+                              (totalStudy.inMinutes % 60).toString()
+                            ])
+                          : 'main.minutes_unit'
+                              .tr(args: [totalStudy.inMinutes.toString()]),
+                      'main.total_focus'.tr(),
+                      c,
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  _buildRoadmapSection(allData, roadmap, c),
-                  const SizedBox(height: 24),
-                  _buildStampBoard(allData, roadmap, c),
-                  const SizedBox(height: 24),
-                  _buildWeeklyRoutineSection(c),
-                  const SizedBox(height: 24),
+                    _buildStatColumn(
+                      Icons.offline_bolt_outlined,
+                      totalAchievement.isNaN
+                          ? '0%'
+                          : '${totalAchievement.toStringAsFixed(1)}%',
+                      'main.avg_achievement'.tr(),
+                      c,
+                    ),
+                    _buildStatColumn(
+                      Icons.calendar_today_outlined,
+                      '${allData.length}${'main.days_unit'.tr()}',
+                      'main.accumulated_days'.tr(),
+                      c,
+                    ),
+                  ],
+                ),
+              ),
+              _buildRoadmapSection(allData, roadmap, c),
+              _buildStampBoard(allData, roadmap, c),
+            ],
+            secondary: [
+              _buildWeeklyRoutineSection(c),
 
-                  // fl_chart 기반 학습 성과 및 집중 이모티 차트
-                  if (recentData.isNotEmpty) ...[
-                    Container(
-                      color: c.dark,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: SegaCard(
-                        backgroundColor: c.neutralPrimaryMedium,
-                        border: Border.all(color: c.borderPurple, width: 1),
-                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              'main.focus_trend'.tr(),
-                              style: SegaTextStyles.caption.copyWith(
-                                color: c.heading,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              height: 240,
-                              child: BarChart(
-                                BarChartData(
-                                  alignment: BarChartAlignment.spaceAround,
-                                  maxY: recentData
-                                          .map((e) => model
-                                              .stringToDuration(
-                                                  e.totalStudyTime)
-                                              .inMinutes
-                                              .toDouble())
-                                          .reduce((a, b) => a > b ? a : b) +
-                                      15,
-                                  barTouchData: BarTouchData(
-                                    touchTooltipData: BarTouchTooltipData(
-                                      getTooltipColor: (_) => c.brand,
-                                      getTooltipItem:
-                                          (group, groupIndex, rod, rodIndex) {
-                                        final item =
-                                            recentData[group.x.toInt()];
-                                        final min = rod.toY.toInt();
-                                        final emoji =
-                                            _getEmojiForScore(item.focusScore);
-                                        return BarTooltipItem(
-                                          'main.trend_tooltip'.tr(
-                                              args: [emoji, min.toString()]),
-                                          SegaTextStyles.caption.copyWith(
-                                            color: c.heading,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                  titlesData: FlTitlesData(
-                                    show: true,
-                                    bottomTitles: AxisTitles(
-                                      sideTitles: SideTitles(
-                                        showTitles: true,
-                                        getTitlesWidget:
-                                            (double value, TitleMeta meta) {
-                                          int index = value.toInt();
-                                          if (index < 0 ||
-                                              index >= recentData.length) {
-                                            return const SizedBox();
-                                          }
-                                          final item = recentData[index];
-                                          final dateParts =
-                                              item.date.split('-');
-                                          final dateLabel = dateParts.length > 2
-                                              ? '${dateParts[1]}/${dateParts[2]}'
-                                              : item.date;
-                                          return SideTitleWidget(
-                                            meta: meta,
-                                            child: Text(
-                                              dateLabel,
-                                              style: SegaTextStyles.caption
-                                                  .copyWith(
-                                                      color: c.bodySubtle),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                    leftTitles: AxisTitles(
-                                      sideTitles: SideTitles(
-                                        showTitles: true,
-                                        reservedSize: 30,
-                                        getTitlesWidget:
-                                            (double value, TitleMeta meta) {
-                                          return Text(
-                                            '${value.toInt()}m',
-                                            style: SegaTextStyles.caption
-                                                .copyWith(color: c.bodySubtle),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                    topTitles: const AxisTitles(
-                                        sideTitles:
-                                            SideTitles(showTitles: false)),
-                                    rightTitles: const AxisTitles(
-                                        sideTitles:
-                                            SideTitles(showTitles: false)),
-                                  ),
-                                  gridData: FlGridData(
-                                    show: true,
-                                    drawVerticalLine: false,
-                                    getDrawingHorizontalLine: (value) => FlLine(
-                                      color: c.borderDefault
-                                          .withValues(alpha: 0.1),
-                                      strokeWidth: 1,
-                                    ),
-                                  ),
-                                  borderData: FlBorderData(show: false),
-                                  barGroups:
-                                      List.generate(recentData.length, (index) {
-                                    final item = recentData[index];
-                                    final studyMin = model
-                                        .stringToDuration(item.totalStudyTime)
-                                        .inMinutes
-                                        .toDouble();
-                                    return BarChartGroupData(
-                                      x: index,
-                                      barRods: [
-                                        BarChartRodData(
-                                          toY: studyMin,
-                                          gradient: LinearGradient(
-                                            colors: [c.brand, c.secondaryBrand],
-                                            begin: Alignment.bottomCenter,
-                                            end: Alignment.topCenter,
-                                          ),
-                                          width: 14,
-                                          borderRadius:
-                                              const BorderRadius.vertical(
-                                                  top: Radius.circular(6)),
-                                        )
-                                      ],
-                                    );
-                                  }),
-                                ),
-                              ),
-                            ),
-                          ],
+              // fl_chart 기반 학습 성과 및 집중 이모티 차트
+              if (recentData.isNotEmpty) ...[
+                SegaCard(
+                  backgroundColor: c.neutralPrimaryMedium,
+                  border: Border.all(color: c.borderPurple, width: 1),
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'main.focus_trend'.tr(),
+                        style: SegaTextStyles.caption.copyWith(
+                          color: c.heading,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        height: 240,
+                        child: BarChart(
+                          BarChartData(
+                            alignment: BarChartAlignment.spaceAround,
+                            maxY: recentData
+                                    .map((e) => model
+                                        .stringToDuration(e.totalStudyTime)
+                                        .inMinutes
+                                        .toDouble())
+                                    .reduce((a, b) => a > b ? a : b) +
+                                15,
+                            barTouchData: BarTouchData(
+                              touchTooltipData: BarTouchTooltipData(
+                                getTooltipColor: (_) => c.brand,
+                                getTooltipItem:
+                                    (group, groupIndex, rod, rodIndex) {
+                                  final item = recentData[group.x.toInt()];
+                                  final min = rod.toY.toInt();
+                                  final emoji =
+                                      _getEmojiForScore(item.focusScore);
+                                  return BarTooltipItem(
+                                    'main.trend_tooltip'
+                                        .tr(args: [emoji, min.toString()]),
+                                    SegaTextStyles.caption.copyWith(
+                                      color: c.heading,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            titlesData: FlTitlesData(
+                              show: true,
+                              bottomTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  getTitlesWidget:
+                                      (double value, TitleMeta meta) {
+                                    int index = value.toInt();
+                                    if (index < 0 ||
+                                        index >= recentData.length) {
+                                      return const SizedBox();
+                                    }
+                                    final item = recentData[index];
+                                    final dateParts = item.date.split('-');
+                                    final dateLabel = dateParts.length > 2
+                                        ? '${dateParts[1]}/${dateParts[2]}'
+                                        : item.date;
+                                    return SideTitleWidget(
+                                      meta: meta,
+                                      child: Text(
+                                        dateLabel,
+                                        style: SegaTextStyles.caption
+                                            .copyWith(color: c.bodySubtle),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              leftTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 30,
+                                  getTitlesWidget:
+                                      (double value, TitleMeta meta) {
+                                    return Text(
+                                      '${value.toInt()}m',
+                                      style: SegaTextStyles.caption
+                                          .copyWith(color: c.bodySubtle),
+                                    );
+                                  },
+                                ),
+                              ),
+                              topTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false)),
+                              rightTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false)),
+                            ),
+                            gridData: FlGridData(
+                              show: true,
+                              drawVerticalLine: false,
+                              getDrawingHorizontalLine: (value) => FlLine(
+                                color: c.borderDefault.withValues(alpha: 0.1),
+                                strokeWidth: 1,
+                              ),
+                            ),
+                            borderData: FlBorderData(show: false),
+                            barGroups:
+                                List.generate(recentData.length, (index) {
+                              final item = recentData[index];
+                              final studyMin = model
+                                  .stringToDuration(item.totalStudyTime)
+                                  .inMinutes
+                                  .toDouble();
+                              return BarChartGroupData(
+                                x: index,
+                                barRods: [
+                                  BarChartRodData(
+                                    toY: studyMin,
+                                    gradient: LinearGradient(
+                                      colors: [c.brand, c.secondaryBrand],
+                                      begin: Alignment.bottomCenter,
+                                      end: Alignment.topCenter,
+                                    ),
+                                    width: 14,
+                                    borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(6)),
+                                  )
+                                ],
+                              );
+                            }),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
-                  // 골디락스 집중-휴식 비율 AI 피드백 패널
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: SegaCard(
-                      backgroundColor: c.neutralPrimaryMedium,
-                      border: Border.all(color: c.borderPurple, width: 1),
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+              // 골디락스 집중-휴식 비율 AI 피드백 패널
+              SegaCard(
+                backgroundColor: c.neutralPrimaryMedium,
+                border: Border.all(color: c.borderPurple, width: 1),
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'main.goldilocks_analysis'.tr(),
+                      style: SegaTextStyles.caption.copyWith(
+                        color: c.heading,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (analysis['hasEnoughData'])
+                      Row(
                         children: [
+                          Icon(Icons.auto_awesome, color: c.fgCyan, size: 20),
+                          const SizedBox(width: 8),
                           Text(
-                            'main.goldilocks_analysis'.tr(),
+                            'main.goldilocks_has_data_title'.tr(
+                                args: [analysis['ratioPercent'].toString()]),
                             style: SegaTextStyles.caption.copyWith(
-                              color: c.heading,
+                              color: c.fgCyan,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          const SizedBox(height: 16),
-                          if (analysis['hasEnoughData'])
-                            Row(
+                        ],
+                      )
+                    else
+                      Row(
+                        children: [
+                          Icon(Icons.info_outline,
+                              color: c.bodySubtle, size: 20),
+                          const SizedBox(width: 8),
+                          Text(
+                            'main.goldilocks_no_data_title'.tr(),
+                            style: SegaTextStyles.caption
+                                .copyWith(color: c.bodySubtle),
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: 12),
+                    Text(
+                      analysis['hasEnoughData']
+                          ? 'main.goldilocks_success_msg'.tr(args: [
+                              analysis['avgStudyMinutes'].toString(),
+                              analysis['avgBreakMinutes'].toString(),
+                              (analysis['avgBreakMinutes'] /
+                                      analysis['avgStudyMinutes'])
+                                  .toStringAsFixed(2)
+                            ])
+                          : (analysis['message'] as String).tr(),
+                      style: SegaTextStyles.bodySmall.copyWith(
+                        color: c.body,
+                        height: 1.6,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              if (settledSessions.isNotEmpty) ...[
+                SegaCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '정산된 몰두',
+                        style: SegaTextStyles.caption.copyWith(
+                          color: c.heading,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      for (final summary in settledSessions.take(20))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: SegaCard(
+                            backgroundColor: c.neutralPrimaryStrong,
+                            border: const Border(),
+                            shadow: false,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Icon(Icons.auto_awesome,
-                                    color: c.fgCyan, size: 20),
-                                const SizedBox(width: 8),
                                 Text(
-                                  'main.goldilocks_has_data_title'.tr(args: [
-                                    analysis['ratioPercent'].toString()
-                                  ]),
-                                  style: SegaTextStyles.caption.copyWith(
-                                    color: c.fgCyan,
+                                  '${model.formatDate(summary.rewardDay)} · ${model.formatDuration(summary.focused)}',
+                                  style: SegaTextStyles.bodySmall.copyWith(
+                                    color: c.heading,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                              ],
-                            )
-                          else
-                            Row(
-                              children: [
-                                Icon(Icons.info_outline,
-                                    color: c.bodySubtle, size: 20),
-                                const SizedBox(width: 8),
+                                const SizedBox(height: 4),
                                 Text(
-                                  'main.goldilocks_no_data_title'.tr(),
-                                  style: SegaTextStyles.caption
-                                      .copyWith(color: c.bodySubtle),
-                                ),
-                              ],
-                            ),
-                          const SizedBox(height: 12),
-                          Text(
-                            analysis['hasEnoughData']
-                                ? 'main.goldilocks_success_msg'.tr(args: [
-                                    analysis['avgStudyMinutes'].toString(),
-                                    analysis['avgBreakMinutes'].toString(),
-                                    (analysis['avgBreakMinutes'] /
-                                            analysis['avgStudyMinutes'])
-                                        .toStringAsFixed(2)
-                                  ])
-                                : (analysis['message'] as String).tr(),
-                            style: SegaTextStyles.bodySmall.copyWith(
-                              color: c.body,
-                              height: 1.6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  if (settledSessions.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: SegaCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              '정산된 몰두',
-                              style: SegaTextStyles.caption.copyWith(
-                                color: c.heading,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            for (final summary in settledSessions.take(20))
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: SegaCard(
-                                  backgroundColor: c.neutralPrimaryStrong,
-                                  border: const Border(),
-                                  shadow: false,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Text(
-                                        '${model.formatDate(summary.rewardDay)} · ${model.formatDuration(summary.focused)}',
-                                        style:
-                                            SegaTextStyles.bodySmall.copyWith(
-                                          color: c.heading,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        summary.goalLabels.isEmpty
-                                            ? '개인 몰두'
-                                            : summary.goalLabels.join(' · '),
-                                        style: SegaTextStyles.caption.copyWith(
-                                          color: c.body,
-                                        ),
-                                      ),
-                                      if (summary.groupLabels.isNotEmpty) ...[
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '모임 · ${summary.groupLabels.join(' · ')}',
-                                          style:
-                                              SegaTextStyles.caption.copyWith(
-                                            color: c.brand,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
+                                  summary.goalLabels.isEmpty
+                                      ? '개인 몰두'
+                                      : summary.goalLabels.join(' · '),
+                                  style: SegaTextStyles.caption.copyWith(
+                                    color: c.body,
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
-
-                  // 지난 기록 상세
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: SegaCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'main.timeline'.tr(),
-                            style: SegaTextStyles.caption.copyWith(
-                              color: c.heading,
-                              fontWeight: FontWeight.bold,
+                                if (summary.groupLabels.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '모임 · ${summary.groupLabels.join(' · ')}',
+                                    style: SegaTextStyles.caption.copyWith(
+                                      color: c.brand,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 16),
-                          if (allData.isEmpty)
-                            Center(
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 40.0),
-                                child: Text(
-                                  'main.no_data'.tr(),
-                                  style: SegaTextStyles.caption
-                                      .copyWith(color: c.bodySubtle),
-                                ),
-                              ),
-                            )
-                          else
-                            ListView.builder(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: allData.length,
-                              itemBuilder: (context, index) {
-                                final reversedIndex =
-                                    allData.length - 1 - index;
-                                final studyData = allData[reversedIndex];
+                        ),
+                    ],
+                  ),
+                ),
+              ],
 
-                                final targetedDuration = model.stringToDuration(
-                                    studyData.targetedStudyTime);
-                                final totalDuration = model
-                                    .stringToDuration(studyData.totalStudyTime);
-                                final double achievementRate =
-                                    targetedDuration.inSeconds > 0
-                                        ? totalDuration.inSeconds /
-                                            targetedDuration.inSeconds *
-                                            100
-                                        : 0.0;
+              // 지난 기록 상세
+              SegaCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'main.timeline'.tr(),
+                      style: SegaTextStyles.caption.copyWith(
+                        color: c.heading,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (allData.isEmpty)
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 40.0),
+                          child: Text(
+                            'main.no_data'.tr(),
+                            style: SegaTextStyles.caption
+                                .copyWith(color: c.bodySubtle),
+                          ),
+                        ),
+                      )
+                    else
+                      ListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: allData.length,
+                        itemBuilder: (context, index) {
+                          final reversedIndex = allData.length - 1 - index;
+                          final studyData = allData[reversedIndex];
 
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 12),
-                                  child: SegaCard(
-                                    backgroundColor: c.neutralPrimaryStrong,
-                                    border: const Border(),
-                                    shadow: false,
-                                    padding: EdgeInsets.zero,
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.zero,
-                                      child: Dismissible(
-                                        key: Key(studyData.date +
-                                            reversedIndex.toString()),
-                                        onDismissed: (direction) {
-                                          model
-                                              .deleteItemAtIndex(reversedIndex);
-                                          studyDataNotifier.value =
-                                              studyDataNotifier.value;
-                                          AppToast.show(context,
-                                              'main.delete_success'.tr(),
-                                              type: AppToastType.success);
-                                        },
-                                        background: Container(
-                                          alignment: Alignment.centerRight,
-                                          padding: const EdgeInsets.only(
-                                              right: 20.0),
-                                          color:
-                                              c.danger.withValues(alpha: 0.8),
-                                          child: Icon(Icons.delete_sweep,
-                                              color: c.heading, size: 28),
-                                        ),
-                                        child: Theme(
-                                          data: Theme.of(context).copyWith(
-                                            dividerColor: Colors.transparent,
-                                            unselectedWidgetColor: c.heading,
-                                          ),
-                                          child: ExpansionTile(
-                                            iconColor: c.brand,
-                                            collapsedIconColor: c.bodySubtle,
-                                            title: Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment
-                                                      .spaceBetween,
-                                              children: [
-                                                Text(
-                                                  model.formatDate(
-                                                      studyData.date),
-                                                  style: SegaTextStyles.caption
-                                                      .copyWith(
-                                                    fontWeight: FontWeight.bold,
-                                                    color: c.heading,
-                                                  ),
-                                                ),
-                                                Container(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 4),
-                                                  decoration: BoxDecoration(
-                                                    color: c.neutralPrimarySoft,
-                                                    borderRadius:
-                                                        BorderRadius.zero,
-                                                    border: Border.all(
-                                                        color: c.borderBrand),
-                                                  ),
-                                                  child: Text(
-                                                    '${'main.focus_score'.tr()}: ${_getEmojiForScore(studyData.focusScore)}',
-                                                    style: SegaTextStyles
-                                                        .caption
-                                                        .copyWith(
-                                                      color: c.fgCyan,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
+                          final targetedDuration = model
+                              .stringToDuration(studyData.targetedStudyTime);
+                          final totalDuration =
+                              model.stringToDuration(studyData.totalStudyTime);
+                          final double achievementRate =
+                              targetedDuration.inSeconds > 0
+                                  ? totalDuration.inSeconds /
+                                      targetedDuration.inSeconds *
+                                      100
+                                  : 0.0;
+
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: SegaCard(
+                              backgroundColor: c.neutralPrimaryStrong,
+                              border: const Border(),
+                              shadow: false,
+                              padding: EdgeInsets.zero,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.zero,
+                                child: Dismissible(
+                                  key: Key(studyData.date +
+                                      reversedIndex.toString()),
+                                  onDismissed: (direction) {
+                                    model.deleteItemAtIndex(reversedIndex);
+                                    studyDataNotifier.value =
+                                        studyDataNotifier.value;
+                                    AppToast.show(
+                                        context, 'main.delete_success'.tr(),
+                                        type: AppToastType.success);
+                                  },
+                                  background: Container(
+                                    alignment: Alignment.centerRight,
+                                    padding: const EdgeInsets.only(right: 20.0),
+                                    color: c.danger.withValues(alpha: 0.8),
+                                    child: Icon(Icons.delete_sweep,
+                                        color: c.heading, size: 28),
+                                  ),
+                                  child: Theme(
+                                    data: Theme.of(context).copyWith(
+                                      dividerColor: Colors.transparent,
+                                      unselectedWidgetColor: c.heading,
+                                    ),
+                                    child: ExpansionTile(
+                                      iconColor: c.brand,
+                                      collapsedIconColor: c.bodySubtle,
+                                      title: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Text(
+                                            model.formatDate(studyData.date),
+                                            style:
+                                                SegaTextStyles.caption.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                              color: c.heading,
                                             ),
-                                            subtitle: Text(
-                                              '${'main.achievement_rate'.tr()}: ${achievementRate.toStringAsFixed(1)}% | ${'main.focus_title'.tr()}: ${model.formatTime(studyData.totalStudyTime)}',
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: c.neutralPrimarySoft,
+                                              borderRadius: BorderRadius.zero,
+                                              border: Border.all(
+                                                  color: c.borderBrand),
+                                            ),
+                                            child: Text(
+                                              '${'main.focus_score'.tr()}: ${_getEmojiForScore(studyData.focusScore)}',
                                               style: SegaTextStyles.caption
                                                   .copyWith(
-                                                      color: c.bodySubtle),
+                                                color: c.fgCyan,
+                                                fontWeight: FontWeight.bold,
+                                              ),
                                             ),
+                                          ),
+                                        ],
+                                      ),
+                                      subtitle: Text(
+                                        '${'main.achievement_rate'.tr()}: ${achievementRate.toStringAsFixed(1)}% | ${'main.focus_title'.tr()}: ${model.formatTime(studyData.totalStudyTime)}',
+                                        style: SegaTextStyles.caption
+                                            .copyWith(color: c.bodySubtle),
+                                      ),
+                                      children: [
+                                        Divider(
+                                            color: c.borderDefault
+                                                .withValues(alpha: 0.2),
+                                            height: 1),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 16, vertical: 12),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
                                             children: [
-                                              Divider(
-                                                  color: c.borderDefault
-                                                      .withValues(alpha: 0.2),
-                                                  height: 1),
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 16,
-                                                        vertical: 12),
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment
-                                                          .stretch,
-                                                  children: [
-                                                    _buildDetailRow(
-                                                        'main.detail_target'
-                                                            .tr(),
-                                                        model.formatTime(studyData
-                                                            .targetedStudyTime),
-                                                        c),
-                                                    _buildDetailRow(
-                                                        'main.detail_actual'
-                                                            .tr(),
-                                                        model.formatTime(
-                                                            studyData
-                                                                .totalStudyTime),
-                                                        c),
-                                                    _buildDetailRow(
-                                                        'main.detail_break'
-                                                            .tr(),
-                                                        model.formatTime(
-                                                            studyData
-                                                                .totalBreakTime),
-                                                        c),
-                                                    const SizedBox(height: 8),
-                                                    Text(
-                                                      'main.detail_lap'.tr(),
+                                              _buildDetailRow(
+                                                  'main.detail_target'.tr(),
+                                                  model.formatTime(studyData
+                                                      .targetedStudyTime),
+                                                  c),
+                                              _buildDetailRow(
+                                                  'main.detail_actual'.tr(),
+                                                  model.formatTime(
+                                                      studyData.totalStudyTime),
+                                                  c),
+                                              _buildDetailRow(
+                                                  'main.detail_break'.tr(),
+                                                  model.formatTime(
+                                                      studyData.totalBreakTime),
+                                                  c),
+                                              const SizedBox(height: 8),
+                                              Text(
+                                                'main.detail_lap'.tr(),
+                                                style: SegaTextStyles.caption
+                                                    .copyWith(
+                                                  fontWeight: FontWeight.bold,
+                                                  color: c.bodySubtle,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              ...List<Widget>.generate(
+                                                studyData.studyAndBreakTime
+                                                        .length ~/
+                                                    2,
+                                                (int subIndex) {
+                                                  Duration studyDuration =
+                                                      studyData
+                                                              .studyAndBreakTime[
+                                                          subIndex * 2];
+                                                  Duration breakDuration =
+                                                      studyData
+                                                              .studyAndBreakTime[
+                                                          subIndex * 2 + 1];
+                                                  return Container(
+                                                    margin: const EdgeInsets
+                                                        .symmetric(vertical: 4),
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 8),
+                                                    decoration: BoxDecoration(
+                                                      color:
+                                                          c.neutralPrimarySoft,
+                                                      borderRadius:
+                                                          BorderRadius.zero,
+                                                      border: Border.all(
+                                                          color: c.borderDefault
+                                                              .withValues(
+                                                                  alpha: 0.1)),
+                                                    ),
+                                                    child: Text(
+                                                      context.locale
+                                                                  .languageCode ==
+                                                              'ko'
+                                                          ? '${subIndex + 1}${'main.lap_format'.tr()}${model.formatDuration(studyDuration)}${'main.lap_break'.tr()}${model.formatDuration(breakDuration)}'
+                                                          : '${'main.lap_format'.tr()}${subIndex + 1}${'\tFocus: '}${model.formatDuration(studyDuration)}${'\tBreak: '}${model.formatDuration(breakDuration)}',
                                                       style: SegaTextStyles
                                                           .caption
                                                           .copyWith(
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        color: c.bodySubtle,
+                                                        color: c.body,
                                                       ),
                                                     ),
-                                                    const SizedBox(height: 6),
-                                                    ...List<Widget>.generate(
-                                                      studyData
-                                                              .studyAndBreakTime
-                                                              .length ~/
-                                                          2,
-                                                      (int subIndex) {
-                                                        Duration studyDuration =
-                                                            studyData
-                                                                    .studyAndBreakTime[
-                                                                subIndex * 2];
-                                                        Duration breakDuration =
-                                                            studyData
-                                                                    .studyAndBreakTime[
-                                                                subIndex * 2 +
-                                                                    1];
-                                                        return Container(
-                                                          margin:
-                                                              const EdgeInsets
-                                                                  .symmetric(
-                                                                  vertical: 4),
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .symmetric(
-                                                                  horizontal:
-                                                                      10,
-                                                                  vertical: 8),
-                                                          decoration:
-                                                              BoxDecoration(
-                                                            color: c
-                                                                .neutralPrimarySoft,
-                                                            borderRadius:
-                                                                BorderRadius
-                                                                    .zero,
-                                                            border: Border.all(
-                                                                color: c
-                                                                    .borderDefault
-                                                                    .withValues(
-                                                                        alpha:
-                                                                            0.1)),
-                                                          ),
-                                                          child: Text(
-                                                            context.locale
-                                                                        .languageCode ==
-                                                                    'ko'
-                                                                ? '${subIndex + 1}${'main.lap_format'.tr()}${model.formatDuration(studyDuration)}${'main.lap_break'.tr()}${model.formatDuration(breakDuration)}'
-                                                                : '${'main.lap_format'.tr()}${subIndex + 1}${'\tFocus: '}${model.formatDuration(studyDuration)}${'\tBreak: '}${model.formatDuration(breakDuration)}',
-                                                            style:
-                                                                SegaTextStyles
-                                                                    .caption
-                                                                    .copyWith(
-                                                              color: c.body,
-                                                            ),
-                                                          ),
-                                                        );
-                                                      },
-                                                    ),
-                                                  ],
-                                                ),
+                                                  );
+                                                },
                                               ),
                                             ],
                                           ),
                                         ),
-                                      ),
+                                      ],
                                     ),
                                   ),
-                                );
-                              },
+                                ),
+                              ),
                             ),
-                        ],
+                          );
+                        },
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
+                  ],
+                ),
               ),
-            ),
+            ],
           ),
         );
       },
@@ -1120,164 +1044,158 @@ class _MyPageScreenState extends State<MyPageScreen> {
           .tr(args: [nextLevelKey.tr(), remainingExp.toString()]);
     }
 
-    return Container(
-      color: c.dark,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: SegaCard(
-        backgroundColor: c.neutralPrimaryMedium,
-        border: Border.all(color: c.borderBrand, width: 1),
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.diamond_rounded, color: c.orange, size: 18),
-                const SizedBox(width: 8),
-                Text(
-                  'main.roadmap_title'.tr(),
-                  style: SegaTextStyles.caption.copyWith(
-                    color: c.heading,
-                    fontWeight: FontWeight.bold,
-                  ),
+    return SegaCard(
+      backgroundColor: c.neutralPrimaryMedium,
+      border: Border.all(color: c.borderBrand, width: 1),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.diamond_rounded, color: c.orange, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                'main.roadmap_title'.tr(),
+                style: SegaTextStyles.caption.copyWith(
+                  color: c.heading,
+                  fontWeight: FontWeight.bold,
                 ),
-                const Spacer(),
-                GestureDetector(
-                  onTap: () => _showTargetGoalDialog(context),
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: c.neutralPrimarySoft,
-                    ),
-                    child: Icon(Icons.edit_rounded, color: c.body, size: 14),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: c.orange.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.zero,
-                    border: Border.all(color: c.orange),
-                  ),
-                  child: Text(
-                    'Level $level',
-                    style: SegaTextStyles.pixelCaption.copyWith(
-                      color: c.orange,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '${'main.current_level'.tr()}${levelName.startsWith('roadmap.') ? levelName.tr() : levelName}',
-                      style: SegaTextStyles.caption.copyWith(
-                        color: c.heading,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${'main.accumulated_focus_days'.tr()}${allData.length}${'main.days_unit'.tr()}',
-                    style: SegaTextStyles.caption.copyWith(
-                      color: c.bodySubtle,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                return Stack(
-                  children: [
-                    Container(
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: c.neutralPrimarySoft,
-                        borderRadius: BorderRadius.zero,
-                      ),
-                    ),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 500),
-                      height: 10,
-                      width: constraints.maxWidth * progressPercent,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [c.brandMedium, c.orange],
-                        ),
-                        borderRadius: BorderRadius.zero,
-                        boxShadow: [
-                          BoxShadow(
-                            color: c.orange.withValues(alpha: 0.3),
-                            blurRadius: 6,
-                            spreadRadius: 1,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 10),
-            Text(
-              footerText,
-              style: SegaTextStyles.caption.copyWith(
-                color: c.bodySubtle,
-                height: 1.4,
               ),
-            ),
-            if (currentStreak > 0) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: c.orange.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.zero,
-                  border: Border.all(color: c.orange.withValues(alpha: 0.15)),
+              const Spacer(),
+              GestureDetector(
+                onTap: () => _showTargetGoalDialog(context),
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: c.neutralPrimarySoft,
+                  ),
+                  child: Icon(Icons.edit_rounded, color: c.body, size: 14),
                 ),
-                child: Row(
-                  children: [
-                    const Text('🔥', style: TextStyle(fontSize: 14)),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${context.locale.languageCode == 'ko' ? '' : '🔥 '}$currentStreak${'main.streak_suffix'.tr()}',
-                      style: SegaTextStyles.caption.copyWith(
-                        color: c.orange,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const Spacer(),
-                    if ((roadmap['bonusDays'] as int) > 0)
-                      Text(
-                        '${'main.booster_title'.tr()}${roadmap['bonusDays']}${'main.booster_suffix'.tr()}',
-                        style: SegaTextStyles.caption.copyWith(
-                          color: c.fgWarning,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                  ],
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: c.orange.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.zero,
+                  border: Border.all(color: c.orange),
+                ),
+                child: Text(
+                  'Level $level',
+                  style: SegaTextStyles.pixelCaption.copyWith(
+                    color: c.orange,
+                  ),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '${'main.current_level'.tr()}${levelName.startsWith('roadmap.') ? levelName.tr() : levelName}',
+                    style: SegaTextStyles.caption.copyWith(
+                      color: c.heading,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${'main.accumulated_focus_days'.tr()}${allData.length}${'main.days_unit'.tr()}',
+                  style: SegaTextStyles.caption.copyWith(
+                    color: c.bodySubtle,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              return Stack(
+                children: [
+                  Container(
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: c.neutralPrimarySoft,
+                      borderRadius: BorderRadius.zero,
+                    ),
+                  ),
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 500),
+                    height: 10,
+                    width: constraints.maxWidth * progressPercent,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [c.brandMedium, c.orange],
+                      ),
+                      borderRadius: BorderRadius.zero,
+                      boxShadow: [
+                        BoxShadow(
+                          color: c.orange.withValues(alpha: 0.3),
+                          blurRadius: 6,
+                          spreadRadius: 1,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+          Text(
+            footerText,
+            style: SegaTextStyles.caption.copyWith(
+              color: c.bodySubtle,
+              height: 1.4,
+            ),
+          ),
+          if (currentStreak > 0) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: c.orange.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.zero,
+                border: Border.all(color: c.orange.withValues(alpha: 0.15)),
+              ),
+              child: Row(
+                children: [
+                  const Text('🔥', style: TextStyle(fontSize: 14)),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${context.locale.languageCode == 'ko' ? '' : '🔥 '}$currentStreak${'main.streak_suffix'.tr()}',
+                    style: SegaTextStyles.caption.copyWith(
+                      color: c.orange,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const Spacer(),
+                  if ((roadmap['bonusDays'] as int) > 0)
+                    Text(
+                      '${'main.booster_title'.tr()}${roadmap['bonusDays']}${'main.booster_suffix'.tr()}',
+                      style: SegaTextStyles.caption.copyWith(
+                        color: c.fgWarning,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -1327,106 +1245,101 @@ class _MyPageScreenState extends State<MyPageScreen> {
       });
     }
 
-    return Container(
-      color: c.dark,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: SegaCard(
-        backgroundColor: c.neutralPrimaryMedium,
-        border: Border.all(color: c.borderPurple, width: 1),
-        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.workspace_premium_rounded,
-                    color: c.orange, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'main.stamp_title'.tr(),
-                      style: SegaTextStyles.caption.copyWith(
-                        color: c.heading,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FittedBox(
+    return SegaCard(
+      backgroundColor: c.neutralPrimaryMedium,
+      border: Border.all(color: c.borderPurple, width: 1),
+      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.workspace_premium_rounded, color: c.orange, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FittedBox(
                   fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
                   child: Text(
-                    '${'main.stamp_target_prefix'.tr()}$recommendedMinutes${'main.stamp_target_suffix'.tr()}',
+                    'main.stamp_title'.tr(),
                     style: SegaTextStyles.caption.copyWith(
-                      color: c.bodySubtle,
+                      color: c.heading,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: stamps.map((stamp) {
-                Color borderColor = c.borderDefault.withValues(alpha: 0.1);
-                Color bgColor = c.neutralPrimarySoft;
-                Widget icon =
-                    Icon(Icons.circle_outlined, color: c.bodySubtle, size: 16);
-
-                if (stamp['isSuccess']) {
-                  borderColor = c.fgCyan;
-                  bgColor = c.fgCyan.withValues(alpha: 0.08);
-                  icon = const Text('💎', style: TextStyle(fontSize: 18));
-                } else if (stamp['hasRecord']) {
-                  borderColor = c.purple;
-                  bgColor = c.purple.withValues(alpha: 0.08);
-                  icon = const Text('🪨', style: TextStyle(fontSize: 18));
-                }
-
-                return Expanded(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: bgColor,
-                      borderRadius: BorderRadius.zero,
-                      border: Border.all(
-                          color: borderColor,
-                          width:
-                              stamp['isSuccess'] || stamp['hasRecord'] ? 2 : 1),
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          stamp['dayName'],
-                          style: SegaTextStyles.caption.copyWith(
-                            color: c.bodySubtle,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          height: 24,
-                          child: Center(child: icon),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          stamp['dateLabel'],
-                          style: SegaTextStyles.caption.copyWith(
-                            color: c.bodySubtle,
-                          ),
-                        ),
-                      ],
-                    ),
+              ),
+              const SizedBox(width: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${'main.stamp_target_prefix'.tr()}$recommendedMinutes${'main.stamp_target_suffix'.tr()}',
+                  style: SegaTextStyles.caption.copyWith(
+                    color: c.bodySubtle,
                   ),
-                );
-              }).toList(),
-            ),
-          ],
-        ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: stamps.map((stamp) {
+              Color borderColor = c.borderDefault.withValues(alpha: 0.1);
+              Color bgColor = c.neutralPrimarySoft;
+              Widget icon =
+                  Icon(Icons.circle_outlined, color: c.bodySubtle, size: 16);
+
+              if (stamp['isSuccess']) {
+                borderColor = c.fgCyan;
+                bgColor = c.fgCyan.withValues(alpha: 0.08);
+                icon = const Text('💎', style: TextStyle(fontSize: 18));
+              } else if (stamp['hasRecord']) {
+                borderColor = c.purple;
+                bgColor = c.purple.withValues(alpha: 0.08);
+                icon = const Text('🪨', style: TextStyle(fontSize: 18));
+              }
+
+              return Expanded(
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: bgColor,
+                    borderRadius: BorderRadius.zero,
+                    border: Border.all(
+                        color: borderColor,
+                        width:
+                            stamp['isSuccess'] || stamp['hasRecord'] ? 2 : 1),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        stamp['dayName'],
+                        style: SegaTextStyles.caption.copyWith(
+                          color: c.bodySubtle,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 24,
+                        child: Center(child: icon),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        stamp['dateLabel'],
+                        style: SegaTextStyles.caption.copyWith(
+                          color: c.bodySubtle,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
       ),
     );
   }
@@ -1446,190 +1359,185 @@ class _MyPageScreenState extends State<MyPageScreen> {
     final today = DateTime.now();
     final todayDayOfWeek = today.weekday; // 1: 월 ~ 7: 일
 
-    return Container(
-      color: c.dark,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: SegaCard(
-        backgroundColor: c.neutralPrimaryMedium,
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.calendar_month_rounded,
-                    color: c.tertiaryBrandStrong, size: 18),
-                const SizedBox(width: 8),
-                Text(
-                  '퇴근 후 주간 플래너 📅',
-                  style: SegaTextStyles.caption.copyWith(
-                    color: c.heading,
-                    fontWeight: FontWeight.bold,
-                  ),
+    return SegaCard(
+      backgroundColor: c.neutralPrimaryMedium,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.calendar_month_rounded,
+                  color: c.tertiaryBrandStrong, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                '퇴근 후 주간 플래너 📅',
+                style: SegaTextStyles.caption.copyWith(
+                  color: c.heading,
+                  fontWeight: FontWeight.bold,
                 ),
-                const Spacer(),
-                Text(
-                  '탭하여 루틴 수정',
-                  style: SegaTextStyles.caption.copyWith(
-                    color: c.bodySubtle,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 130,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: 7,
-                itemBuilder: (context, index) {
-                  final dayOfWeek = index + 1;
-                  final isToday = (dayOfWeek == todayDayOfWeek);
-                  final routine = _weeklyRoutines.firstWhere(
-                    (r) => r.dayOfWeek == dayOfWeek,
-                    orElse: () => WeeklyRoutine(
-                      dayOfWeek: dayOfWeek,
-                      category: '기타',
-                      title: '',
-                      targetMinutes: 30,
-                    ),
-                  );
-
-                  final hasRoutine = routine.title.isNotEmpty;
-                  final isCompleted = routine.isCompleted;
-
-                  Color borderColor = isToday
-                      ? c.fgCyan
-                      : c.borderDefault.withValues(alpha: 0.1);
-                  Color bgColor = isToday
-                      ? c.fgCyan.withValues(alpha: 0.03)
-                      : c.neutralPrimarySoft;
-
-                  if (isCompleted) {
-                    borderColor = c.success;
-                    bgColor = c.neutralPrimarySoft;
-                  }
-
-                  return GestureDetector(
-                    onTap: () => _showRoutineEditDialog(routine),
-                    child: Container(
-                      width: 105,
-                      margin: const EdgeInsets.only(right: 10),
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: bgColor,
-                        borderRadius: BorderRadius.zero,
-                        border: Border.all(
-                          color: borderColor,
-                          width: isToday || isCompleted ? 2 : 1,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '${dayShortNames[index]}요일',
-                                style: SegaTextStyles.caption.copyWith(
-                                  color: isToday ? c.fgCyan : c.bodySubtle,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              if (isToday)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 4, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    color: c.fgCyan.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.zero,
-                                  ),
-                                  child: Text(
-                                    '오늘',
-                                    style: SegaTextStyles.caption.copyWith(
-                                      color: c.fgCyan,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const Spacer(),
-                          if (isCompleted) ...[
-                            Center(
-                              child: Text(
-                                '💎 완주',
-                                style: SegaTextStyles.caption.copyWith(
-                                  color: c.fgSuccessStrong,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              routine.title,
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: SegaTextStyles.caption.copyWith(
-                                color: c.bodySubtle,
-                                decoration: TextDecoration.lineThrough,
-                              ),
-                            ),
-                          ] else if (hasRoutine) ...[
-                            Center(
-                              child: Text(
-                                categoryEmojis[routine.category] ?? '⚙️',
-                                style: const TextStyle(fontSize: 20),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              routine.title,
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: SegaTextStyles.caption.copyWith(
-                                color: c.heading,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${routine.targetMinutes}분',
-                              textAlign: TextAlign.center,
-                              style: SegaTextStyles.caption.copyWith(
-                                color: c.bodySubtle,
-                              ),
-                            ),
-                          ] else ...[
-                            Center(
-                              child: Icon(
-                                Icons.add_circle_outline_rounded,
-                                color: c.heading.withValues(alpha: 0.3),
-                                size: 18,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '휴식 🛌',
-                              textAlign: TextAlign.center,
-                              style: SegaTextStyles.caption.copyWith(
-                                color: c.heading.withValues(alpha: 0.3),
-                              ),
-                            ),
-                          ],
-                          const Spacer(),
-                        ],
-                      ),
-                    ),
-                  );
-                },
               ),
+              const Spacer(),
+              Text(
+                '탭하여 루틴 수정',
+                style: SegaTextStyles.caption.copyWith(
+                  color: c.bodySubtle,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 130,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: 7,
+              itemBuilder: (context, index) {
+                final dayOfWeek = index + 1;
+                final isToday = (dayOfWeek == todayDayOfWeek);
+                final routine = _weeklyRoutines.firstWhere(
+                  (r) => r.dayOfWeek == dayOfWeek,
+                  orElse: () => WeeklyRoutine(
+                    dayOfWeek: dayOfWeek,
+                    category: '기타',
+                    title: '',
+                    targetMinutes: 30,
+                  ),
+                );
+
+                final hasRoutine = routine.title.isNotEmpty;
+                final isCompleted = routine.isCompleted;
+
+                Color borderColor =
+                    isToday ? c.fgCyan : c.borderDefault.withValues(alpha: 0.1);
+                Color bgColor = isToday
+                    ? c.fgCyan.withValues(alpha: 0.03)
+                    : c.neutralPrimarySoft;
+
+                if (isCompleted) {
+                  borderColor = c.success;
+                  bgColor = c.neutralPrimarySoft;
+                }
+
+                return GestureDetector(
+                  onTap: () => _showRoutineEditDialog(routine),
+                  child: Container(
+                    width: 105,
+                    margin: const EdgeInsets.only(right: 10),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: bgColor,
+                      borderRadius: BorderRadius.zero,
+                      border: Border.all(
+                        color: borderColor,
+                        width: isToday || isCompleted ? 2 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '${dayShortNames[index]}요일',
+                              style: SegaTextStyles.caption.copyWith(
+                                color: isToday ? c.fgCyan : c.bodySubtle,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            if (isToday)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 4, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: c.fgCyan.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.zero,
+                                ),
+                                child: Text(
+                                  '오늘',
+                                  style: SegaTextStyles.caption.copyWith(
+                                    color: c.fgCyan,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const Spacer(),
+                        if (isCompleted) ...[
+                          Center(
+                            child: Text(
+                              '💎 완주',
+                              style: SegaTextStyles.caption.copyWith(
+                                color: c.fgSuccessStrong,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            routine.title,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: SegaTextStyles.caption.copyWith(
+                              color: c.bodySubtle,
+                              decoration: TextDecoration.lineThrough,
+                            ),
+                          ),
+                        ] else if (hasRoutine) ...[
+                          Center(
+                            child: Text(
+                              categoryEmojis[routine.category] ?? '⚙️',
+                              style: const TextStyle(fontSize: 20),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            routine.title,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: SegaTextStyles.caption.copyWith(
+                              color: c.heading,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${routine.targetMinutes}분',
+                            textAlign: TextAlign.center,
+                            style: SegaTextStyles.caption.copyWith(
+                              color: c.bodySubtle,
+                            ),
+                          ),
+                        ] else ...[
+                          Center(
+                            child: Icon(
+                              Icons.add_circle_outline_rounded,
+                              color: c.heading.withValues(alpha: 0.3),
+                              size: 18,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '휴식 🛌',
+                            textAlign: TextAlign.center,
+                            style: SegaTextStyles.caption.copyWith(
+                              color: c.heading.withValues(alpha: 0.3),
+                            ),
+                          ),
+                        ],
+                        const Spacer(),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -74,6 +74,7 @@
     "unregister_failed": "탈퇴를 완료하지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요."
   },
   "timer": {
+    "today_title": "오늘의 몰두",
     "study_meditation": "명상 집중 중",
     "study_focus": "몰두 집중 중",
     "break_interval": "인터벌 휴식 중",

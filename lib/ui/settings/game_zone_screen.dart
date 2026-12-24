@@ -8,6 +8,7 @@ import 'package:moldo/ui/settings/game/distraction_slasher_game.dart';
 import 'package:moldo/ui/settings/game/stroop_matcher_game.dart';
 import 'package:moldo/ui/settings/game/breathe_sync_game.dart';
 import 'package:moldo/ui/settings/game/card_match_game.dart';
+import 'package:moldo/ui/widget/app_scaffold.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/ui/widget/sega_badge.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
@@ -194,22 +195,10 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
   @override
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    return Scaffold(
-      backgroundColor: c.dark,
-      appBar: AppBar(
-        backgroundColor: c.dark,
-        elevation: 0,
-        iconTheme: IconThemeData(color: c.heading),
-        title: Text(
-          '집중 인지 훈련 센터 🎮',
-          style: SegaTextStyles.pixelH4.copyWith(
-            color: c.heading,
-          ),
-        ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(SegaSpacing.sm),
-        child: Column(
+    return AppScaffold(
+      title: '집중 인지 훈련 센터 🎮',
+      body: AppCardList(
+        header: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SegaCard(
@@ -248,98 +237,91 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
                 color: c.heading,
               ),
             ),
-            const SizedBox(height: SegaSpacing.sm),
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _games.length,
-              separatorBuilder: (_, __) =>
-                  const SizedBox(height: SegaSpacing.sm),
-              itemBuilder: (context, index) {
-                final game = _games[index];
-                final bestScore = _getBestScore(game.localKey);
-                final cardBg = _cardBackgroundColor(index, c);
-                return SegaCard(
-                  backgroundColor: cardBg,
-                  border: Border.all(
-                      color: game.themeColor.withValues(alpha: 0.5), width: 1),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          ],
+        ),
+        itemCount: _games.length,
+        itemBuilder: (context, index) {
+          final game = _games[index];
+          final bestScore = _getBestScore(game.localKey);
+          final cardBg = _cardBackgroundColor(index, c);
+          return SegaCard(
+            backgroundColor: cardBg,
+            border: Border.all(
+                color: game.themeColor.withValues(alpha: 0.5), width: 1),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(SegaSpacing.xs),
+                          decoration: BoxDecoration(
+                            color: game.themeColor.withValues(alpha: 0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child:
+                              Icon(game.icon, color: game.themeColor, size: 20),
+                        ),
+                        const SizedBox(width: SegaSpacing.xs),
+                        Text(
+                          game.title,
+                          style: SegaTextStyles.bodySmall.copyWith(
+                            color: c.heading,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SegaBadge(
+                      label: '최고점: $bestScore',
+                      variant: game.badgeVariant,
+                      size: SegaBadgeSize.defaultSize,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: SegaSpacing.sm),
+                Text(
+                  game.description,
+                  style: SegaTextStyles.caption.copyWith(color: c.body),
+                ),
+                const SizedBox(height: SegaSpacing.md),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: SegaSpacing.xs,
+                        runSpacing: SegaSpacing.xs,
                         children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(SegaSpacing.xs),
-                                decoration: BoxDecoration(
-                                  color: game.themeColor.withValues(alpha: 0.1),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(game.icon,
-                                    color: game.themeColor, size: 20),
-                              ),
-                              const SizedBox(width: SegaSpacing.xs),
-                              Text(
-                                game.title,
-                                style: SegaTextStyles.bodySmall.copyWith(
-                                  color: c.heading,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
+                          SegaBadge(
+                            label: game.focusArea,
+                            variant: SegaBadgeVariant.gray,
+                            size: SegaBadgeSize.defaultSize,
                           ),
                           SegaBadge(
-                            label: '최고점: $bestScore',
+                            label: '난이도: ${game.difficulty}',
                             variant: game.badgeVariant,
                             size: SegaBadgeSize.defaultSize,
                           ),
                         ],
                       ),
-                      const SizedBox(height: SegaSpacing.sm),
-                      Text(
-                        game.description,
-                        style: SegaTextStyles.caption.copyWith(color: c.body),
-                      ),
-                      const SizedBox(height: SegaSpacing.md),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Wrap(
-                              spacing: SegaSpacing.xs,
-                              runSpacing: SegaSpacing.xs,
-                              children: [
-                                SegaBadge(
-                                  label: game.focusArea,
-                                  variant: SegaBadgeVariant.gray,
-                                  size: SegaBadgeSize.defaultSize,
-                                ),
-                                SegaBadge(
-                                  label: '난이도: ${game.difficulty}',
-                                  variant: game.badgeVariant,
-                                  size: SegaBadgeSize.defaultSize,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: SegaSpacing.xs),
-                          SegaButton(
-                            label: '시작',
-                            variant: game.buttonVariant,
-                            size: SegaButtonSize.sm,
-                            icon: const Icon(Icons.play_arrow, size: 16),
-                            onPressed: () => _startGame(game),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                );
-              },
+                    ),
+                    const SizedBox(width: SegaSpacing.xs),
+                    SegaButton(
+                      label: '시작',
+                      variant: game.buttonVariant,
+                      size: SegaButtonSize.sm,
+                      icon: const Icon(Icons.play_arrow, size: 16),
+                      onPressed: () => _startGame(game),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

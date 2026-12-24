@@ -23,7 +23,7 @@ extension ResponsiveExtension on BuildContext {
 
   /// 반응형 폭 계산 (Width)
   double rWidth(double size) {
-    return (size * _scaleRatio).roundToDouble();
+    return (size * _safeScaleRatio).roundToDouble();
   }
 
   /// 반응형 높이 계산 (Height)
