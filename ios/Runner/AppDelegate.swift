@@ -16,6 +16,13 @@ struct TimerAttributes: ActivityAttributes {
   var totalDuration: String
 }
 
+class MainViewController: FlutterViewController {
+  // Duo의 바깥 화면은 시간과 배터리를 옆 세로 줄에 두고 그 폭만큼 앱을 좁힌다.
+  // 타이머를 넓게 보여 주려고 이 표시를 위쪽 가로 배치로 되돌린다.
+  @available(iOS 27.1, *)
+  override var preferredVerticalBarBehavior: UIVerticalBarBehavior { .disabled }
+}
+
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   
