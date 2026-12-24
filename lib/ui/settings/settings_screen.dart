@@ -21,11 +21,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _viewModel = SettingsViewModel();
   bool _isRealtimeNotiEnabled = true;
   ThemeMode _themeMode = ThemeMode.system;
+  String _appVersion = '';
 
   @override
   void initState() {
     super.initState();
     _loadRealtimeNoti();
+    _loadAppVersion();
     _themeMode = _viewModel.currentThemeMode;
   }
 
@@ -33,6 +35,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final enabled = await _viewModel.isRealtimeNotificationEnabled();
     if (mounted) {
       setState(() => _isRealtimeNotiEnabled = enabled);
+    }
+  }
+
+  Future<void> _loadAppVersion() async {
+    final version = await _viewModel.appVersion();
+    if (mounted) {
+      setState(() => _appVersion = version);
     }
   }
 
@@ -236,7 +245,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
               ),
               Text(
-                context.tr('settings.app_version_val'),
+                _appVersion,
                 style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
               ),
             ],

@@ -209,8 +209,7 @@
     "live_notification_disabled": "실시간 알림이 꺼졌습니다.",
     "biometric_label": "Face ID / 생체인식 로그인",
     "biometric_desc": "생체 인증을 활용해 간편하고 안전하게 로그인합니다.",
-    "app_version": "앱 버전",
-    "app_version_val": "1.0.0"
+    "app_version": "앱 버전"
   },
   "therapy": {
     "title": "집중력 테라피",

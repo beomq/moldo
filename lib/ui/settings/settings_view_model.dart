@@ -5,6 +5,7 @@ import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 class SettingsViewModel {
   SettingsViewModel({
@@ -54,6 +55,12 @@ class SettingsViewModel {
 
   Future<void> setThemeMode(ThemeMode mode) async {
     await ThemeModeService.set(mode);
+  }
+
+  // 설치된 앱의 버전. 예: 1.0.10 (16)
+  Future<String> appVersion() async {
+    final info = await PackageInfo.fromPlatform();
+    return '${info.version} (${info.buildNumber})';
   }
 
   // 회원 탈퇴 처리. 실패하면 예외를 던진다.

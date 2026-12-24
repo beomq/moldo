@@ -209,8 +209,7 @@
     "live_notification_disabled": "Live notification disabled.",
     "biometric_label": "Face ID / Biometric Login",
     "biometric_desc": "Use biometric authentication for faster and secure login.",
-    "app_version": "App Version",
-    "app_version_val": "1.0.0"
+    "app_version": "App Version"
   },
   "therapy": {
     "title": "Focus Therapy",
