@@ -6,7 +6,7 @@
 |---|---|---|
 | ci.yaml | 모든 브랜치에 푸시할 때 | 포맷, 분석, 앱 테스트, Supabase 스키마 테스트 |
 | e2e.yaml | main에 합쳐질 때 | Android 에뮬레이터에서 집중 한 번을 끝까지 진행 |
-| release.yaml | v버전 태그를 푸시할 때 | CI를 다시 통과한 뒤 TestFlight와 Play 내부 테스트에 업로드 |
+| release.yaml | v버전 태그에서 직접 실행할 때 | CI를 다시 통과한 뒤 고른 플랫폼을 TestFlight와 Play 내부 테스트에 업로드 |
 
 docs/와 store-assets/만 바뀐 푸시에는 CI와 E2E가 돌지 않는다.
 
@@ -14,16 +14,20 @@ docs/와 store-assets/만 바뀐 푸시에는 CI와 E2E가 돌지 않는다.
 
 1. pubspec.yaml의 version을 올려 main에 합친다. + 뒤의 빌드 번호는 스토어에 올린
    적 없는 값이어야 한다.
-2. 같은 버전으로 태그를 만들어 푸시한다. 태그와 pubspec.yaml이 다르면 멈춘다.
+2. 같은 버전으로 태그를 만들어 푸시하고, 그 태그에서 release.yaml을 실행한다. 태그와
+   pubspec.yaml이 다르거나 브랜치에서 실행하면 멈춘다.
 
    ```bash
    git tag v1.0.10+16
    git push origin v1.0.10+16
+   gh workflow run release.yaml --ref v1.0.10+16 -f platform=all
    ```
 
 3. TestFlight와 Play 내부 테스트에서 확인한 뒤 각 콘솔에서 직접 공개한다.
 
-한쪽만 다시 올릴 때는 GitHub의 Actions > Release > Run workflow에서 플랫폼을 고른다.
+bq 스튜디오의 프로젝트 화면에서 배포하기를 누르면 1과 2를 한 번에 한다.
+
+한쪽만 올릴 때는 같은 태그에서 플랫폼을 골라 실행한다.
 
 Supabase 마이그레이션과 Edge Function은 자동으로 배포하지 않는다. SUPABASE.md의
 순서대로 직접 배포한다.
