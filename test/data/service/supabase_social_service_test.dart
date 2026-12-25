@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/data/service/supabase_social_service.dart';
+import 'package:moldo/data/service/user_profile_sync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -45,6 +47,51 @@ void main() {
         [1000, 1020]);
   });
 
+  test('밀린 구매를 젬보다 먼저 보내고, 못 보내면 젬도 보내지 않는다', () async {
+    final box = await Hive.openBox<dynamic>('settings_u', bytes: Uint8List(0));
+    await box.put('shop_pending_v1', [
+      {'opId': 'op-1', 'itemId': 'head_beanie'},
+    ]);
+    addTearDown(box.close);
+    backend.errors['buy_item'] = TimeoutException('응답 없음');
+
+    await expectLater(service.updateUserProfile('u', gems: 800),
+        throwsA(isA<SocialException>()));
+    expect(backend.calls.map((call) => call.$1), ['buy_item']);
+
+    backend.errors.clear();
+    backend.results['buy_item'] = {'status': 'bought', 'gems': 800};
+    await service.updateUserProfile('u', gems: 800);
+
+    expect(backend.calls.map((call) => call.$1),
+        ['buy_item', 'buy_item', 'update_my_profile']);
+    expect(backend.calls[1].$2, backend.calls[0].$2);
+  });
+
+  test('새 기기에서 로그인하면 계정에 남은 장식과 테마가 돌아온다', () async {
+    final box = await Hive.openBox<dynamic>('settings_u', bytes: Uint8List(0));
+    addTearDown(box.close);
+    backend.results['get_my_profile'] = {
+      'gems': 10,
+      'exp': 0,
+      'level': 1,
+      'streak': 0,
+      'lastSuccessDate': null,
+      'nickname': '나',
+    };
+    backend.results['keep_items'] = ['cyber', 'head_crown'];
+
+    await synchronizeUserProfileData(
+      box: box,
+      uid: 'u',
+      socialNickname: null,
+      socialService: service,
+    );
+
+    expect(box.get('avatar_owned_items_v1'), ['head_crown']);
+    expect(box.get('unlocked_themes'), ['default', 'cyber']);
+  });
+
   test('모든 RPC 호출이 마이그레이션의 함수 이름과 인자에 일치한다', () async {
     final temp = await Directory.systemTemp.createTemp('rpc_contract_');
     Hive.init(temp.path);
@@ -61,8 +108,14 @@ void main() {
       'get_group': _group('g'),
       'list_groups': <dynamic>[],
       'list_my_groups': <dynamic>[],
+      'keep_items': <dynamic>[],
+      'buy_item': {'status': 'bought', 'gems': 0},
     });
     final group = MoldoGroup.fromMap(_group('g'));
+    final settings = await Hive.openBox<dynamic>('settings_u');
+    await settings.put('shop_pending_v1', [
+      {'opId': 'op-1', 'itemId': 'head_beanie'},
+    ]);
 
     await service.updateMyStatus(_status());
     await service.getGroupsStream(category: '개발').first;
@@ -88,6 +141,7 @@ void main() {
     await service.reportGameScore('g', 'u', 'slasher', 1);
     await service.updateUserProfile('u', gems: 1);
     await service.getUserProfile('u');
+    await service.syncOwnedItems('u');
 
     final declared = _declaredFunctions();
     for (final (name, params) in backend.calls) {

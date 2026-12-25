@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/data/service/item_sync.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 
 enum AvatarShopActionStatus {
@@ -167,6 +168,7 @@ final class AvatarShopRepository {
     };
     if (status == AvatarShopActionStatus.purchased) {
       updates[pendingGemSyncKey] = gems;
+      updates[pendingPurchasesKey] = queuedPurchases(box, item.id);
     }
     await box.putAll(updates);
     return AvatarShopActionResult(

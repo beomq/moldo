@@ -159,6 +159,11 @@ Future<ResolvedUserProfile> synchronizeUserProfileData({
     socialNickname: socialNickname,
     serverProfile: serverProfile,
   );
+  try {
+    await socialService.syncOwnedItems(uid);
+  } on Object catch (error) {
+    debugPrint('[ProfileSync] 산 물건 동기화 보류: $error');
+  }
   // 오프라인에서 실패한 변경이 남지 않도록 로컬 값을 매번 모두 올린다.
   try {
     await socialService.updateUserProfile(

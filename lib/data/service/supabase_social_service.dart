@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/moldo_group.dart';
+import 'package:moldo/data/service/item_sync.dart';
 import 'package:moldo/data/service/gem_grant_sync.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -283,6 +284,12 @@ class SupabaseSocialService implements SocialService {
     // 복원 직후의 정산이나 구매가 복원 쓰기를 앞지르지 않게 한다.
     final operation = _profileTail.then((_) async {
       _checkProfileUser(uid);
+      // 밀린 구매를 먼저 보내야 서버에서 젬이 두 번 빠지지 않는다.
+      if (gems != null && Hive.isBoxOpen('settings_$uid')) {
+        final box = Hive.box<dynamic>('settings_$uid');
+        final serverGems = await flushPurchases(box, _call);
+        if (serverGems != null) updates['gems'] = serverGems;
+      }
       await _call('update_my_profile', {'p_updates': updates});
     });
     _profileTail = operation.then<void>((_) {}, onError: (_, __) {});
@@ -295,6 +302,17 @@ class SupabaseSocialService implements SocialService {
     final profile = await _call('get_my_profile');
     _checkProfileUser(uid);
     return profile == null ? null : Map<String, dynamic>.from(profile as Map);
+  }
+
+  @override
+  Future<void> syncOwnedItems(String uid) {
+    final operation = _profileTail.then((_) async {
+      _checkProfileUser(uid);
+      final box = await Hive.openBox<dynamic>('settings_$uid');
+      await restoreOwnedItems(box, _call);
+    });
+    _profileTail = operation.then<void>((_) {}, onError: (_, __) {});
+    return operation;
   }
 
   @override
@@ -540,6 +558,10 @@ const _errorMessages = {
 SocialException toSocialException(Object error) {
   if (error is SocialException) return error;
   if (error is PostgrestException) {
+    // PGRST202: 함수가 없다. 앱이 서버의 SQL보다 먼저 나온 경우다.
+    if (error.code == 'PGRST202') {
+      return const SocialException('not_supported', '아직 지원하지 않는 기능입니다.');
+    }
     final known = _errorMessages[error.message];
     if (known != null) return SocialException(error.message, known);
     // 23514: CHECK 제약 위반
