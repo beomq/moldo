@@ -3,7 +3,6 @@ import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/model/weekly_routine.dart';
 import 'package:moldo/ui/my_page/my_page_view_model.dart';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/ui/settings/settings_screen.dart';
 import 'package:moldo/ui/widget/app_scaffold.dart';
@@ -12,6 +11,7 @@ import 'package:moldo/garden/garden_engine.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:moldo/ui/my_page/widget/avatar_preview.dart';
+import 'package:moldo/ui/my_page/widget/focus_calendar.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
@@ -149,14 +149,6 @@ class _MyPageScreenState extends State<MyPageScreen> {
     return total;
   }
 
-  // 차트용 최근 7회 학습 정보 가공
-  List<StudyData> _getRecentData(List<StudyData> allData, int count) {
-    if (allData.isEmpty) return [];
-    return allData.length > count
-        ? allData.sublist(allData.length - count)
-        : allData;
-  }
-
   List<SettledSessionSummary> _getSettledSessions() {
     final box = _settingsBox;
     if (box == null) return const [];
@@ -219,7 +211,6 @@ class _MyPageScreenState extends State<MyPageScreen> {
             ? (totalStudy.inSeconds / totalTarget.inSeconds * 100)
             : 0.0;
 
-        final recentData = _getRecentData(allData, 7);
         final settledSessions = _getSettledSessions();
         final analysis = model.getGoldilocksAnalysis(allData);
         final roadmap = GardenEngine.getProgressRoadmap(
@@ -349,142 +340,13 @@ class _MyPageScreenState extends State<MyPageScreen> {
             secondary: [
               _buildWeeklyRoutineSection(c),
 
-              // fl_chart 기반 학습 성과 및 집중 이모티 차트
-              if (recentData.isNotEmpty) ...[
-                SegaCard(
-                  backgroundColor: c.neutralPrimaryMedium,
-                  border: Border.all(color: c.borderPurple, width: 1),
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'main.focus_trend'.tr(),
-                        style: SegaTextStyles.caption.copyWith(
-                          color: c.heading,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        height: 240,
-                        child: BarChart(
-                          BarChartData(
-                            alignment: BarChartAlignment.spaceAround,
-                            maxY: recentData
-                                    .map((e) => model
-                                        .stringToDuration(e.totalStudyTime)
-                                        .inMinutes
-                                        .toDouble())
-                                    .reduce((a, b) => a > b ? a : b) +
-                                15,
-                            barTouchData: BarTouchData(
-                              touchTooltipData: BarTouchTooltipData(
-                                getTooltipColor: (_) => c.brand,
-                                getTooltipItem:
-                                    (group, groupIndex, rod, rodIndex) {
-                                  final item = recentData[group.x.toInt()];
-                                  final min = rod.toY.toInt();
-                                  final emoji =
-                                      _getEmojiForScore(item.focusScore);
-                                  return BarTooltipItem(
-                                    'main.trend_tooltip'
-                                        .tr(args: [emoji, min.toString()]),
-                                    SegaTextStyles.caption.copyWith(
-                                      color: c.heading,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                            titlesData: FlTitlesData(
-                              show: true,
-                              bottomTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  getTitlesWidget:
-                                      (double value, TitleMeta meta) {
-                                    int index = value.toInt();
-                                    if (index < 0 ||
-                                        index >= recentData.length) {
-                                      return const SizedBox();
-                                    }
-                                    final item = recentData[index];
-                                    final dateParts = item.date.split('-');
-                                    final dateLabel = dateParts.length > 2
-                                        ? '${dateParts[1]}/${dateParts[2]}'
-                                        : item.date;
-                                    return SideTitleWidget(
-                                      meta: meta,
-                                      child: Text(
-                                        dateLabel,
-                                        style: SegaTextStyles.caption
-                                            .copyWith(color: c.bodySubtle),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                              leftTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  reservedSize: 30,
-                                  getTitlesWidget:
-                                      (double value, TitleMeta meta) {
-                                    return Text(
-                                      '${value.toInt()}m',
-                                      style: SegaTextStyles.caption
-                                          .copyWith(color: c.bodySubtle),
-                                    );
-                                  },
-                                ),
-                              ),
-                              topTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false)),
-                              rightTitles: const AxisTitles(
-                                  sideTitles: SideTitles(showTitles: false)),
-                            ),
-                            gridData: FlGridData(
-                              show: true,
-                              drawVerticalLine: false,
-                              getDrawingHorizontalLine: (value) => FlLine(
-                                color: c.borderDefault.withValues(alpha: 0.1),
-                                strokeWidth: 1,
-                              ),
-                            ),
-                            borderData: FlBorderData(show: false),
-                            barGroups:
-                                List.generate(recentData.length, (index) {
-                              final item = recentData[index];
-                              final studyMin = model
-                                  .stringToDuration(item.totalStudyTime)
-                                  .inMinutes
-                                  .toDouble();
-                              return BarChartGroupData(
-                                x: index,
-                                barRods: [
-                                  BarChartRodData(
-                                    toY: studyMin,
-                                    gradient: LinearGradient(
-                                      colors: [c.brand, c.secondaryBrand],
-                                      begin: Alignment.bottomCenter,
-                                      end: Alignment.topCenter,
-                                    ),
-                                    width: 14,
-                                    borderRadius: const BorderRadius.vertical(
-                                        top: Radius.circular(6)),
-                                  )
-                                ],
-                              );
-                            }),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              // 이번 주·이번 달 합계와 한 달 달력
+              SegaCard(
+                backgroundColor: c.neutralPrimary,
+                border: Border.all(color: c.borderPurple, width: 1),
+                padding: const EdgeInsets.all(12),
+                child: FocusCalendar(records: allData, today: DateTime.now()),
+              ),
 
               // 골디락스 집중-휴식 비율 AI 피드백 패널
               SegaCard(

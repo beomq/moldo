@@ -20,7 +20,8 @@
     "total_focus": "Total Focus",
     "avg_achievement": "Avg. Achievement",
     "accumulated_days": "Total Days",
-    "focus_trend": "📈 Focus Trend & Score",
+    "calendar_week": "This week",
+    "calendar_month": "This month",
     "goldilocks_analysis": "💡 AI Focus-Break Analysis",
     "timeline": "📁 Session Timeline Log",
     "logout": "Logout",
@@ -70,7 +71,6 @@
     "minutes_unit": "{}m",
     "seconds_unit": "{}s",
     "days_unit": " Days",
-    "trend_tooltip": "{}\n{}m Focus",
     "unregister_failed": "We could not delete your account. Check your connection and try again."
   },
   "timer": {
