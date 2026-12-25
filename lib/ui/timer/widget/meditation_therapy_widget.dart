@@ -4,7 +4,6 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
-import 'package:moldo/ui/widget/sega_card.dart';
 
 class MeditationTherapyWidget extends StatefulWidget {
   const MeditationTherapyWidget({super.key});
@@ -16,8 +15,6 @@ class MeditationTherapyWidget extends StatefulWidget {
 
 class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
     with TickerProviderStateMixin {
-  int _activeTab = 0; // 0: 호흡 명상, 1: 백색소음
-
   // --- 호흡 명상 상태 관리 ---
   late AnimationController _breathingController;
   late Animation<double> _bubbleSizeAnimation;
@@ -27,11 +24,6 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
   bool _isBreathingActive = false;
   Timer? _countdownTimer;
   int _secondsLeftInStage = 4;
-
-  // --- 백색소음 상태 관리 ---
-  String? _playingSoundKey; // 'rain', 'forest', 'cafe', 'bowl', 'ocean'
-  double _volume = 0.5;
-  late AnimationController _soundWaveController;
 
   SegaColorTokens get _c =>
       SegaColorTokens.forBrightness(Theme.of(context).brightness);
@@ -62,18 +54,11 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
         }
       }
     });
-
-    // 사운드웨이브 이퀄라이저 애니메이션 초기화
-    _soundWaveController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1000),
-    )..repeat(reverse: true);
   }
 
   @override
   void dispose() {
     _breathingController.dispose();
-    _soundWaveController.dispose();
     _countdownTimer?.cancel();
     super.dispose();
   }
@@ -230,27 +215,6 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
                       color: _c.heading,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  // 탭 스위처
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: _c.neutralPrimarySoft,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _buildTabBtn(
-                              0, context.tr('therapy.breath_guide')),
-                        ),
-                        Expanded(
-                          child: _buildTabBtn(
-                              1, context.tr('therapy.sound_guide')),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -264,9 +228,7 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
               child: Padding(
                 padding: const EdgeInsets.all(20.0),
                 child: SingleChildScrollView(
-                  child: _activeTab == 0
-                      ? _buildBreathGuideTab()
-                      : _buildSoundGuideTab(),
+                  child: _buildBreathGuideTab(),
                 ),
               ),
             ),
@@ -276,38 +238,7 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
     );
   }
 
-  Widget _buildTabBtn(int index, String label) {
-    final isActive = _activeTab == index;
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _activeTab = index;
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        width: double.infinity,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
-          color: isActive ? _c.brand : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            label,
-            style: SegaTextStyles.caption.copyWith(
-              color: isActive ? _c.white : _c.bodySubtle,
-              fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // --- 탭 1: 상자 호흡 훈련 레이아웃 ---
+  // --- 상자 호흡 훈련 ---
   Widget _buildBreathGuideTab() {
     final color = _getBreathThemeColor();
 
@@ -403,189 +334,6 @@ class _MeditationTherapyWidgetState extends State<MeditationTherapyWidget>
             size: 20,
           ),
           onPressed: _toggleBreathing,
-        ),
-      ],
-    );
-  }
-
-  // --- 탭 2: 백색소음 오디오 믹서 레이아웃 ---
-  Widget _buildSoundGuideTab() {
-    final soundPresets = [
-      {'key': 'rain', 'icon': '🌧️', 'label': context.tr('therapy.sound_rain')},
-      {
-        'key': 'forest',
-        'icon': '🌲',
-        'label': context.tr('therapy.sound_forest')
-      },
-      {'key': 'cafe', 'icon': '☕', 'label': context.tr('therapy.sound_cafe')},
-      {
-        'key': 'bowl',
-        'icon': '🥣',
-        'label': context.tr('therapy.sound_singing_bowl')
-      },
-      {
-        'key': 'ocean',
-        'icon': '🌊',
-        'label': context.tr('therapy.sound_ocean')
-      },
-    ];
-
-    return Column(
-      children: [
-        // 사운드 카드 가로 그리드 리스트
-        SizedBox(
-          height: 112,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: soundPresets.length,
-            itemBuilder: (context, index) {
-              final preset = soundPresets[index];
-              final isPlaying = _playingSoundKey == preset['key'];
-
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                child: GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      if (isPlaying) {
-                        _playingSoundKey = null;
-                      } else {
-                        _playingSoundKey = preset['key'];
-                      }
-                    });
-                  },
-                  child: SegaCard(
-                    backgroundColor: isPlaying
-                        ? _c.secondaryBrandSoft
-                        : _c.neutralPrimarySoft,
-                    padding: const EdgeInsets.all(12),
-                    width: 110,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(preset['icon']!,
-                            style: const TextStyle(fontSize: 22)),
-                        const SizedBox(height: 6),
-                        Text(
-                          preset['label']!,
-                          style: SegaTextStyles.caption.copyWith(
-                            color: isPlaying ? _c.white : _c.bodySubtle,
-                            fontWeight:
-                                isPlaying ? FontWeight.bold : FontWeight.normal,
-                          ),
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-
-        const SizedBox(height: 14),
-
-        // 현재 선택 사운드 재생 현황 카드 & 오디오 주파수 이펙터
-        SegaCard(
-          backgroundColor: _c.neutralPrimarySoft,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Icon(
-                _playingSoundKey != null
-                    ? Icons.music_note_rounded
-                    : Icons.music_off_rounded,
-                color: _playingSoundKey != null ? _c.brand : _c.bodySubtle,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _playingSoundKey != null
-                          ? context.tr('therapy.sound_playing', args: [
-                              soundPresets.firstWhere(
-                                  (p) => p['key'] == _playingSoundKey)['label']!
-                            ])
-                          : context.tr('therapy.sound_stopped'),
-                      style: SegaTextStyles.caption.copyWith(
-                        color: _c.heading,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _playingSoundKey != null
-                          ? context.tr('therapy.sound_playing_desc')
-                          : context.tr('therapy.sound_stopped_desc'),
-                      style:
-                          SegaTextStyles.caption.copyWith(color: _c.bodySubtle),
-                    ),
-                  ],
-                ),
-              ),
-              // 주파수 파동 애니메이션 시각화
-              if (_playingSoundKey != null)
-                Flexible(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: List.generate(4, (index) {
-                      return AnimatedBuilder(
-                        animation: _soundWaveController,
-                        builder: (context, child) {
-                          double height = 5.0 +
-                              (index % 2 == 0
-                                  ? _soundWaveController.value * 15
-                                  : (1.0 - _soundWaveController.value) * 15);
-                          return Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 2.0),
-                            width: 3.5,
-                            height: height,
-                            decoration: BoxDecoration(
-                              color: _c.brand,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          );
-                        },
-                      );
-                    }),
-                  ),
-                ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 12),
-
-        // 볼륨 조절 슬라이더
-        Row(
-          children: [
-            Icon(Icons.volume_mute_rounded, color: _c.bodySubtle, size: 18),
-            Expanded(
-              child: SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  activeTrackColor: _c.brand,
-                  inactiveTrackColor: _c.borderDefault.withValues(alpha: 0.12),
-                  thumbColor: _c.brand,
-                  trackHeight: 3.0,
-                  thumbShape:
-                      const RoundSliderThumbShape(enabledThumbRadius: 6),
-                ),
-                child: Slider(
-                  value: _volume,
-                  onChanged: (val) {
-                    setState(() {
-                      _volume = val;
-                    });
-                  },
-                ),
-              ),
-            ),
-            Icon(Icons.volume_up_rounded, color: _c.bodySubtle, size: 18),
-          ],
         ),
       ],
     );

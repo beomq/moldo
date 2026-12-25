@@ -213,23 +213,12 @@
   },
   "therapy": {
     "title": "Focus Therapy",
-    "breath_guide": "Box Breathing",
-    "sound_guide": "Ambient Sounds",
     "breath_inhale": "Inhale",
     "breath_hold": "Hold",
     "breath_exhale": "Exhale",
     "breath_start": "Start",
     "breath_stop": "Pause",
-    "breath_tip": "Box Breathing: 4s inhale, 4s hold, 4s exhale, 4s hold.",
-    "sound_rain": "Rain",
-    "sound_forest": "Forest Night",
-    "sound_cafe": "Cozy Cafe",
-    "sound_singing_bowl": "Singing Bowl",
-    "sound_ocean": "Ocean Waves",
-    "sound_playing": "Playing {}...",
-    "sound_stopped": "Playback Stopped",
-    "sound_playing_desc": "A steady soundscape is supporting your focus.",
-    "sound_stopped_desc": "Choose an ambient sound to support your focus."
+    "breath_tip": "Box Breathing: 4s inhale, 4s hold, 4s exhale, 4s hold."
   },
   "garden": {
     "title": "Focus Garden 🌳",

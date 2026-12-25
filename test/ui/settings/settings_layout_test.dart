@@ -63,7 +63,7 @@ void main() {
     expect(find.text('1.2.3 (45)', skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets('좁은 화면에서도 테라피 제목과 사운드 이름을 자르지 않는다', (tester) async {
+  testWidgets('좁은 화면에서도 테라피 제목을 자르지 않고 소리 없는 백색소음 탭은 없다', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -72,25 +72,11 @@ void main() {
 
     final title = tester.widget<Text>(find.text('집중력 테라피'));
     expect(title.overflow, isNot(TextOverflow.ellipsis));
-
-    await tester.tap(find.text('백색소음 플레이어'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.drag(find.byType(ListView), const Offset(-180, 0));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    final singingBowl = tester.widget<Text>(find.text('싱잉볼 명상'));
-    expect(singingBowl.maxLines, isNot(1));
-    expect(singingBowl.overflow, isNot(TextOverflow.ellipsis));
-    expect(
-      tester
-          .renderObject<RenderParagraph>(find.text('싱잉볼 명상'))
-          .didExceedMaxLines,
-      isFalse,
-    );
+    expect(find.text('백색소음 플레이어'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('영어 테마 버튼과 테라피 사운드 이름도 좁은 화면에 맞는다', (tester) async {
+  testWidgets('영어 테마 버튼도 좁은 화면에 맞는다', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -109,25 +95,6 @@ void main() {
         isFalse,
       );
     }
-    expect(tester.takeException(), isNull);
-
-    await _pumpLocalized(
-      tester,
-      const MeditationTherapyWidget(),
-      locale: const Locale('en'),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Ambient Sounds'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.drag(find.byType(ListView), const Offset(-180, 0));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(
-      tester
-          .renderObject<RenderParagraph>(find.text('Singing Bowl'))
-          .didExceedMaxLines,
-      isFalse,
-    );
     expect(tester.takeException(), isNull);
   });
 }

@@ -213,23 +213,12 @@
   },
   "therapy": {
     "title": "집중력 테라피",
-    "breath_guide": "상자 호흡 명상",
-    "sound_guide": "백색소음 플레이어",
     "breath_inhale": "들이마시기",
     "breath_hold": "숨 참기",
     "breath_exhale": "내쉬기",
     "breath_start": "호흡 시작",
     "breath_stop": "일시 정지",
-    "breath_tip": "Box Breathing: 4초씩 들이마시고, 참고, 내쉬고, 참는 호흡법입니다.",
-    "sound_rain": "빗소리",
-    "sound_forest": "숲속의 밤",
-    "sound_cafe": "아늑한 카페",
-    "sound_singing_bowl": "싱잉볼 명상",
-    "sound_ocean": "파도 소리",
-    "sound_playing": "{} 재생 중...",
-    "sound_stopped": "재생 중단됨",
-    "sound_playing_desc": "집중 주파수가 뇌파를 안정화하는 중입니다.",
-    "sound_stopped_desc": "원하는 백색소음을 선택하여 집중력을 높이세요."
+    "breath_tip": "Box Breathing: 4초씩 들이마시고, 참고, 내쉬고, 참는 호흡법입니다."
   },
   "garden": {
     "title": "몰두의 정원 🌳",
