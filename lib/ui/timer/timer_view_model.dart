@@ -573,6 +573,9 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
         currentPhase == TimerPhase.breakReady) {
       studyAndBreakTime.add(elapsedBreakTime);
       elapsedBreakTime = Duration.zero;
+    } else if (currentPhase == TimerPhase.completed) {
+      // 목표를 채워 끝난 집중에는 휴식이 없다. 빈 칸을 닫아 짝을 맞춘다.
+      studyAndBreakTime.add(Duration.zero);
     }
 
     final box = await Hive.openBox('settings_${getUserUid()}');
