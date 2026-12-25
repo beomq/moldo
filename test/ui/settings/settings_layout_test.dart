@@ -4,11 +4,13 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/core/app_localizations.dart';
 import 'package:moldo/ui/settings/settings_screen.dart';
 import 'package:moldo/ui/timer/widget/meditation_therapy_widget.dart';
+import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 void main() {
@@ -32,6 +34,9 @@ void main() {
     );
     tempDirectory = Directory.systemTemp.createTempSync('settings-layout-');
     Hive.init(tempDirectory.path);
+    // 화면 테스트의 가짜 시간 안에서는 파일 상자가 끝까지 열리지 않아 먼저 연다.
+    await Hive.openBox<dynamic>('settings_local_test_user',
+        bytes: Uint8List(0));
   });
 
   tearDownAll(() async {
@@ -74,6 +79,36 @@ void main() {
     expect(title.overflow, isNot(TextOverflow.ellipsis));
     expect(find.text('백색소음 플레이어'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('아침 알림을 끄면 저장하고 예약된 아침 알림을 취소한다', (tester) async {
+    final cancelled = <int>[];
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('dexterous.com/flutter/local_notifications'),
+      (call) async {
+        if (call.method == 'cancel') {
+          cancelled.add((call.arguments as Map)['id'] as int);
+        }
+        return true;
+      },
+    );
+    final box = Hive.box<dynamic>('settings_local_test_user');
+
+    await _pumpLocalized(tester, const SettingsScreen());
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('morning_reminder_switch'));
+    await tester.scrollUntilVisible(toggle, 200,
+        scrollable: find.byType(Scrollable).first);
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    expect(box.get('morning_reminder_enabled'), isFalse);
+    expect(cancelled, [500]);
+    AppToast.dismiss();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('영어 테마 버튼도 좁은 화면에 맞는다', (tester) async {

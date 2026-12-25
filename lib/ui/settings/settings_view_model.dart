@@ -40,6 +40,22 @@ class SettingsViewModel {
     return false;
   }
 
+  // 아침 8시 알림 여부 (기본 ON)
+  Future<bool> isMorningReminderEnabled() async {
+    final box = await Hive.openBox('settings_${_uid()}');
+    return box.get('morning_reminder_enabled', defaultValue: true) as bool;
+  }
+
+  // 끄면 이미 예약된 아침 알림도 취소한다. 켜면 타이머 화면이 다시 예약한다.
+  Future<void> setMorningReminderEnabled(bool enabled) async {
+    final box = await Hive.openBox('settings_${_uid()}');
+    await box.put('morning_reminder_enabled', enabled);
+    if (!enabled) {
+      await NotificationManager()
+          .cancelNotification(NotificationManager.morningReminderId);
+    }
+  }
+
   // 현재 로그아웃 처리
   Future<void> logout() async {
     try {
