@@ -1,0 +1,206 @@
+-- 젬, 경험치, 연속일을 값이 아니라 늘어난 만큼 받는다. 산 물건(20261226010000)
+-- 뒤에 적용한다.
+do $$ begin perform 1 from public.shop_items limit 1; end $$;
+
+-- 상한에 잘린 것을 나중에 찾아 돌려줄 수 있게 요청한 값과 더한 값을 함께 둔다.
+create table public.progress_ops (
+  uid uuid not null references public.profiles (id) on delete cascade,
+  op_id text not null check (char_length(op_id) between 1 and 80),
+  earned_day date not null,
+  gems_requested integer not null,
+  gems_applied integer not null,
+  exp_requested integer not null,
+  exp_applied integer not null,
+  created_at timestamptz not null default now(),
+  primary key (uid, op_id)
+);
+create index progress_ops_day_idx on public.progress_ops (uid, earned_day);
+
+-- 늦게 온 날도 이어 셀 수 있게 집중한 날을 모은다.
+create table public.focus_days (
+  uid uuid not null references public.profiles (id) on delete cascade,
+  day date not null,
+  primary key (uid, day)
+);
+
+create table public.legacy_imports (
+  uid uuid primary key references public.profiles (id) on delete cascade,
+  result jsonb not null
+);
+
+-- lib/timer/reward_engine.dart의 레벨 표와 같아야 한다.
+create function private.level_floors() returns integer[]
+language sql immutable set search_path = '' as $$
+  select array[0, 360, 1200, 3000, 6000];
+$$;
+
+create function private.total_exp(p_level integer, p_exp integer) returns integer
+language sql immutable set search_path = '' as $$
+  select (private.level_floors())[least(greatest(p_level, 1), 5)]
+    + case when p_level >= 5 then 0 else greatest(p_exp, 0) end;
+$$;
+
+create function private.level_of(p_total integer) returns integer
+language sql immutable set search_path = '' as $$
+  select count(*)::integer from unnest(private.level_floors()) as floor
+  where floor <= greatest(p_total, 0);
+$$;
+
+-- 저장된 연속 기록의 날들을 채워 두고, 마지막 날에서 거꾸로 이어진 만큼 센다.
+create function private.add_focus_day(p_uid uuid, p_day date) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  p public.profiles;
+  v_last date;
+  v_count integer;
+begin
+  select * into p from public.profiles where id = p_uid;
+  if p.last_success_date is not null and p.streak > 0 then
+    insert into public.focus_days (uid, day)
+    select p_uid, p.last_success_date::date - n
+    from generate_series(0, least(p.streak, 10000) - 1) as n
+    on conflict do nothing;
+  end if;
+  insert into public.focus_days (uid, day) values (p_uid, p_day)
+  on conflict do nothing;
+  select max(day) into v_last from public.focus_days where uid = p_uid;
+  select count(*) into v_count from (
+    select day, row_number() over (order by day desc) as n
+    from public.focus_days where uid = p_uid
+  ) as days where day = v_last - (n - 1)::integer;
+  update public.profiles
+  set streak = v_count, last_success_date = v_last where id = p_uid;
+end $$;
+
+create function private.progress_of(p_uid uuid) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_build_object(
+    'gems', gems, 'exp', exp, 'level', level, 'streak', streak,
+    'lastSuccessDate', last_success_date)
+  from public.profiles where id = p_uid;
+$$;
+
+create function public.apply_progress(
+  p_op_id text, p_gems integer, p_exp integer, p_earned_day date,
+  p_focus_day date default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := private.require_user();
+  v_today date := private.today_kst();
+  v_day date;
+  p public.profiles;
+  v_gems integer;
+  v_exp integer;
+  v_total integer;
+begin
+  if p_gems < 0 or p_exp < 0 or p_earned_day is null then
+    raise exception 'invalid_input';
+  end if;
+  insert into public.profiles (id) values (v_uid) on conflict (id) do nothing;
+  select * into p from public.profiles where id = v_uid for update;
+  if exists (select 1 from public.progress_ops
+             where uid = v_uid and op_id = p_op_id) then
+    return private.progress_of(v_uid);
+  end if;
+  -- 상한은 도착한 날이 아니라 번 날로 센다.
+  v_day := least(greatest(p_earned_day, v_today - 90), v_today + 1);
+  select least(p_gems, greatest(5000 - coalesce(sum(gems_applied), 0), 0)),
+         least(p_exp, greatest(240 - coalesce(sum(exp_applied), 0), 0))
+  into v_gems, v_exp
+  from public.progress_ops where uid = v_uid and earned_day = v_day;
+  insert into public.progress_ops (
+    uid, op_id, earned_day, gems_requested, gems_applied,
+    exp_requested, exp_applied)
+  values (v_uid, p_op_id, v_day, p_gems, v_gems, p_exp, v_exp);
+  v_total := private.total_exp(p.level, p.exp) + v_exp;
+  update public.profiles set
+    gems = least(p.gems + v_gems, 100000000),
+    level = case when v_exp = 0 then level else private.level_of(v_total) end,
+    exp = case when v_exp = 0 then exp
+      when private.level_of(v_total) >= 5 then 0
+      else v_total - (private.level_floors())[private.level_of(v_total)] end
+  where id = v_uid;
+  if p_focus_day is not null then
+    perform private.add_focus_day(
+      v_uid, least(greatest(p_focus_day, v_today - 90), v_today + 1));
+  end if;
+  return private.progress_of(v_uid);
+end $$;
+
+-- 지급을 처리했다는 표시와 잔액 더하기를 한 번에 한다. 옛 ack_gem_grants가 먼저
+-- 표시한 지급은 여기서 더하지 않는다.
+create function public.ack_and_apply_grants(p_ids bigint[]) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := private.require_user();
+  v_sum integer;
+  v_gems integer;
+begin
+  select gems into v_gems from public.profiles where id = v_uid for update;
+  with taken as (
+    update public.gem_grants set acked_at = now()
+    where uid = v_uid and id = any (p_ids) and acked_at is null
+    returning amount
+  )
+  select coalesce(sum(amount), 0) into v_sum from taken;
+  update public.profiles set gems = greatest(gems + v_sum, 0)
+  where id = v_uid returning gems into v_gems;
+  return v_gems;
+end $$;
+
+-- 옛 계정의 기록을 계정당 한 번만 옮긴다. 값의 범위는 update_my_profile과 같고
+-- 이미 있는 것보다 낮추지 않는다.
+create function public.import_legacy_progress(
+  p_gems integer, p_exp integer, p_level integer, p_streak integer,
+  p_last_day date default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := private.require_user();
+  p public.profiles;
+  v_result jsonb;
+  v_total integer;
+begin
+  insert into public.profiles (id) values (v_uid) on conflict (id) do nothing;
+  select * into p from public.profiles where id = v_uid for update;
+  select result into v_result from public.legacy_imports where uid = v_uid;
+  if v_result is not null then
+    return v_result;
+  end if;
+  v_total := greatest(
+    private.total_exp(p.level, p.exp),
+    private.total_exp(coalesce(p_level, 1), coalesce(p_exp, 0)));
+  update public.profiles set
+    gems = greatest(gems, least(greatest(coalesce(p_gems, 0), 0), 100000000)),
+    level = private.level_of(v_total),
+    exp = case when private.level_of(v_total) >= 5 then 0
+      else v_total - (private.level_floors())[private.level_of(v_total)] end,
+    streak = case when p_last_day is not null
+        and (last_success_date is null or p_last_day > last_success_date::date)
+      then greatest(coalesce(p_streak, 0), 0) else streak end,
+    last_success_date = greatest(last_success_date::date, p_last_day)
+  where id = v_uid;
+  v_result := private.progress_of(v_uid);
+  insert into public.legacy_imports (uid, result) values (v_uid, v_result);
+  return v_result;
+end $$;
+
+alter table public.progress_ops enable row level security;
+alter table public.focus_days enable row level security;
+alter table public.legacy_imports enable row level security;
+revoke all on table public.progress_ops, public.focus_days, public.legacy_imports
+  from public, anon, authenticated;
+revoke all on function private.level_floors(), private.total_exp(integer, integer),
+  private.level_of(integer), private.add_focus_day(uuid, date),
+  private.progress_of(uuid) from public, anon, authenticated;
+revoke all on function
+  public.apply_progress(text, integer, integer, date, date),
+  public.ack_and_apply_grants(bigint[]),
+  public.import_legacy_progress(integer, integer, integer, integer, date)
+  from public, anon;
+grant execute on function
+  public.apply_progress(text, integer, integer, date, date),
+  public.ack_and_apply_grants(bigint[]),
+  public.import_legacy_progress(integer, integer, integer, integer, date)
+  to authenticated;

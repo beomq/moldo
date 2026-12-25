@@ -63,7 +63,7 @@ test('가입하면 프로필이 생기고 소셜 이름을 닉네임으로 쓴�
 
 test('비로그인 사용자는 어떤 테이블과 RPC도 쓸 수 없다', async () => {
   const tables = await admin("select tablename from pg_tables where schemaname='public'");
-  assert.equal(tables.length, 15);
+  assert.equal(tables.length, 18);
   for (const { tablename } of tables) {
     await rejects(as(null, `select * from public.${tablename}`), /permission denied/);
   }
@@ -371,4 +371,97 @@ test('가진 목록은 합치기만 하고 모르는 이름은 버리며 젬을 
   assert.deepEqual(await keep(B, []), []);
   assert.equal(await gemsOf(A), 50);
   await rejects(as(A, "insert into public.owned_items values ('" + A + "', 'cosmic')"), /permission denied/);
+});
+
+const day = async (offset) =>
+  (await admin('select (private.today_kst() + $1::integer)::text as d', [offset]))[0].d;
+const apply = (uid, opId, { gems = 0, exp = 0, earned, focus = null }) =>
+  rpc(uid, 'apply_progress', {
+    p_op_id: opId, p_gems: gems, p_exp: exp, p_earned_day: earned, p_focus_day: focus });
+const profile = async (uid) => {
+  const { gems, exp, level, streak, lastSuccessDate } = await rpc(uid, 'get_my_profile');
+  return { gems, exp, level, streak, lastSuccessDate };
+};
+
+test('증감은 op_id마다 한 번만 더하고 레벨은 앱의 표로 나눈다', async () => {
+  const earned = await day(0);
+  await give(A, 100);
+  await apply(A, 'a', { gems: 50, exp: 240, earned });
+  await apply(A, 'a', { gems: 50, exp: 240, earned });
+  await apply(A, 'b', { exp: 200, earned: await day(-1) });
+  assert.deepEqual(await profile(A),
+    { gems: 150, exp: 80, level: 2, streak: 0, lastSuccessDate: null });
+});
+
+test('상한은 번 날로 세고, 넘친 만큼은 요청한 값과 함께 남긴다', async () => {
+  for (const offset of [-2, -1, 0]) {
+    await apply(A, 'gems' + offset, { gems: 5000, exp: 240, earned: await day(offset) });
+  }
+  assert.equal((await profile(A)).gems, 15000);
+  await apply(A, 'over', { gems: 70, exp: 9, earned: await day(0) });
+  assert.equal((await profile(A)).gems, 15000);
+  const [row] = await admin("select * from public.progress_ops where op_id = 'over'");
+  assert.deepEqual(
+    [row.gems_requested, row.gems_applied, row.exp_requested, row.exp_applied],
+    [70, 0, 9, 0]);
+});
+
+test('너무 오래됐거나 먼 앞날의 번 날은 받는 범위로 옮겨 센다', async () => {
+  await apply(A, 'old', { gems: 1, earned: '2000-01-01' });
+  await apply(A, 'ahead', { gems: 1, earned: '2999-01-01' });
+  const rows = await admin('select op_id, earned_day::text as d from public.progress_ops order by op_id');
+  assert.deepEqual(rows.map((r) => r.d), [await day(1), await day(-90)]);
+  await rejects(apply(A, 'neg', { gems: -1, earned: await day(0) }), /invalid_input/);
+});
+
+test('연속일은 사흘이 순서대로 와도 뒤바뀌어 와도 3이다', async () => {
+  for (const [uid, order] of [[A, [-2, -1, 0]], [B, [0, -2, -1]]]) {
+    for (const offset of order) {
+      await apply(uid, 'f' + offset, { earned: await day(offset), focus: await day(offset) });
+    }
+    const got = await profile(uid);
+    assert.deepEqual([got.streak, got.lastSuccessDate], [3, await day(0)]);
+  }
+  await apply(C, 'x', { earned: await day(0), focus: await day(0) });
+  await apply(C, 'y', { earned: await day(-3), focus: await day(-3) });
+  assert.equal((await profile(C)).streak, 1);
+});
+
+test('장부를 쓰기 전의 연속 기록에 이어진다', async () => {
+  await rpc(A, 'update_my_profile', { p_updates: { streak: 5, lastSuccessDate: await day(-1) } });
+  await apply(A, 'f', { earned: await day(0), focus: await day(0) });
+  assert.equal((await profile(A)).streak, 6);
+});
+
+test('서버 지급은 옛 함수와 새 함수 가운데 하나로만 처리된다', async () => {
+  await give(A, 10);
+  const grant = async (key, amount) => (await admin(
+    "insert into public.gem_grants (uid, amount, reason, source_key) values ($1, $2, 'attendance', $3) returning id",
+    [A, amount, key]))[0].id;
+  const fresh = await grant('one', 30);
+  const taken = await grant('two', 100);
+  await rpc(A, 'ack_gem_grants', { p_ids: [taken] });
+  const run = () => rpc(A, 'ack_and_apply_grants', { p_ids: [fresh, taken] });
+  assert.equal(await run(), 40);
+  assert.equal(await run(), 40);
+});
+
+test('옛 계정 기록은 계정당 한 번만 옮기고 값을 낮추지 않는다', async () => {
+  await give(A, 900);
+  const first = await rpc(A, 'import_legacy_progress', {
+    p_gems: 500, p_exp: 40, p_level: 3, p_streak: 4, p_last_day: await day(-1) });
+  assert.deepEqual([first.gems, first.level, first.exp, first.streak], [900, 3, 40, 4]);
+  const second = await rpc(A, 'import_legacy_progress', {
+    p_gems: 99999, p_exp: 0, p_level: 5, p_streak: 99, p_last_day: await day(0) });
+  assert.deepEqual(second, first);
+  assert.equal((await profile(A)).level, 3);
+});
+
+test('서버의 레벨 표는 앱의 것과 같다', async () => {
+  const sql = readFileSync(new URL('20261226020000_progress_ops.sql', migrations), 'utf8');
+  const app = readFileSync(new URL('../../lib/timer/reward_engine.dart', migrations), 'utf8');
+  const floors = (text, pattern) => text.match(pattern)[1].split(',').map(Number);
+  assert.deepEqual(
+    floors(sql, /array\[([0-9, ]+)\]/),
+    floors(app, /const floors = \[([0-9, ]+)\]/));
 });
