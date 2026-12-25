@@ -1,14 +1,63 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/ui/settings/game_zone_screen.dart';
 import 'package:moldo/ui/social/social_feed_screen.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 
+import '../../support/app_fonts.dart';
+
 void main() {
+  setUpAll(loadAppFonts);
+
+  testWidgets('모임에서 게임을 열면 그 모임의 랭킹에 올릴 수 있게 모임을 넘긴다', (tester) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await Hive.openBox<dynamic>('settings_$currentUserUid',
+        bytes: Uint8List(0));
+    final group = MoldoGroup(
+      groupId: 'group-1',
+      groupName: '테스트 모임',
+      description: '',
+      category: '기타',
+      isApprovalRequired: false,
+      inviteCode: 'ABC123',
+      creatorUid: 'owner',
+      members: const ['owner', 'me'],
+      waitingMembers: const [],
+      guestbook: const [],
+      createdAt: DateTime(2026, 9, 12),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: GroupDetailBoardScreen(
+        groupId: group.groupId,
+        socialService: _NamedGroupService(group),
+        myUid: 'me',
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('몬스터'));
+    await tester.pumpAndSettle();
+    final play = find.byIcon(Icons.sports_esports_rounded);
+    await tester.ensureVisible(play);
+    await tester.tap(play);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<GameZoneScreen>(find.byType(GameZoneScreen)).groupId,
+      'group-1',
+    );
+  });
+
   testWidgets('관리 창에서 신청자와 멤버의 닉네임을 본다', (tester) async {
     final group = MoldoGroup(
       groupId: 'group-1',

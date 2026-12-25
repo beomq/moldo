@@ -1875,7 +1875,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
             ),
             const SizedBox(height: 6),
             SegaButton(
-              label: '두뇌 게임으로 보스 공격',
+              label: '두뇌 게임 하기',
               variant: SegaButtonVariant.danger,
               size: SegaButtonSize.sm,
               icon: const Icon(Icons.sports_esports_rounded, size: 16),
@@ -1884,7 +1884,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (context) => const GameZoneScreen()),
+                      builder: (context) => GameZoneScreen(
+                          groupId: group.groupId,
+                          socialService: widget.socialService,
+                        )),
                 );
               },
             ),
