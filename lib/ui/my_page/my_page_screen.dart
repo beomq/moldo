@@ -662,12 +662,12 @@ class _MyPageScreenState extends State<MyPageScreen> {
                               child: ClipRRect(
                                 borderRadius: BorderRadius.zero,
                                 child: Dismissible(
-                                  key: Key(studyData.date +
-                                      reversedIndex.toString()),
+                                  // 순번은 삭제할 때마다 바뀌므로, 바뀌지 않는 상자의 키를 쓴다.
+                                  key: ValueKey(studyData.key),
                                   onDismissed: (direction) {
-                                    model.deleteItemAtIndex(reversedIndex);
-                                    studyDataNotifier.value =
-                                        studyDataNotifier.value;
+                                    model.deleteItem(studyData.key);
+                                    // 밀린 행을 목록에서 뺀다.
+                                    setState(() {});
                                     AppToast.show(
                                         context, 'main.delete_success'.tr(),
                                         type: AppToastType.success);
@@ -685,6 +685,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                       unselectedWidgetColor: c.heading,
                                     ),
                                     child: ExpansionTile(
+                                      // 위의 행이 지워져 자리가 바뀌어도 펼친 채로 둔다.
+                                      key: PageStorageKey(studyData.key),
                                       iconColor: c.brand,
                                       collapsedIconColor: c.bodySubtle,
                                       title: Row(

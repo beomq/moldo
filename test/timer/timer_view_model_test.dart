@@ -141,6 +141,45 @@ void main() {
     });
   });
 
+  test('목표를 채워 두 번 끝내도 하루 상세에 집중과 휴식이 두 쌍 남는다', () async {
+    for (var i = 0; i < 2; i++) {
+      timer.initialize(targetStudy: _focus, minBreak: _rest, maxBreak: _rest);
+      await pumpEventQueue();
+      timer.applyActiveSessionGoal(_focus.inSeconds, isOneTime: true);
+      run((pass) {
+        timer.startStudy();
+        pass(_focus);
+      });
+      expect(timer.currentPhase, TimerPhase.completed);
+      await timer.finishSession(
+        settlementId: 'goal-$i',
+        rewardDay: '2026-12-22',
+        goals: const [],
+      );
+    }
+
+    final day = Hive.box<StudyData>(_uid).values.single;
+    expect(
+        day.studyAndBreakTime, [_focus, Duration.zero, _focus, Duration.zero]);
+  });
+
+  test('목표를 채우기 전에 실제로 쉰 시간은 그대로 남는다', () async {
+    timer.applyActiveSessionGoal(_focus.inSeconds * 2, isOneTime: true);
+    run((pass) {
+      timer.startStudy();
+      pass(_focus + _rest + _focus + const Duration(seconds: 2));
+    });
+    expect(timer.currentPhase, TimerPhase.completed);
+    await timer.finishSession(
+      settlementId: 'interval-goal',
+      rewardDay: '2026-12-22',
+      goals: const [],
+    );
+
+    final day = Hive.box<StudyData>(_uid).values.single;
+    expect(day.studyAndBreakTime, [_focus, _rest, _focus, Duration.zero]);
+  });
+
   test('자정을 넘겨 끝낸 세션은 시작한 날의 연속 기록으로 이어진다', () async {
     final settings = Hive.box<dynamic>('settings_$_uid');
     String day(int daysAgo) =>

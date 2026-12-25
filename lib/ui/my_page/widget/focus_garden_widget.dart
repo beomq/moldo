@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -41,6 +42,8 @@ class FocusGardenWidget extends StatefulWidget {
 class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   final String _uid = currentUserUid;
   late final Box _settingsBox;
+  // 정산과 늦은 첫 동기화가 저장한 값을 화면에 바로 반영한다.
+  late final ValueListenable<Box> _settingsChanges;
   late final AvatarAdminAccessProvider _adminAccessProvider;
   late final AvatarShopRepository _avatarShopRepository;
   final AvatarGemSyncQueue _avatarGemSyncQueue = AvatarGemSyncQueue();
@@ -85,6 +88,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
 
     _checkDailyReset(_settingsBox);
     _hasAvatarAllAccess = hasAllAccess;
+    _settingsChanges = _settingsBox.listenable()..addListener(_loadState);
     _loadState();
 
     setState(() {
@@ -98,6 +102,12 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     if (pendingGems != null) {
       unawaited(_avatarGemSyncQueue.enqueue(pendingGems, _syncAvatarGems));
     }
+  }
+
+  @override
+  void dispose() {
+    if (_isInitialized) _settingsChanges.removeListener(_loadState);
+    super.dispose();
   }
 
   void _checkDailyReset(Box box) {
@@ -167,8 +177,6 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
 
     unawaited(_pushGems());
 
-    _loadState();
-
     AppToast.show(
       context,
       context.locale.languageCode == 'ko'
@@ -197,8 +205,9 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     showDialog(
       context: context,
       builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
+        return ValueListenableBuilder(
+          valueListenable: _settingsChanges,
+          builder: (context, _, __) {
             final shopItems = [
               {
                 'key': 'default',
@@ -325,10 +334,6 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                                           // 장착하기
                                           await _settingsBox.put(
                                               'current_theme', itemKey);
-                                          setModalState(() {
-                                            _currentTheme = itemKey;
-                                          });
-                                          _loadState();
                                           if (context.mounted) {
                                             AppToast.show(
                                                 context,
@@ -359,13 +364,6 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                                                 'current_theme', itemKey);
 
                                             unawaited(_pushGems());
-
-                                            setModalState(() {
-                                              _gems = updatedGems;
-                                              _unlockedThemes = updatedThemes;
-                                              _currentTheme = itemKey;
-                                            });
-                                            _loadState();
 
                                             if (context.mounted) {
                                               AppToast.show(
@@ -416,11 +414,14 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
       context: context,
       barrierDismissible: false,
       barrierColor: _c.black.withValues(alpha: 0.8),
-      builder: (_) => AvatarShopDialog(
-        level: _level,
-        initialState: state,
-        onItemAction: _purchaseOrEquipAvatarItem,
-        onUnequip: _unequipAvatarSlot,
+      builder: (_) => ValueListenableBuilder(
+        valueListenable: _settingsChanges,
+        builder: (_, __, ___) => AvatarShopDialog(
+          level: _level,
+          initialState: _avatarShopState ?? state,
+          onItemAction: _purchaseOrEquipAvatarItem,
+          onUnequip: _unequipAvatarSlot,
+        ),
       ),
     );
   }
