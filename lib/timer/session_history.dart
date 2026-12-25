@@ -78,6 +78,15 @@ class SessionHistoryStore {
   static const maxEntries = 500;
   Future<void> _tail = Future.value();
 
+  Future<void> removeDay(Box<dynamic> box, String rewardDay) {
+    return box.deleteAll([
+      for (final key in box.keys.whereType<String>())
+        if (key.startsWith(SettledSessionSummary.keyPrefix) &&
+            (box.get(key) as Map?)?['rewardDay'] == rewardDay)
+          key,
+    ]);
+  }
+
   Future<SettledSessionSummary> saveIfAbsent(
     Box<dynamic> box,
     SettledSessionSummary summary,

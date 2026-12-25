@@ -97,6 +97,22 @@ void main() {
     expect(find.text('main.detail_target'.tr()), findsOneWidget);
   });
 
+  testWidgets('기록을 밀어 지우면 정산된 몰두에서도 사라진다', (tester) async {
+    await records.add(record(20, 25));
+    await Hive.box<dynamic>('settings_$uid').put('session_summary_v1_a', {
+      'version': 1,
+      'rewardDay': '2026-12-20',
+      'focusedSeconds': 1500,
+      'goals': <Map<String, Object?>>[],
+    });
+    await open(tester);
+    expect(find.text('정산된 몰두'), findsOneWidget);
+
+    await swipe(tester, find.text('2026-12-20').last);
+
+    expect(find.text('정산된 몰두'), findsNothing);
+  });
+
   testWidgets('지난 기록에서 두 날짜를 연달아 밀면 선택한 이틀만 사라진다', (tester) async {
     for (final day in [20, 21, 22, 23]) {
       await records.add(StudyData(

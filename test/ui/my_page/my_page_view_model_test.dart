@@ -60,6 +60,44 @@ void main() {
     }
   });
 
+  test('하루 기록을 지우면 그날의 정산 요약도 지우고 고른 것만 지운다', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final directory = await Directory.systemTemp.createTemp('delete_summary_');
+    Hive.init(directory.path);
+    if (!Hive.isAdapterRegistered(0)) Hive.registerAdapter(StudyDataAdapter());
+    final records = await Hive.openBox<StudyData>('user-1');
+    final settings = await Hive.openBox<dynamic>('settings_user-1');
+    StudyData record(String date) => StudyData(
+          date: date,
+          totalStudyTime: '0:25:00.000000',
+          targetedStudyTime: '1:00:00.000000',
+          totalBreakTime: '0:00:00.000000',
+          studyAndBreakTime: const [],
+        );
+    // 같은 날짜가 두 번 있는 것은 이전 계정에서 가져온 기록이다.
+    final first = await records.add(record('2026-12-20'));
+    final imported = await records.add(record('2026-12-20'));
+    await records.add(record('2026-12-21'));
+    await settings.putAll({
+      'session_summary_v1_a': {'rewardDay': '2026-12-20'},
+      'session_summary_v1_b': {'rewardDay': '2026-12-21'},
+    });
+    final viewModel = MyPageViewModel(userUid: () => 'user-1');
+    Iterable<Object?> summaries() => settings.keys
+        .where((key) => (key as String).startsWith('session_summary_v1_'));
+
+    try {
+      await viewModel.deleteItem(imported);
+      expect(summaries(), ['session_summary_v1_a', 'session_summary_v1_b']);
+
+      await viewModel.deleteItem(first);
+      expect(summaries(), ['session_summary_v1_b']);
+    } finally {
+      await Hive.close();
+      await directory.delete(recursive: true);
+    }
+  });
+
   test('집중도 평가가 없는 인터벌 기록도 리듬 분석에 포함한다', () {
     final viewModel = MyPageViewModel();
     final records = [

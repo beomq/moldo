@@ -6,6 +6,7 @@ import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
+import 'package:moldo/timer/session_history.dart';
 import 'package:moldo/timer/streak.dart';
 
 class MyPageViewModel {
@@ -32,8 +33,19 @@ class MyPageViewModel {
   Future<void> deleteItem(dynamic key) async {
     final uid = getUserUid();
     final box = Hive.box<StudyData>(uid);
-    if (box.containsKey(key)) {
-      await box.delete(key);
+    final record = box.get(key);
+    if (record != null) {
+      // 타이머는 그날의 첫 기록에 세션을 합치므로, 정산 요약은 그 기록의 것이다.
+      final ownsSummaries = identical(
+          box.values.firstWhere((item) => item.date == record.date), record);
+      // 화면이 바로 다시 그려지도록 두 삭제를 기다림 없이 함께 시작한다.
+      final deletions = [
+        box.delete(key),
+        if (ownsSummaries && Hive.isBoxOpen('settings_$uid'))
+          sessionHistoryStore.removeDay(
+              Hive.box<dynamic>('settings_$uid'), record.date),
+      ];
+      await Future.wait(deletions);
       IosHomeWidgetService.requestSyncForUser(
         uid: uid,
         fallbackNickname: currentUserDisplayName,
