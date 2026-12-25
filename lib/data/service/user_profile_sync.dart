@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/core/current_user.dart';
+import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
@@ -32,18 +33,30 @@ Future<ResolvedUserProfile> resolveUserProfile({
       _nonEmpty(socialNickname) ??
       defaultNickname;
 
+  final unread = isServerProfileUnread(box);
   final hasLocalEquipment = box.containsKey(
     AvatarShopRepository.equippedItemsKey,
   );
-  final equipped = AvatarCatalog.decodeEquipped(
-    hasLocalEquipment
-        ? box.get(AvatarShopRepository.equippedItemsKey)
-        : serverProfile?['equippedAvatarItems'],
+  final serverEquipped = AvatarCatalog.decodeEquipped(
+    serverProfile?['equippedAvatarItems'],
   );
+  final localEquipped = AvatarCatalog.decodeEquipped(
+    box.get(AvatarShopRepository.equippedItemsKey),
+  );
+  // 서버를 읽기 전에 고른 장식은 남기고, 나머지 칸은 서버 값으로 채운다.
+  final equipped = unread
+      ? {...serverEquipped, ...localEquipped}
+      : hasLocalEquipment
+          ? localEquipped
+          : serverEquipped;
+  final added = unread && serverProfile != null
+      ? restoredProgress(box, serverProfile)
+      : null;
 
-  final localLevel = box.containsKey('garden_level')
-      ? box.get('garden_level')
-      : serverProfile?['avatarLevel'] ?? serverProfile?['level'];
+  final localLevel = added?['garden_level'] ??
+      (box.containsKey('garden_level')
+          ? box.get('garden_level')
+          : serverProfile?['avatarLevel'] ?? serverProfile?['level']);
   final avatarLevel =
       localLevel is num && localLevel >= 1 ? localLevel.toInt() : 1;
   final encodedEquipment = AvatarCatalog.encodeEquipped(equipped);
@@ -52,17 +65,23 @@ Future<ResolvedUserProfile> resolveUserProfile({
     'garden_level': avatarLevel,
     AvatarShopRepository.equippedItemsKey: encodedEquipment,
   };
-  // 새 기기에서 로그인하면 서버에 저장된 진행 상황을 이어받는다.
-  for (final (localKey, serverKey) in const [
-    ('moldo_gems', 'gems'),
-    ('garden_exp', 'exp'),
-    ('current_streak', 'streak'),
-    ('last_success_date', 'lastSuccessDate'),
-  ]) {
-    final value = serverProfile?[serverKey];
-    if (value != null && !box.containsKey(localKey)) updates[localKey] = value;
+  if (added != null) {
+    updates.addAll(added);
+  } else {
+    // 서버를 읽은 적이 있으면 기기 값이 기준이고, 없는 값만 채운다.
+    for (final (localKey, serverKey) in const [
+      ('moldo_gems', 'gems'),
+      ('garden_exp', 'exp'),
+      ('current_streak', 'streak'),
+      ('last_success_date', 'lastSuccessDate'),
+    ]) {
+      final value = serverProfile?[serverKey];
+      if (value != null && !box.containsKey(localKey)) {
+        updates[localKey] = value;
+      }
+    }
   }
-  if (!hasLocalEquipment && equipped.isNotEmpty) {
+  if ((unread || !hasLocalEquipment) && serverEquipped.isNotEmpty) {
     final rawOwned = box.get(
       AvatarShopRepository.ownedItemsKey,
       defaultValue: const <String>[],
@@ -70,11 +89,15 @@ Future<ResolvedUserProfile> resolveUserProfile({
     final owned = rawOwned is Iterable
         ? rawOwned.whereType<String>().toSet()
         : <String>{};
-    owned.addAll(equipped.values);
+    owned.addAll(serverEquipped.values);
     updates[AvatarShopRepository.ownedItemsKey] = owned.toList(growable: false);
   }
 
-  await box.putAll(updates);
+  if (added != null) {
+    await commitProfileRestore(box, updates);
+  } else {
+    await box.putAll(updates);
+  }
   return ResolvedUserProfile(
     nickname: nickname,
     avatarLevel: avatarLevel,
@@ -103,9 +126,30 @@ Future<ResolvedUserProfile> synchronizeUserProfileData({
   required String? socialNickname,
   required SocialService socialService,
 }) async {
-  late final Map<String, dynamic>? serverProfile;
+  await rememberServerProfileState(box);
+  Map<String, dynamic>? serverProfile;
   try {
     serverProfile = await socialService.getUserProfile(uid);
+    if (serverProfile == null) {
+      // 프로필 행은 가입할 때 생기므로 그 전에 가입한 계정에는 없을 수 있다.
+      // 진행 값은 빼고 행만 만든 뒤 다시 읽는다.
+      await socialService.updateUserProfile(
+        uid,
+        nickname: _nonEmpty(box.get('nickname')) ??
+            _nonEmpty(socialNickname) ??
+            defaultNickname,
+      );
+      serverProfile = await socialService.getUserProfile(uid);
+    }
+    // 비었거나 불완전한 응답은 복원 성공이 아니다.
+    if (serverProfile == null ||
+        serverProfile['gems'] is! int ||
+        serverProfile['exp'] is! int ||
+        (serverProfile['level'] ?? serverProfile['avatarLevel']) is! int ||
+        serverProfile['streak'] is! int ||
+        !serverProfile.containsKey('lastSuccessDate')) {
+      throw StateError('서버 프로필이 불완전합니다.');
+    }
   } on Object catch (error) {
     debugPrint('[ProfileSync] 서버 프로필 조회 실패: $error');
     rethrow;
@@ -119,9 +163,12 @@ Future<ResolvedUserProfile> synchronizeUserProfileData({
   try {
     await socialService.updateUserProfile(
       uid,
-      nickname: profile.nickname,
-      level: profile.avatarLevel,
-      equippedAvatarItems: profile.equippedAvatarItems,
+      nickname: box.get('nickname') as String,
+      level: box.get('garden_level') as int,
+      equippedAvatarItems: AvatarCatalog.encodeEquipped(
+        AvatarCatalog.decodeEquipped(
+            box.get(AvatarShopRepository.equippedItemsKey)),
+      ),
       gems: box.get('moldo_gems') as int?,
       exp: box.get('garden_exp') as int?,
       streak: box.get('current_streak') as int?,

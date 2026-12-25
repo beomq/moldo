@@ -5,6 +5,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/core/constants.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/ui/my_page/my_page_view_model.dart';
 
 void main() {
@@ -33,6 +34,26 @@ void main() {
         throwsStateError,
       );
       expect(box.get('nickname'), '기존 이름');
+    } finally {
+      await Hive.close();
+      await tempDirectory.delete(recursive: true);
+    }
+  });
+
+  test('서버 프로필을 읽기 전에 바꾼 닉네임은 기기에만 두었다가 함께 올린다', () async {
+    final tempDirectory =
+        await Directory.systemTemp.createTemp('nickname_unread_test_');
+    Hive.init(tempDirectory.path);
+    final box = await Hive.openBox<dynamic>('settings_user-1');
+    await rememberServerProfileState(box);
+    final viewModel = MyPageViewModel(
+      userUid: () => 'user-1',
+      socialServiceFactory: () => _FailingProfileService(),
+    );
+
+    try {
+      await viewModel.updateNickname('새 이름');
+      expect(box.get('nickname'), '새 이름');
     } finally {
       await Hive.close();
       await tempDirectory.delete(recursive: true);

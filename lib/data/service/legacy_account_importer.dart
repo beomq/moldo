@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/data/model/study_data.dart';
+import 'package:moldo/data/service/profile_restore.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Firebase를 쓰던 버전이 이 기기에 남긴 사용자 기록.
@@ -131,7 +132,8 @@ class LegacyAccountImporter {
     await settings.putAll({
       for (final entry in legacySettings.toMap().entries)
         if (!_isSkipped(entry.key)) entry.key: entry.value,
-      // 다음 동기화 때 젬과 레벨을 새 서버로 올린다.
+      // 서버 프로필을 읽고 나서 젬과 레벨을 새 서버로 올린다.
+      serverProfileUnreadKey: profileRestoreBaseline(legacySettings),
       'profile_sync_outbox_v1': {
         'gems': legacySettings.get('moldo_gems', defaultValue: 0) as int,
         'exp': legacySettings.get('garden_exp', defaultValue: 0) as int,

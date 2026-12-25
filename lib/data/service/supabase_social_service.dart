@@ -12,6 +12,7 @@ typedef Unsubscribe = Future<void> Function();
 
 /// Supabase 호출을 감싼 얇은 경계. 테스트에서는 가짜 구현으로 바꾼다.
 abstract interface class SocialBackend {
+  String? get currentUid;
   Future<dynamic> rpc(String function, Map<String, dynamic> params);
   Future<List<Map<String, dynamic>>> fetchMates(List<String> uids);
   Unsubscribe watchGroup(String groupId, VoidCallback onChange);
@@ -21,6 +22,9 @@ abstract interface class SocialBackend {
 class SupabaseSocialBackend implements SocialBackend {
   SupabaseClient get _client => Supabase.instance.client;
   int _channelSequence = 0;
+
+  @override
+  String? get currentUid => _client.auth.currentUser?.id;
 
   @override
   Future<dynamic> rpc(String function, Map<String, dynamic> params) =>
@@ -95,6 +99,14 @@ class SupabaseSocialService implements SocialService {
 
   final _groupListChanges = StreamController<void>.broadcast();
   Future<void> _grantTail = Future.value();
+  Future<void> _profileTail = Future.value();
+
+  // 프로필 RPC는 uid 인자 대신 현재 로그인한 계정을 사용한다.
+  void _checkProfileUser(String uid) {
+    if (_backend.currentUid != uid) {
+      throw const SocialException('account_changed', '로그인 계정이 바뀌었습니다.');
+    }
+  }
 
   Future<dynamic> _call(
     String function, [
@@ -268,12 +280,20 @@ class SupabaseSocialService implements SocialService {
         'equippedAvatarItems': equippedAvatarItems,
     };
     if (updates.isEmpty) return;
-    await _call('update_my_profile', {'p_updates': updates});
+    // 복원 직후의 정산이나 구매가 복원 쓰기를 앞지르지 않게 한다.
+    final operation = _profileTail.then((_) async {
+      _checkProfileUser(uid);
+      await _call('update_my_profile', {'p_updates': updates});
+    });
+    _profileTail = operation.then<void>((_) {}, onError: (_, __) {});
+    await operation;
   }
 
   @override
   Future<Map<String, dynamic>?> getUserProfile(String uid) async {
+    _checkProfileUser(uid);
     final profile = await _call('get_my_profile');
+    _checkProfileUser(uid);
     return profile == null ? null : Map<String, dynamic>.from(profile as Map);
   }
 
@@ -285,13 +305,21 @@ class SupabaseSocialService implements SocialService {
   }
 
   Future<void> _syncGemGrantsNow(String uid) async {
+    final box = await Hive.openBox<dynamic>('settings_$uid');
+    _checkProfileUser(uid);
     final pending = await _call('pending_gem_grants') as List;
+    _checkProfileUser(uid);
     final gems = await applyGemGrants(
-      box: await Hive.openBox<dynamic>('settings_$uid'),
+      box: box,
       grants: [for (final item in pending) GemGrant.fromMap(item as Map)],
-      ack: (ids) => _call('ack_gem_grants', {'p_ids': ids}),
+      ack: (ids) {
+        _checkProfileUser(uid);
+        return _call('ack_gem_grants', {'p_ids': ids});
+      },
     );
-    if (gems != null) await updateUserProfile(uid, gems: gems);
+    if (gems != null) {
+      await updateUserProfile(uid, gems: box.get('moldo_gems') as int);
+    }
   }
 
   // --- 모임 가입과 관리 ---

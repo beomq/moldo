@@ -10,6 +10,7 @@ import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/core/user_session.dart';
 import 'package:moldo/data/service/legacy_account_importer.dart';
+import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/data/service/user_profile_sync.dart';
 import 'package:moldo/ui/tab_page.dart';
 import 'package:moldo/ui/widget/live_stream_builder.dart';
@@ -91,8 +92,10 @@ class _SignedInHomeState extends State<SignedInHome> {
   }
 
   Future<void> _enter() async {
-    final isFirstLogin =
-        !Hive.box<dynamic>('settings_${widget.uid}').containsKey('nickname');
+    final settings = Hive.box<dynamic>('settings_${widget.uid}');
+    final isFirstLogin = !settings.containsKey('nickname');
+    // 앱 본문이 진행 값을 쓰기 전에 정해 둔다.
+    await rememberServerProfileState(settings);
     final sync = _syncProfile();
     if (isFirstLogin) {
       await sync.timeout(widget.firstSyncTimeout, onTimeout: () {});

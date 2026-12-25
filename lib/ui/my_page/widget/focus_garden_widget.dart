@@ -7,6 +7,7 @@ import 'package:moldo/core/admin_access.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:moldo/ui/widget/app_scaffold.dart';
@@ -26,16 +27,19 @@ class FocusGardenWidget extends StatefulWidget {
     super.key,
     this.adminAccessProvider,
     this.avatarShopRepository,
+    this.socialService,
   });
 
   final AvatarAdminAccessProvider? adminAccessProvider;
   final AvatarShopRepository? avatarShopRepository;
+  final SocialService? socialService;
 
   @override
   State<FocusGardenWidget> createState() => _FocusGardenWidgetState();
 }
 
 class _FocusGardenWidgetState extends State<FocusGardenWidget> {
+  final String _uid = currentUserUid;
   late final Box _settingsBox;
   late final AvatarAdminAccessProvider _adminAccessProvider;
   late final AvatarShopRepository _avatarShopRepository;
@@ -70,7 +74,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   }
 
   Future<void> _initHive() async {
-    _settingsBox = await Hive.openBox('settings_$currentUserUid');
+    _settingsBox = await Hive.openBox('settings_$_uid');
     var hasAllAccess = false;
     try {
       hasAllAccess = await _adminAccessProvider.hasAllAccess();
@@ -150,6 +154,9 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   SegaColorTokens get _c =>
       SegaColorTokens.forBrightness(Theme.of(context).brightness);
 
+  SocialService get _socialService =>
+      widget.socialService ?? SocialServiceFactory.create();
+
   // 퀘스트 완료 처리 보상 지급
   void _claimQuestReward(int questNum) {
     int rewardGems = 15;
@@ -158,7 +165,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     _settingsBox.put('moldo_gems', currentGems + rewardGems);
     _settingsBox.put('quest_claimed_$questNum', true);
 
-    unawaited(_pushGems(currentGems + rewardGems));
+    unawaited(_pushGems());
 
     _loadState();
 
@@ -172,10 +179,14 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   }
 
   /// 실패해도 로컬 잔액이 기준이며, 다음 실행의 프로필 동기화가 다시 올린다.
-  Future<void> _pushGems(int gems) async {
+  /// 서버 프로필을 읽기 전에는 보내지 않는다.
+  Future<void> _pushGems() async {
+    if (isServerProfileUnread(_settingsBox)) return;
     try {
-      await SocialServiceFactory.create()
-          .updateUserProfile(currentUserUid, gems: gems);
+      await _socialService.updateUserProfile(
+        _uid,
+        gems: _settingsBox.get('moldo_gems', defaultValue: 0) as int,
+      );
     } on Object catch (error) {
       debugPrint('[ServerSync] 젬 동기화 보류: $error');
     }
@@ -327,8 +338,13 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                                           }
                                         } else {
                                           // 구매(해금)하기
-                                          if (_gems >= price) {
-                                            final updatedGems = _gems - price;
+                                          // 화면을 연 뒤에 서버 기록이 더해졌을
+                                          // 수 있어 저장된 잔액에서 뺀다.
+                                          final gems = _settingsBox.get(
+                                              'moldo_gems',
+                                              defaultValue: 0) as int;
+                                          if (gems >= price) {
+                                            final updatedGems = gems - price;
                                             final updatedThemes = [
                                               ..._unlockedThemes,
                                               itemKey
@@ -342,7 +358,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                                             await _settingsBox.put(
                                                 'current_theme', itemKey);
 
-                                            unawaited(_pushGems(updatedGems));
+                                            unawaited(_pushGems());
 
                                             setModalState(() {
                                               _gems = updatedGems;
@@ -428,11 +444,11 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     }
     if (result.status != AvatarShopActionStatus.insufficientGems) {
       IosHomeWidgetService.requestSyncForUser(
-        uid: currentUserUid,
+        uid: _uid,
         fallbackNickname: currentUserDisplayName,
         renderAvatar: true,
       );
-      await _syncAvatarProfile(result.state);
+      await _syncAvatarProfile();
     }
     return result;
   }
@@ -447,24 +463,23 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     );
     if (mounted) setState(() => _avatarShopState = result.state);
     IosHomeWidgetService.requestSyncForUser(
-      uid: currentUserUid,
+      uid: _uid,
       fallbackNickname: currentUserDisplayName,
       renderAvatar: true,
     );
-    await _syncAvatarProfile(result.state);
+    await _syncAvatarProfile();
     return result;
   }
 
-  Future<void> _syncAvatarProfile(AvatarShopState state) async {
+  Future<void> _syncAvatarProfile() async {
+    // 읽기 전에 고른 장식은 첫 동기화가 서버 장식과 합쳐 올린다.
+    if (isServerProfileUnread(_settingsBox)) return;
     try {
-      await SocialServiceFactory.create().updateUserProfile(
-        currentUserUid,
-        nickname: _settingsBox.get(
-          'nickname',
-          defaultValue: currentUserDisplayName,
-        ) as String,
-        level: _level,
-        equippedAvatarItems: AvatarCatalog.encodeEquipped(state.equipped),
+      await _socialService.updateUserProfile(
+        _uid,
+        equippedAvatarItems: AvatarCatalog.encodeEquipped(
+          _avatarShopRepository.readEquipped(_settingsBox),
+        ),
       );
     } on Object catch (error) {
       debugPrint('[AvatarShop] 캐릭터 동기화 보류: $error');
@@ -472,10 +487,12 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   }
 
   Future<void> _syncAvatarGems(int gems) async {
+    if (isServerProfileUnread(_settingsBox)) return;
     try {
-      await SocialServiceFactory.create().updateUserProfile(
-        currentUserUid,
-        gems: gems,
+      // 구매 뒤에 더 벌었을 수 있으므로 지금 잔액을 올린다.
+      await _socialService.updateUserProfile(
+        _uid,
+        gems: _settingsBox.get('moldo_gems', defaultValue: 0) as int,
       );
       await _avatarShopRepository.markGemsSynced(
         box: _settingsBox,
