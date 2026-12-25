@@ -1907,6 +1907,7 @@ class _TimerScreenState extends State<TimerScreen> {
                         ],
                       ),
                     ),
+                    const SizedBox(width: 12),
                     Text(
                       '열기',
                       style: SegaTextStyles.caption.copyWith(
