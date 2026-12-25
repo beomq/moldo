@@ -311,36 +311,24 @@ class _MyPageScreenState extends State<MyPageScreen> {
               SegaCard(
                 backgroundColor: c.neutralPrimaryMedium,
                 padding: const EdgeInsets.all(16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _buildStatColumn(
-                      Icons.timer_outlined,
-                      totalStudy.inHours > 0
-                          ? 'main.hours_minutes_unit'.tr(args: [
-                              totalStudy.inHours.toString(),
-                              (totalStudy.inMinutes % 60).toString()
-                            ])
-                          : 'main.minutes_unit'
-                              .tr(args: [totalStudy.inMinutes.toString()]),
-                      'main.total_focus'.tr(),
-                      c,
-                    ),
-                    _buildStatColumn(
-                      Icons.offline_bolt_outlined,
-                      totalAchievement.isNaN
-                          ? '0%'
-                          : '${totalAchievement.toStringAsFixed(1)}%',
-                      'main.avg_achievement'.tr(),
-                      c,
-                    ),
-                    _buildStatColumn(
-                      Icons.calendar_today_outlined,
-                      '${allData.length}${'main.days_unit'.tr()}',
-                      'main.accumulated_days'.tr(),
-                      c,
-                    ),
+                child: _buildStats(
+                  [
+                    // 세 값은 같은 크기라, 100시간부터는 분을 뺀다.
+                    totalStudy.inHours >= 100
+                        ? '${totalStudy.inHours}${'common.hour'.tr()}'
+                        : totalStudy.inHours > 0
+                            ? 'main.hours_minutes_unit'.tr(args: [
+                                totalStudy.inHours.toString(),
+                                (totalStudy.inMinutes % 60).toString()
+                              ])
+                            : 'main.minutes_unit'
+                                .tr(args: [totalStudy.inMinutes.toString()]),
+                    totalAchievement.isNaN
+                        ? '0%'
+                        : '${totalAchievement.toStringAsFixed(1)}%',
+                    '${allData.length}${'main.days_unit'.tr()}',
                   ],
+                  c,
                 ),
               ),
               _buildRoadmapSection(allData, roadmap, c),
@@ -689,9 +677,12 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                       key: PageStorageKey(studyData.key),
                                       iconColor: c.brand,
                                       collapsedIconColor: c.bodySubtle,
-                                      title: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
+                                      title: Wrap(
+                                        alignment: WrapAlignment.spaceBetween,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: 8,
+                                        runSpacing: 4,
                                         children: [
                                           Text(
                                             model.formatDate(studyData.date),
@@ -830,32 +821,64 @@ class _MyPageScreenState extends State<MyPageScreen> {
     );
   }
 
-  Widget _buildStatColumn(
-      IconData icon, String value, String label, SegaColorTokens c) {
-    return Column(
+  Widget _buildStats(List<String> values, SegaColorTokens c) {
+    const icons = [
+      Icons.timer_outlined,
+      Icons.offline_bolt_outlined,
+      Icons.calendar_today_outlined,
+    ];
+    final labels = [
+      'main.total_focus'.tr(),
+      'main.avg_achievement'.tr(),
+      'main.accumulated_days'.tr(),
+    ];
+    return Row(
       children: [
-        Icon(icon, color: c.fgCyan, size: 24),
-        const SizedBox(height: 8),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            value,
-            style: SegaTextStyles.pixelNumberSmall.copyWith(
-              color: c.heading,
+        for (var i = 0; i < values.length; i++)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Column(
+                children: [
+                  Icon(icons[i], color: c.fgCyan, size: 24),
+                  const SizedBox(height: 8),
+                  _fitAlike(
+                    values,
+                    i,
+                    SegaTextStyles.pixelNumberSmall.copyWith(color: c.heading),
+                  ),
+                  const SizedBox(height: 4),
+                  _fitAlike(
+                    labels,
+                    i,
+                    SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 4),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            label,
-            style: SegaTextStyles.caption.copyWith(
-              color: c.bodySubtle,
-            ),
-          ),
-        ),
       ],
+    );
+  }
+
+  /// 같은 너비의 칸들이 가장 긴 글자에 맞춰 똑같은 비율로 줄어들게, 보이지
+  /// 않는 나머지 글자를 겹쳐 둔다.
+  Widget _fitAlike(List<String> texts, int shown, TextStyle style) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          for (var i = 0; i < texts.length; i++)
+            Visibility(
+              visible: i == shown,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: Text(texts[i], style: style),
+            ),
+        ],
+      ),
     );
   }
 
@@ -1057,14 +1080,16 @@ class _MyPageScreenState extends State<MyPageScreen> {
             children: [
               Icon(Icons.diamond_rounded, color: c.orange, size: 18),
               const SizedBox(width: 8),
-              Text(
-                'main.roadmap_title'.tr(),
-                style: SegaTextStyles.caption.copyWith(
-                  color: c.heading,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Text(
+                  'main.roadmap_title'.tr(),
+                  style: SegaTextStyles.caption.copyWith(
+                    color: c.heading,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               GestureDetector(
                 onTap: () => _showTargetGoalDialog(context),
                 child: Container(
@@ -1094,30 +1119,23 @@ class _MyPageScreenState extends State<MyPageScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // 한 줄에 안 들어가면 줄여 그리지 않고 누적일을 아랫줄로 내린다.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 4,
             children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '${'main.current_level'.tr()}${levelName.startsWith('roadmap.') ? levelName.tr() : levelName}',
-                    style: SegaTextStyles.caption.copyWith(
-                      color: c.heading,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+              Text(
+                '${'main.current_level'.tr()}${levelName.startsWith('roadmap.') ? levelName.tr() : levelName}',
+                style: SegaTextStyles.caption.copyWith(
+                  color: c.heading,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(width: 8),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '${'main.accumulated_focus_days'.tr()}${allData.length}${'main.days_unit'.tr()}',
-                  style: SegaTextStyles.caption.copyWith(
-                    color: c.bodySubtle,
-                  ),
+              Text(
+                '${'main.accumulated_focus_days'.tr()}${allData.length}${'main.days_unit'.tr()}',
+                style: SegaTextStyles.caption.copyWith(
+                  color: c.bodySubtle,
                 ),
               ),
             ],
@@ -1177,22 +1195,31 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 children: [
                   const Text('🔥', style: TextStyle(fontSize: 14)),
                   const SizedBox(width: 8),
-                  Text(
-                    '${context.locale.languageCode == 'ko' ? '' : '🔥 '}$currentStreak${'main.streak_suffix'.tr()}',
-                    style: SegaTextStyles.caption.copyWith(
-                      color: c.orange,
-                      fontWeight: FontWeight.bold,
+                  // 두 문구가 한 줄에 안 들어가면 보너스를 아랫줄로 내린다.
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          '${context.locale.languageCode == 'ko' ? '' : '🔥 '}$currentStreak${'main.streak_suffix'.tr()}',
+                          style: SegaTextStyles.caption.copyWith(
+                            color: c.orange,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if ((roadmap['bonusDays'] as int) > 0)
+                          Text(
+                            '${'main.booster_title'.tr()}${roadmap['bonusDays']}${'main.booster_suffix'.tr()}',
+                            style: SegaTextStyles.caption.copyWith(
+                              color: c.fgWarning,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  const Spacer(),
-                  if ((roadmap['bonusDays'] as int) > 0)
-                    Text(
-                      '${'main.booster_title'.tr()}${roadmap['bonusDays']}${'main.booster_suffix'.tr()}',
-                      style: SegaTextStyles.caption.copyWith(
-                        color: c.fgWarning,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -1372,18 +1399,26 @@ class _MyPageScreenState extends State<MyPageScreen> {
               Icon(Icons.calendar_month_rounded,
                   color: c.tertiaryBrandStrong, size: 18),
               const SizedBox(width: 8),
-              Text(
-                '퇴근 후 주간 플래너 📅',
-                style: SegaTextStyles.caption.copyWith(
-                  color: c.heading,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                '탭하여 루틴 수정',
-                style: SegaTextStyles.caption.copyWith(
-                  color: c.bodySubtle,
+              Expanded(
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      '퇴근 후 주간 플래너 📅',
+                      style: SegaTextStyles.caption.copyWith(
+                        color: c.heading,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      '탭하여 루틴 수정',
+                      style: SegaTextStyles.caption.copyWith(
+                        color: c.bodySubtle,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
