@@ -100,6 +100,19 @@ test('프로필 수정은 본인 행에만 적용되고 음수 젬은 0이 된�
   assert.equal((await rpc(B, 'get_my_profile')).nickname, '나래');
 });
 
+test('일부만 보낸 프로필 수정은 보내지 않은 값을 그대로 둔다', async () => {
+  const progress = { gems: 400, exp: 900, level: 5, streak: 12 };
+  const read = async () => {
+    const { gems, exp, level, streak } = await rpc(A, 'get_my_profile');
+    return { gems, exp, level, streak };
+  };
+  await rpc(A, 'update_my_profile', { p_updates: progress });
+  await rpc(A, 'update_my_profile', { p_updates: { nickname: '새이름' } });
+  assert.deepEqual(await read(), progress);
+  await rpc(A, 'update_my_profile', { p_updates: { gems: 385 } });
+  assert.deepEqual(await read(), { ...progress, gems: 385 });
+});
+
 test('초대코드는 멤버에게만 보인다', async () => {
   const g = await newGroup();
   assert.match(g.inviteCode, /^[0-9A-F]{8}$/);
