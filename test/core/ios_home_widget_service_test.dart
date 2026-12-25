@@ -467,7 +467,8 @@ void main() {
       );
       final updatesBeforeDeletion = platform.updateAttempts;
 
-      await MyPageViewModel(userUid: () => 'user-1').deleteItemAtIndex(0);
+      await MyPageViewModel(userUid: () => 'user-1')
+          .deleteItem(studies.keyAt(0));
       await IosHomeWidgetService.debugDrain();
 
       expect(studies.length, 1);

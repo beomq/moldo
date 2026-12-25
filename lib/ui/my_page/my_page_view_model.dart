@@ -28,11 +28,12 @@ class MyPageViewModel {
     );
   }
 
-  Future<void> deleteItemAtIndex(int index) async {
+  /// [key]는 상자에서 기록을 가리키는 키라 다른 기록을 지워도 바뀌지 않는다.
+  Future<void> deleteItem(dynamic key) async {
     final uid = getUserUid();
     final box = Hive.box<StudyData>(uid);
-    if (index >= 0 && index < box.length) {
-      await box.deleteAt(index);
+    if (box.containsKey(key)) {
+      await box.delete(key);
       IosHomeWidgetService.requestSyncForUser(
         uid: uid,
         fallbackNickname: currentUserDisplayName,
