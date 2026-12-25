@@ -123,19 +123,7 @@ Moldo는 사용자가 한 번의 선택으로 집중을 시작하고, 예측 가
 
 ### 3.1 P0 배포 차단
 
-| 문제 | 사용자 영향 | 코드 근거 | 완료 조건 |
-|---|---|---|---|
-| 0분 보상 파밍 | 시작 직후 종료와 자기평가 5점으로 젬·EXP·스트릭·퀘스트·보스 피해를 반복 획득 | `timer_engine.dart:102-119`, `timer_screen.dart:868-921`, `timer_view_model.dart:510-573` | 유효 집중시간과 종료 결과를 서버가 검증하고 0분·테스트 프리셋은 보상 0 |
-| 15초 테스트 프리셋 상시 노출 | 프로덕션 사용자가 보상 루프를 빠르게 반복 | `timer_screen.dart:2281-2334` | Debug/Profile 전용 컴파일 가드 또는 완전 제거 |
-| 로컬 잔액이 서버를 덮어씀 | 재설치·다중 기기·보스 보상 뒤 잔액이 과거 값으로 역행 | `social_service.dart:591-654`, `timer_view_model.dart:527-573` | 서버 원장에 증감 명령만 전송하고 클라이언트 절대값 쓰기 제거 |
-| 경제·그룹 권한의 클라이언트 신뢰 | 임의 보상·피해·출석·레벨 우회 가능 | `social_service.dart:230-420` | Cloud Functions 또는 신뢰 서버가 검증·정산하고 Rules가 직접 쓰기를 차단 |
-| 인증 fail-open | Firebase 실패가 로그인 오류가 아니라 앱 본체·가짜 데이터 진입으로 이어짐 | `auth_gate.dart:29-32` | 재시도 가능한 오류 화면 또는 명시적 오프라인 게스트 모드로 분리 |
-| Mock 모드 런타임 실패 | 테스트·개발 환경이 Firebase 미초기화 예외로 시작 불가 | `analytics_service.dart:10-15`, `focus_garden_widget.dart:47-49` | Mock 의존성 주입으로 Firebase singleton 접근 0, 앱 시작·주요 흐름 통과 |
-| 소셜 로그인 보안 | Kakao/Naver 식별자로 예측 가능한 가상 비밀번호를 만들어 Firebase 로그인 | `auth_gate.dart:130-165` | 백엔드에서 공급자 토큰 검증 후 Firebase Custom Token 발급 |
-| 앱 번들에 클라이언트 비밀 포함 | 역공학으로 외부 로그인 자격 증명 노출 가능 | `ios/Runner/Info.plist`의 `NidClientSecret` | 즉시 키 회전, 번들에서 제거, 백엔드 보관 |
-| Dynamic Island 미동작 | 문서와 UI가 지원을 약속해도 실제 Xcode 빌드에는 표시 surface가 없음 | `ios/TimerWidget/*.swift`, `Runner.xcodeproj/project.pbxproj` | Widget Extension 타깃·제품·의존성·Embed 단계가 Runner에 포함 |
-| 백그라운드 상태 전이 불완전 | 앱을 오래 떠나면 집중·휴식 전환과 기록이 포그라운드와 달라짐 | `timer_view_model.dart:750-921` | 임의 경과시간을 반복 전이 엔진으로 계산하고 1·2·10사이클 테스트 통과 |
-| 프로세스 종료 복원 없음 | OS 회수·강제 종료 뒤 활성 세션과 알림이 분리 | `timer_view_model.dart:24-78` | 활성 세션 영속화, 재실행 복원 또는 명시적 기술 종료 정산 |
+항목별 표는 내부용이라 이 문서에서 뺐습니다.
 
 ### 3.2 P1 핵심 사용성·신뢰
 
