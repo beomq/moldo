@@ -73,6 +73,7 @@ class TimerScreen extends StatefulWidget {
 class _TimerScreenState extends State<TimerScreen> {
   late final TimerViewModel _viewModel;
   bool _isLastSocialFocusing = false;
+  bool _isLastSocialResting = false;
   List<SessionGoal> _sessionGoals = const [];
   SessionStartChoice? _sessionChoice;
   SessionStartPlan? _activeSessionPlan;
@@ -497,6 +498,26 @@ class _TimerScreenState extends State<TimerScreen> {
     if (!isRunning && _isLastSocialFocusing) {
       _isLastSocialFocusing = false;
       _uploadSocialState(isFocusing: false);
+      return;
+    }
+
+    // 모임에는 집중과 휴식을 나눠 알린다. 잠금 중에 저절로 넘어간 휴식은 앱이
+    // 깨어날 때 반영된다.
+    final resting = _viewModel.currentStatus == StudyStatus.breakTime;
+    if (_isLastSocialFocusing && resting != _isLastSocialResting) {
+      _isLastSocialResting = resting;
+      unawaited(
+        _uploadSocialState(
+          isFocusing: !resting,
+          category: '기타',
+          timerState: resting ? 'breaking' : 'focusing',
+          targetDurationMinutes: resting
+              ? _viewModel.currentBreakDuration.inMinutes
+              : _viewModel.targetStudyTime.inMinutes,
+          currentSessionStartTime: DateTime.now(),
+          targetGroupIds: _activeSessionPlan?.targetGroupIds,
+        ),
+      );
     }
   }
 
@@ -1065,6 +1086,7 @@ class _TimerScreenState extends State<TimerScreen> {
         day: _activeRewardDay,
       );
       _isLastSocialFocusing = true;
+      _isLastSocialResting = false;
       _viewModel.startStudy();
       await _persistActiveSession(force: true);
       unawaited(
