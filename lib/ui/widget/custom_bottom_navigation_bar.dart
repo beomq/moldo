@@ -4,6 +4,7 @@ class CustomBottomNavigationBar extends StatefulWidget {
   final int initialIndex;
   final List<Widget> pages;
 
+  @Deprecated('Use SegaBottomNav from design_system.dart instead')
   const CustomBottomNavigationBar(
       {super.key, required this.pages, this.initialIndex = 0});
 

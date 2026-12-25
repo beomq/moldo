@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+@Deprecated('Use SegaButton from design_system.dart instead')
 class CustomButton extends StatelessWidget {
   final String text;
   final VoidCallback? onPressed;

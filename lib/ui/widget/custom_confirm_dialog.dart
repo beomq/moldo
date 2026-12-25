@@ -4,6 +4,7 @@ import 'package:moldo/ui/widget/sega_dialog.dart';
 /// 하위호환용 확인 다이얼로그.
 ///
 /// 낸부 구현은 [SegaConfirmDialog]로 위임한다.
+@Deprecated('Use SegaConfirmDialog from design_system.dart instead')
 class CustomConfirmDialog extends StatelessWidget {
   final String title;
   final String content;

@@ -3,6 +3,7 @@ import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 
 /// 그라디언트 + 로딩 스피너 제출 버튼.
+@Deprecated('Use SegaButton from design_system.dart instead')
 class GradientButton extends StatelessWidget {
   final String label;
   final bool loading;

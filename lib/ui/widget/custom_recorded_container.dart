@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+@Deprecated('Use SegaCard or SegaBadge from design_system.dart instead')
 class CustomRecordedContainer extends StatelessWidget {
   final IconData iconData;
   final String resultText;

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+@Deprecated('Use SegaTextField from design_system.dart instead')
 class CustomTextFormField extends StatelessWidget {
   final TextEditingController controller;
   final String hintText;
