@@ -9,6 +9,45 @@ import 'package:moldo/ui/social/social_feed_screen.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 
 void main() {
+  testWidgets('관리 창에서 신청자와 멤버의 닉네임을 본다', (tester) async {
+    final group = MoldoGroup(
+      groupId: 'group-1',
+      groupName: '테스트 모임',
+      description: '',
+      category: '기타',
+      isApprovalRequired: true,
+      inviteCode: 'ABC123',
+      creatorUid: 'me',
+      members: const ['me', 'friend'],
+      waitingMembers: const ['applicant'],
+      guestbook: const [],
+      createdAt: DateTime(2026, 9, 12),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: GroupDetailBoardScreen(
+        groupId: group.groupId,
+        socialService: _NamedGroupService(group),
+        myUid: 'me',
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('승인 1'));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(Dialog);
+    expect(
+      find.descendant(of: dialog, matching: find.text('신청한 사람')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.textContaining('참여 멤버'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: dialog, matching: find.text('함께하는 사람')),
+      findsOneWidget,
+    );
+  });
+
   for (final isOwner in [false, true]) {
     testWidgets('탈퇴 후 목록 유지 (방장: $isOwner)', (tester) async {
       final group = MoldoGroup(
@@ -68,6 +107,22 @@ void main() {
       AppToast.dismiss();
     });
   }
+}
+
+class _NamedGroupService extends _GroupService {
+  _NamedGroupService(super.group);
+
+  @override
+  Stream<List<MateStatus>> getGroupMembersStatusStream(
+          List<String> memberUids) =>
+      Stream<List<MateStatus>>.value([
+        for (final entry in const {
+          'applicant': '신청한 사람',
+          'friend': '함께하는 사람',
+        }.entries)
+          if (memberUids.contains(entry.key))
+            MateStatus.fromMap({'uid': entry.key, 'nickname': entry.value}),
+      ]);
 }
 
 class _GroupService implements SocialService {

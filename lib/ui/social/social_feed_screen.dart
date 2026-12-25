@@ -1015,7 +1015,17 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                 final waitingList = currentGroup.waitingMembers;
                 final membersList = currentGroup.members;
 
-                return SegaDialog(
+                final uids = [...waitingList, ...membersList];
+                return LiveStreamBuilder<List<MateStatus>>(
+                  queryKey: uids.join(','),
+                  create: () =>
+                      widget.socialService.getGroupMembersStatusStream(uids),
+                  builder: (context, mates) {
+                    final names = {
+                      for (final mate in mates.data ?? const <MateStatus>[])
+                        if (mate.nickname.isNotEmpty) mate.uid: mate.nickname,
+                    };
+                    return SegaDialog(
                   title: '모임 멤버 관리 👑',
                   kicker: 'MEMBERS',
                   showCloseButton: true,
@@ -1113,10 +1123,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                       itemCount: waitingList.length,
                                       itemBuilder: (context, index) {
                                         final waitUid = waitingList[index];
-                                        final waitNickname =
-                                            waitUid.startsWith('mock_user_')
+                                        final waitNickname = names[waitUid] ??
+                                            (waitUid.startsWith('mock_user_')
                                                 ? '신청 메이트 $index'
-                                                : '신규 몰두러 (신청자)';
+                                                : '신규 몰두러 (신청자)');
                                         return Container(
                                           margin: const EdgeInsets.symmetric(
                                               vertical: 4),
@@ -1218,10 +1228,12 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                         memberUid == currentGroup.creatorUid;
                                     final isMe = memberUid == widget.myUid;
 
-                                    String memberNickname =
-                                        memberUid.startsWith('mock_user_')
-                                            ? '메이트 $index'
-                                            : (isMe ? '나' : '팀원 메이트');
+                                    String memberNickname = isMe
+                                        ? '나'
+                                        : names[memberUid] ??
+                                            (memberUid.startsWith('mock_user_')
+                                                ? '메이트 $index'
+                                                : '팀원 메이트');
                                     if (isCreator) {
                                       memberNickname += ' 👑(방장)';
                                     }
@@ -1297,6 +1309,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                       ],
                     ),
                   ),
+                );
+                  },
                 );
               },
             );
