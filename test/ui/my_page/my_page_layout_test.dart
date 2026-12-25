@@ -11,22 +11,15 @@ import 'package:moldo/core/theme/app_theme.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/ui/my_page/my_page_screen.dart';
 
+import '../../support/app_fonts.dart';
+
 void main() {
   const uid = 'local_test_user';
 
   // 테스트 기본 글꼴은 글자가 더 넓어서, 앱 글꼴을 불러 실제 너비로 잰다.
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    final manifest =
-        jsonDecode(await rootBundle.loadString('FontManifest.json'))
-            as List<dynamic>;
-    for (final family in manifest.cast<Map<String, dynamic>>()) {
-      final loader = FontLoader(family['family'] as String);
-      for (final font in (family['fonts'] as List).cast<Map>()) {
-        loader.addFont(rootBundle.load(font['asset'] as String));
-      }
-      await loader.load();
-    }
+    await loadAppFonts();
   });
 
   for (final scale in [1.0, 1.6]) {

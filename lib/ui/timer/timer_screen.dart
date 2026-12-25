@@ -587,6 +587,7 @@ class _TimerScreenState extends State<TimerScreen> {
 
     // 최근 7일 잔디 구하기
     List<int> weeklyGardenData = [0, 0, 0, 0, 0, 0, 0];
+    final weeklyFocusMinutes = [0, 0, 0, 0, 0, 0, 0];
     try {
       for (int i = 0; i < 7; i++) {
         final dateStr = DateTime.now()
@@ -611,6 +612,7 @@ class _TimerScreenState extends State<TimerScreen> {
         int intensity = (totalMin / 30).floor();
         if (intensity > 4) intensity = 4;
         weeklyGardenData[i] = intensity;
+        weeklyFocusMinutes[i] = totalMin;
       }
     } catch (_) {}
 
@@ -640,6 +642,7 @@ class _TimerScreenState extends State<TimerScreen> {
       startTime: DateTime.now(),
       todayFocusMinutes: todayFocusMinutes,
       weeklyGardenData: weeklyGardenData,
+      weeklyFocusMinutes: weeklyFocusMinutes,
       reactionCount: 0,
       avatarLevel: avatarLevel,
       equippedAvatar: equippedAvatar,

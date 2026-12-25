@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:moldo/core/theme/app_colors.dart';
@@ -17,9 +19,7 @@ class MateProfileDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    // 주간 총 집중 시간 계산
-    final totalWeeklyMinutes =
-        mate.weeklyGardenData.fold<int>(0, (sum, val) => sum + (val * 40));
+    final weeklyMinutes = mate.weeklyFocusMinutes;
 
     return SegaDialog(
       title: mate.nickname,
@@ -63,7 +63,7 @@ class MateProfileDialog extends StatelessWidget {
                             color: c.tertiaryBrandStrong, size: 14),
                         const SizedBox(width: 4),
                         Text(
-                          '오늘 몰두 점수: ${mate.todayFocusMinutes * (mate.reactionCount % 3 + 3)} P',
+                          '오늘 몰두 점수: ${mate.todayFocusMinutes} P',
                           style: SegaTextStyles.caption.copyWith(
                             color: c.tertiaryBrandStrong,
                             fontWeight: FontWeight.bold,
@@ -153,9 +153,10 @@ class MateProfileDialog extends StatelessWidget {
               }),
             ),
           ),
-          const SizedBox(height: 20),
 
           // 3. 주간 몰두 통계 차트 (Weekly Bar Chart)
+          if (weeklyMinutes != null) ...[
+          const SizedBox(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -167,7 +168,7 @@ class MateProfileDialog extends StatelessWidget {
                 ),
               ),
               Text(
-                '총 $totalWeeklyMinutes분',
+                '총 ${weeklyMinutes.fold(0, (sum, value) => sum + value)}분',
                 style: SegaTextStyles.bodySmall.copyWith(
                   color: c.tertiaryBrandStrong,
                   fontWeight: FontWeight.bold,
@@ -184,7 +185,7 @@ class MateProfileDialog extends StatelessWidget {
               child: BarChart(
                 BarChartData(
                   alignment: BarChartAlignment.spaceAround,
-                  maxY: 200,
+                  maxY: weeklyMinutes.fold(200, max).toDouble(),
                   barTouchData: BarTouchData(
                     touchTooltipData: BarTouchTooltipData(
                       getTooltipColor: (_) => c.neutralPrimary,
@@ -236,7 +237,7 @@ class MateProfileDialog extends StatelessWidget {
                   gridData: const FlGridData(show: false),
                   barGroups: List.generate(7, (index) {
                     final double studyMinutes =
-                        (mate.weeklyGardenData[index] * 40).toDouble();
+                        weeklyMinutes[index].toDouble();
                     return BarChartGroupData(
                       x: index,
                       barRods: [
@@ -257,6 +258,7 @@ class MateProfileDialog extends StatelessWidget {
               ),
             ),
           ),
+          ],
           const SizedBox(height: 20),
 
           // 확인 닫기 버튼
