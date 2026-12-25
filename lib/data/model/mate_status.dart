@@ -166,7 +166,9 @@ class MateStatus {
 
   /// 다른 기기가 보낸 값은 믿지 않고, 7일치 수일 때만 쓴다.
   static List<int>? _weekOfNumbers(Object? value) {
-    if (value is! List || value.length != 7 || value.any((day) => day is! num)) {
+    if (value is! List ||
+        value.length != 7 ||
+        value.any((day) => day is! num)) {
       return null;
     }
     return [for (final day in value) (day as num).toInt()];
