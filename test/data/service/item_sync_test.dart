@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/data/service/item_sync.dart';
+import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
@@ -21,23 +22,72 @@ void main() {
   Future<void> buy(String itemId) => AvatarShopRepository()
       .purchaseOrEquip(box: box, itemId: itemId, hasAllAccess: false);
 
-  test('오프라인에서 산 것은 줄에 남아 같은 op_id로 순서대로 다시 간다', () async {
-    final server = _Server();
-    await buy('head_beanie');
-    await buy('face_blush');
+  Future<void> earnAndBuyOffline(List<String> itemIds) async {
+    // 서버 100, 기기는 오프라인에서 500을 벌어 600.
+    await box.put(AvatarShopRepository.gemsKey, 600);
+    for (final itemId in itemIds) {
+      await buy(itemId);
+    }
+  }
 
-    server.offline = true;
-    await expectLater(flushPurchases(box, server.call), throwsException);
-    server.offline = false;
+  test('오프라인에서 번 젬으로 산 것은 젬을 잃지 않고 계정에 남는다', () async {
+    final server = _Server(gems: 100);
+    await earnAndBuyOffline(['head_beanie']);
+
     await flushPurchases(box, server.call);
 
-    expect(server.bought.map((call) => call.$2), ['head_beanie', 'face_blush']);
-    expect(server.attempts.first, server.attempts[1]);
+    expect(box.get(AvatarShopRepository.gemsKey), 400);
+    expect(server.gems, 400);
+    expect(server.items, {'head_beanie'});
     expect(box.get(pendingPurchasesKey), isEmpty);
   });
 
-  test('서버의 젬이 모자라면 산 물건은 두고 서버의 잔액을 따른다', () async {
-    final server = _Server(insufficientWith: 20);
+  test('구매의 응답을 잃고 다시 보내도 젬은 한 번만 빠진다', () async {
+    final server = _Server(gems: 100)..loseNextResponse = true;
+    await earnAndBuyOffline(['head_beanie']);
+
+    await expectLater(flushPurchases(box, server.call), throwsException);
+    await flushPurchases(box, server.call);
+
+    expect(box.get(AvatarShopRepository.gemsKey), 400);
+    expect(server.gems, 400);
+    expect(server.attempts, hasLength(2));
+    expect(server.attempts.toSet(), hasLength(1));
+  });
+
+  test('밀린 구매가 둘이면 산 순서대로 보내고 잔액이 맞는다', () async {
+    final server = _Server(gems: 100);
+    await earnAndBuyOffline(['head_beanie', 'face_blush']);
+
+    await flushPurchases(box, server.call);
+
+    expect(server.bought, ['head_beanie', 'face_blush']);
+    expect((box.get(AvatarShopRepository.gemsKey), server.gems), (300, 300));
+  });
+
+  test('로그인할 때의 길에서도 번 젬을 잃지 않는다', () async {
+    final server = _Server(gems: 100);
+    await earnAndBuyOffline(['head_beanie']);
+
+    await restoreOwnedItems(box, server.call);
+
+    expect((box.get(AvatarShopRepository.gemsKey), server.gems), (400, 400));
+    expect(server.items, {'head_beanie'});
+  });
+
+  test('서버 기록을 읽기 전에는 서버의 젬을 건드리지 않고 줄에 둔다', () async {
+    final server = _Server(gems: 900);
+    await box.put(serverProfileUnreadKey, <String, int>{});
+    await buy('head_beanie');
+
+    await flushPurchases(box, server.call);
+
+    expect(server.gems, 900);
+    expect(box.get(pendingPurchasesKey), hasLength(1));
+  });
+
+  test('다른 기기가 그사이 써서 모자라면 산 물건은 두고 서버의 잔액을 따른다', () async {
+    final server = _Server(gems: 1000)..spentElsewhere = 20;
     await buy('head_beanie');
 
     expect(await flushPurchases(box, server.call), 20);
@@ -95,27 +145,48 @@ void main() {
   });
 }
 
+/// 젬, 가진 물건, 처리한 op_id를 서버 함수처럼 지키는 가짜.
 class _Server {
-  _Server({this.insufficientWith});
+  _Server({this.gems = 1000});
 
-  final int? insufficientWith;
-  bool offline = false;
+  int gems;
   bool supported = true;
+  bool loseNextResponse = false;
+  int? spentElsewhere;
   Set<String> items = {};
+  final _done = <String>{};
   final attempts = <String>[];
-  final bought = <(String, String)>[];
+  final bought = <String>[];
   final kept = <List<String>>[];
 
   Future<dynamic> call(String function, Map<String, dynamic> params) async {
+    if (function == 'update_my_profile') {
+      gems = (params['p_updates'] as Map)['gems'] as int;
+      return null;
+    }
     if (!supported) throw const SocialException('not_supported', '');
     if (function == 'buy_item') {
-      attempts.add(params['p_op_id'] as String);
-      if (offline) throw const SocialException('network', '');
-      if (insufficientWith case final gems?) {
-        return {'status': 'insufficient_gems', 'gems': gems, 'items': []};
+      final opId = params['p_op_id'] as String;
+      final itemId = params['p_item_id'] as String;
+      attempts.add(opId);
+      if (spentElsewhere case final left?) gems = left;
+      var status = 'bought';
+      if (!_done.contains(opId) && !items.contains(itemId)) {
+        final price = AvatarCatalog.find(itemId)!.price;
+        if (gems < price) {
+          status = 'insufficient_gems';
+        } else {
+          gems -= price;
+          items.add(itemId);
+          bought.add(itemId);
+          _done.add(opId);
+        }
       }
-      bought.add((params['p_op_id'] as String, params['p_item_id'] as String));
-      return {'status': 'bought', 'gems': 0, 'items': []};
+      if (loseNextResponse) {
+        loseNextResponse = false;
+        throw const SocialException('network', '');
+      }
+      return {'status': status, 'gems': gems, 'items': items.toList()};
     }
     final sent = List<String>.from(params['p_items'] as List);
     kept.add(sent);

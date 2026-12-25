@@ -47,25 +47,37 @@ void main() {
         [1000, 1020]);
   });
 
-  test('밀린 구매를 젬보다 먼저 보내고, 못 보내면 젬도 보내지 않는다', () async {
+  test('밀린 구매를 젬보다 먼저 보내고, 못 보내면 다른 값은 보내지 않는다', () async {
     final box = await Hive.openBox<dynamic>('settings_u', bytes: Uint8List(0));
-    await box.put('shop_pending_v1', [
-      {'opId': 'op-1', 'itemId': 'head_beanie'},
-    ]);
+    await box.putAll({
+      'moldo_gems': 800,
+      'shop_pending_v1': [
+        {'opId': 'op-1', 'itemId': 'head_beanie'},
+      ],
+    });
     addTearDown(box.close);
     backend.errors['buy_item'] = TimeoutException('응답 없음');
 
-    await expectLater(service.updateUserProfile('u', gems: 800),
+    await expectLater(service.updateUserProfile('u', gems: 800, exp: 5),
         throwsA(isA<SocialException>()));
-    expect(backend.calls.map((call) => call.$1), ['buy_item']);
+    expect(backend.calls.map((call) => call.$1),
+        ['update_my_profile', 'buy_item']);
+    expect(backend.calls.first.$2['p_updates'], {'gems': 1000});
+    final sent = backend.calls.last.$2;
 
     backend.errors.clear();
+    backend.calls.clear();
     backend.results['buy_item'] = {'status': 'bought', 'gems': 800};
-    await service.updateUserProfile('u', gems: 800);
+    await service.updateUserProfile('u', gems: 800, exp: 5);
 
-    expect(backend.calls.map((call) => call.$1),
-        ['buy_item', 'buy_item', 'update_my_profile']);
-    expect(backend.calls[1].$2, backend.calls[0].$2);
+    expect(backend.calls.map((call) => call.$1), [
+      'update_my_profile',
+      'buy_item',
+      'update_my_profile',
+      'update_my_profile',
+    ]);
+    expect(backend.calls[1].$2, sent);
+    expect(backend.calls.last.$2['p_updates'], {'gems': 800, 'exp': 5});
   });
 
   test('새 기기에서 로그인하면 계정에 남은 장식과 테마가 돌아온다', () async {

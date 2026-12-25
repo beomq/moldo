@@ -1,4 +1,5 @@
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
@@ -31,38 +32,63 @@ List<Map<String, String>> queuedPurchases(Box<dynamic> box, String itemId) => [
 /// 밀린 구매를 산 순서대로 보낸다. 같은 구매는 같은 op_id로 다시 보내서 젬이
 /// 두 번 빠지지 않는다.
 ///
-/// 서버의 젬이 모자라면 산 물건은 그대로 두고 서버의 잔액을 저장해 돌려준다.
+/// 오프라인에서 번 젬은 아직 서버에 없으므로, 기기의 젬에 밀린 구매의 값을
+/// 더해 먼저 올리고 구매를 보낸 뒤 기기의 젬을 다시 올린다. 보낸 구매는 그
+/// 마지막 올리기까지 끝나야 줄에서 빼서, 중간에 끊기면 처음부터 다시 한다.
+///
+/// 그래도 서버의 젬이 모자라면(다른 기기가 그사이 쓴 때) 산 물건은 그대로
+/// 두고 서버의 잔액을 저장해 돌려준다.
 Future<int?> flushPurchases(Box<dynamic> box, ItemCall call) async {
+  // 서버 기록을 읽기 전의 젬은 기기에서 번 몫뿐이라 서버에 덮어쓰지 않는다.
+  if (isServerProfileUnread(box)) return null;
+  int gems() => box.get(AvatarShopRepository.gemsKey, defaultValue: 0) as int;
+  Future<void> upload(int value) => call('update_my_profile', {
+        'p_updates': {'gems': value},
+      });
+  Future<void> remove(Set<String?> opIds) => box.put(
+        pendingPurchasesKey,
+        _pending(box).where((entry) => !opIds.contains(entry['opId'])).toList(),
+      );
+
   int? serverGems;
   while (_pending(box).isNotEmpty) {
-    final next = _pending(box).first;
-    Map<dynamic, dynamic>? result;
-    try {
-      result = await call('buy_item', {
-        'p_op_id': next['opId'],
-        'p_item_id': next['itemId'],
-      }) as Map;
-    } on SocialException catch (error) {
-      if (error.code == 'not_supported') {
-        // 함수가 없는 서버에서는 기기에만 두고, 다음에 keep_items로 올린다.
-        await box.delete(pendingPurchasesKey);
-        return serverGems;
+    final batch = _pending(box);
+    await upload(
+        batch.fold(gems(), (total, entry) => total + _price(entry['itemId']!)));
+    final sent = <String?>{};
+    for (final next in batch) {
+      Map<dynamic, dynamic>? result;
+      try {
+        result = await call('buy_item', {
+          'p_op_id': next['opId'],
+          'p_item_id': next['itemId'],
+        }) as Map;
+      } on SocialException catch (error) {
+        if (error.code == 'not_supported') {
+          // 함수가 없는 서버에서는 기기에만 두고, 다음에 keep_items로 올린다.
+          await upload(gems());
+          await box.delete(pendingPurchasesKey);
+          return serverGems;
+        }
+        // 서버가 모르는 물건은 다시 보내도 같아서 줄에서 뺀다.
+        if (error.code != 'unknown_item') rethrow;
       }
-      // 서버가 모르는 물건은 다시 보내도 같아서 줄에서 뺀다.
-      if (error.code != 'unknown_item') rethrow;
+      if (result?['status'] == 'insufficient_gems') {
+        serverGems = result!['gems'] as int;
+        await box.put(AvatarShopRepository.gemsKey, serverGems);
+        await remove({next['opId']});
+      } else {
+        sent.add(next['opId']);
+      }
     }
-    final short = result?['status'] == 'insufficient_gems';
-    if (short) serverGems = result!['gems'] as int;
-    // 보내는 사이에 새로 산 것이 있을 수 있어 다시 읽고 뺀다.
-    await box.putAll({
-      pendingPurchasesKey: _pending(box)
-          .where((entry) => entry['opId'] != next['opId'])
-          .toList(),
-      if (short) AvatarShopRepository.gemsKey: serverGems,
-    });
+    await upload(gems());
+    await remove(sent);
   }
   return serverGems;
 }
+
+int _price(String itemId) =>
+    AvatarCatalog.find(itemId)?.price ?? GardenEngine.themePrice(itemId);
 
 /// 계정에 남은 물건을 기기의 것과 합친다. 기기의 것은 지우지 않는다.
 ///
