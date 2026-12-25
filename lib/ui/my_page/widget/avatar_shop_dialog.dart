@@ -40,6 +40,15 @@ class _AvatarShopDialogState extends State<AvatarShopDialog> {
   late AvatarShopState _state = widget.initialState;
   String? _busyItemId;
 
+  @override
+  void didUpdateWidget(covariant AvatarShopDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 열려 있는 동안 정산이나 동기화가 잔액을 바꿀 수 있다.
+    if (widget.initialState != oldWidget.initialState) {
+      _state = widget.initialState;
+    }
+  }
+
   SegaColorTokens get _c =>
       SegaColorTokens.forBrightness(Theme.of(context).brightness);
 

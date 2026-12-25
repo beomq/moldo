@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/admin_access.dart';
 import 'package:moldo/core/app_localizations.dart';
 import 'package:moldo/data/service/profile_restore.dart';
+import 'package:moldo/data/service/user_profile_sync.dart';
 import 'package:moldo/ui/my_page/widget/focus_garden_widget.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 
@@ -97,6 +98,57 @@ void main() {
     expect(server.updates, isEmpty);
   });
 
+  testWidgets('집중 정산 뒤 정원을 다시 열지 않아도 젬과 미션이 바뀐다', (tester) async {
+    await box.put('moldo_gems', 300);
+    await open(tester);
+    expect(find.text('💎 300'), findsOneWidget);
+    expect(find.text('claim'), findsNothing);
+
+    await box.put('moldo_gems', 400);
+    await tester.pumpAndSettle();
+    expect(find.text('💎 400'), findsOneWidget);
+
+    await box.put('quest_progress_2', 1);
+    await tester.pumpAndSettle();
+    expect(find.text('claim'), findsOneWidget);
+  });
+
+  testWidgets('첫 동기화로 복원된 젬이 정원과 열린 상점에 바로 보인다', (tester) async {
+    await rememberServerProfileState(box);
+    server = FakeProfileServer({'gems': 1000});
+    await open(tester);
+    await tap(tester, find.byIcon(Icons.storefront_rounded));
+
+    await synchronizeUserProfileData(
+      box: box,
+      uid: 'local_test_user',
+      socialNickname: null,
+      socialService: server,
+    );
+    await tester.pumpAndSettle();
+
+    expect(box.get('moldo_gems'), 1000);
+    expect(find.text('💎 1000'), findsNWidgets(2));
+  });
+
+  testWidgets('첫 동기화로 복원된 젬이 열린 장식 상점에도 바로 보인다', (tester) async {
+    await rememberServerProfileState(box);
+    server = FakeProfileServer({'gems': 1000});
+    await open(tester);
+    await tap(tester, find.byIcon(Icons.checkroom_rounded));
+    expect(find.text('own 0'), findsOneWidget);
+
+    await synchronizeUserProfileData(
+      box: box,
+      uid: 'local_test_user',
+      socialNickname: null,
+      socialService: server,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('own 1000'), findsOneWidget);
+  });
+
   testWidgets('화면을 연 뒤 복원된 젬에서 테마 값을 뺀다', (tester) async {
     await box.put('moldo_gems', 400);
     await open(tester);
@@ -142,6 +194,7 @@ class _GardenLabels extends AssetLoader {
           'quest_claim': 'claim',
           'quest_claimed': 'done',
           'avatar_buy_btn': 'unlock',
+          'avatar_gems': 'own {}',
         },
       };
 }
