@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 2,
+  "appName": "Moldo",
+  "themeId": "moldo-pixel",
+  "connectedCanvas": true,
+  "locales": [
+    "ko",
+    "en"
+  ],
+  "locale": "ko",
+  "device": "ipad",
+  "orientation": "portrait",
+  "appIcon": "/app-icon.png",
+  "slidesByDevice": {
+    "iphone": [
+      {
+        "id": "iphone-focus",
+        "layout": "hero",
+        "label": {
+          "ko": "몰두 타이머",
+          "en": "FOCUS TIMER"
+        },
+        "headline": {
+          "ko": "생각보다 빠르게\n몰두 시작",
+          "en": "Start focus\nin one tap"
+        },
+        "screenshot": "/screenshots/apple/iphone/{locale}/01.png"
+      },
+      {
+        "id": "iphone-break",
+        "layout": "device-bottom",
+        "label": {
+          "ko": "랜덤 휴식",
+          "en": "RANDOM BREAKS"
+        },
+        "headline": {
+          "ko": "집중 뒤 휴식은\n랜덤하게",
+          "en": "Breaks that\nstay fresh"
+        },
+        "screenshot": "/screenshots/apple/iphone/{locale}/02.png"
+      },
+      {
+        "id": "iphone-social",
+        "layout": "device-top",
+        "label": {
+          "ko": "몰두스퀘어",
+          "en": "MOLDO SQUARE"
+        },
+        "headline": {
+          "ko": "함께라서 더 좋은\n집중",
+          "en": "Focus feels better\ntogether"
+        },
+        "screenshot": "/screenshots/apple/iphone/{locale}/03.png",
+        "inverted": true
+      },
+      {
+        "id": "iphone-garden",
+        "layout": "hero",
+        "label": {
+          "ko": "집중 정원",
+          "en": "FOCUS GARDEN"
+        },
+        "headline": {
+          "ko": "몰두할수록\n자라는 정원",
+          "en": "Grow a garden\nwith your focus"
+        },
+        "screenshot": "/screenshots/apple/iphone/{locale}/04.png"
+      },
+      {
+        "id": "iphone-records",
+        "layout": "device-bottom",
+        "label": {
+          "ko": "나의 기록",
+          "en": "MY RECORDS"
+        },
+        "headline": {
+          "ko": "나만의 집중 리듬을\n한눈에",
+          "en": "See your\nfocus rhythm"
+        },
+        "screenshot": "/screenshots/apple/iphone/{locale}/05.png",
+        "inverted": true
+      }
+    ],
+    "android": [
+      {
+        "id": "android-focus",
+        "layout": "hero",
+        "label": {
+          "ko": "몰두 타이머",
+          "en": "FOCUS TIMER"
+        },
+        "headline": {
+          "ko": "생각보다 빠르게\n몰두 시작",
+          "en": "Start focus\nin one tap"
+        },
+        "screenshot": "/screenshots/android/phone/{locale}/01.png"
+      },
+      {
+        "id": "android-break",
+        "layout": "device-bottom",
+        "label": {
+          "ko": "랜덤 휴식",
+          "en": "RANDOM BREAKS"
+        },
+        "headline": {
+          "ko": "집중 뒤 휴식은\n랜덤하게",
+          "en": "Breaks that\nstay fresh"
+        },
+        "screenshot": "/screenshots/android/phone/{locale}/02.png"
+      },
+      {
+        "id": "android-social",
+        "layout": "device-top",
+        "label": {
+          "ko": "몰두스퀘어",
+          "en": "MOLDO SQUARE"
+        },
+        "headline": {
+          "ko": "함께라서 더 좋은\n집중",
+          "en": "Focus feels better\ntogether"
+        },
+        "screenshot": "/screenshots/android/phone/{locale}/03.png",
+        "inverted": true
+      },
+      {
+        "id": "android-garden",
+        "layout": "hero",
+        "label": {
+          "ko": "집중 정원",
+          "en": "FOCUS GARDEN"
+        },
+        "headline": {
+          "ko": "몰두할수록\n자라는 정원",
+          "en": "Grow a garden\nwith your focus"
+        },
+        "screenshot": "/screenshots/android/phone/{locale}/04.png"
+      },
+      {
+        "id": "android-records",
+        "layout": "device-bottom",
+        "label": {
+          "ko": "나의 기록",
+          "en": "MY RECORDS"
+        },
+        "headline": {
+          "ko": "나만의 집중 리듬을\n한눈에",
+          "en": "See your\nfocus rhythm"
+        },
+        "screenshot": "/screenshots/android/phone/{locale}/05.png",
+        "inverted": true
+      }
+    ],
+    "ipad": [
+      {
+        "id": "ipad-focus",
+        "layout": "hero",
+        "label": {
+          "ko": "몰두 타이머",
+          "en": "FOCUS TIMER"
+        },
+        "headline": {
+          "ko": "넓은 화면에서\n바로 몰두 시작",
+          "en": "Start focus\non the big screen"
+        },
+        "screenshot": "/screenshots/apple/ipad/{locale}/01.png"
+      },
+      {
+        "id": "ipad-break",
+        "layout": "device-bottom",
+        "label": {
+          "ko": "랜덤 휴식",
+          "en": "RANDOM BREAKS"
+        },
+        "headline": {
+          "ko": "집중과 휴식 범위를\n한눈에 설정",
+          "en": "Set your focus\nand break range"
+        },
+        "screenshot": "/screenshots/apple/ipad/{locale}/02.png"
+      },
+      {
+        "id": "ipad-social",
+        "layout": "device-top",
+        "label": {
+          "ko": "몰두스퀘어",
+          "en": "MOLDO SQUARE"
+        },
+        "headline": {
+          "ko": "함께 몰두하는\n더 넓은 스퀘어",
+          "en": "A bigger space\nto focus together"
+        },
+        "screenshot": "/screenshots/apple/ipad/{locale}/03.png",
+        "inverted": true,
+        "transforms": {
+          "device": {
+            "x": 392,
+            "y": 55,
+            "width": 1280,
+            "height": 1662
+          }
+        }
+      },
+      {
+        "id": "ipad-garden",
+        "layout": "hero",
+        "label": {
+          "ko": "집중 정원",
+          "en": "FOCUS GARDEN"
+        },
+        "headline": {
+          "ko": "몰두할수록\n자라는 나의 정원",
+          "en": "Grow your garden\nwith every focus"
+        },
+        "screenshot": "/screenshots/apple/ipad/{locale}/04.png"
+      },
+      {
+        "id": "ipad-records",
+        "layout": "device-bottom",
+        "label": {
+          "ko": "나의 기록",
+          "en": "MY RECORDS"
+        },
+        "headline": {
+          "ko": "집중 리듬을\n넓고 선명하게",
+          "en": "See your rhythm\nat a glance"
+        },
+        "screenshot": "/screenshots/apple/ipad/{locale}/05.png",
+        "inverted": true
+      }
+    ],
+    "android-7": [],
+    "android-10": [],
+    "feature-graphic": []
+  },
+  "crossScreenMockupsByDevice": {
+    "iphone": [],
+    "ipad": [],
+    "android": [],
+    "android-7": [],
+    "android-10": [],
+    "feature-graphic": []
+  }
+}
