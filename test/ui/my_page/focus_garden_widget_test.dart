@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:easy_localization/easy_localization.dart';
@@ -32,7 +34,10 @@ void main() {
 
   tearDown(() => Hive.close());
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(
+    WidgetTester tester, {
+    AssetLoader labels = const _GardenLabels(),
+  }) async {
     addTearDown(AppToast.dismiss);
     tester.view.physicalSize = const Size(560, 1600);
     tester.view.devicePixelRatio = 1;
@@ -43,7 +48,7 @@ void main() {
         supportedLocales: const [Locale('ko')],
         path: 'assets/translations',
         startLocale: const Locale('ko'),
-        assetLoader: const _GardenLabels(),
+        assetLoader: labels,
         child: Builder(
           builder: (context) => MaterialApp(
             locale: context.locale,
@@ -96,6 +101,19 @@ void main() {
     expect(box.get('unlocked_themes'), ['default', 'cyber']);
     expect(box.get('avatar_owned_items_v1'), ['head_beanie']);
     expect(server.updates, isEmpty);
+  });
+
+  testWidgets('미션 버튼에 적힌 만큼 젬을 받는다', (tester) async {
+    await box.putAll({'moldo_gems': 100, 'quest_progress_2': 1});
+    await open(tester, labels: const _ShippedClaimLabel());
+
+    final claim = find.textContaining('보상 획득');
+    final shown = RegExp(r'\+(\d+)')
+        .firstMatch(tester.widget<Text>(claim).data!)!
+        .group(1)!;
+    await tap(tester, claim);
+
+    expect(box.get('moldo_gems'), 100 + int.parse(shown));
   });
 
   testWidgets('집중 정산 뒤 정원을 다시 열지 않아도 젬과 미션이 바뀐다', (tester) async {
@@ -178,6 +196,22 @@ final class _NoAdmin implements AvatarAdminAccessProvider {
 
   @override
   Future<bool> hasAllAccess() async => false;
+}
+
+/// 보상 버튼 문구만 앱이 싣는 것을 쓴다.
+class _ShippedClaimLabel extends AssetLoader {
+  const _ShippedClaimLabel();
+
+  @override
+  Future<Map<String, dynamic>> load(String path, Locale locale) async {
+    final labels = await const _GardenLabels().load(path, locale);
+    final shipped = jsonDecode(
+      File('assets/translations/ko.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    (labels['garden'] as Map)['quest_claim'] =
+        (shipped['garden'] as Map)['quest_claim'];
+    return labels;
+  }
 }
 
 class _GardenLabels extends AssetLoader {
