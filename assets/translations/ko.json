@@ -20,7 +20,8 @@
     "total_focus": "총 몰입 시간",
     "avg_achievement": "평균 달성률",
     "accumulated_days": "학습 누적일",
-    "focus_trend": "최근 몰입 추이 및 집중도 평가",
+    "calendar_week": "이번 주",
+    "calendar_month": "이번 달",
     "goldilocks_analysis": "골디락스 몰입-휴식 AI 분석",
     "timeline": "세션 타임라인 기록",
     "logout": "로그아웃",
@@ -70,7 +71,6 @@
     "minutes_unit": "{}분",
     "seconds_unit": "{}초",
     "days_unit": "일",
-    "trend_tooltip": "{}\n{}분 집중",
     "unregister_failed": "탈퇴를 완료하지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요."
   },
   "timer": {
