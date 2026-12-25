@@ -2,6 +2,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moldo/timer/reward_engine.dart';
 
 void main() {
+  test('저장된 레벨과 EXP를 누적 EXP로 되돌린다', () {
+    for (final total in const [
+      0,
+      100,
+      359,
+      360,
+      1199,
+      1200,
+      3000,
+      5999,
+      6000
+    ]) {
+      final progress = RewardEngine.levelProgress(total);
+      expect(
+        RewardEngine.totalExpFor(progress.level, progress.exp),
+        total,
+        reason: '누적 $total',
+      );
+    }
+    expect(RewardEngine.totalExpFor(12, 0), 6000);
+  });
+
   group('RewardEngine 목표 젬', () {
     test('목표 크기 경계마다 올바른 만점 젬을 선택한다', () {
       expect(RewardEngine.bandForTarget(900).fullGems, 20);

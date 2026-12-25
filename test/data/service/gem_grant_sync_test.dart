@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/data/service/gem_grant_sync.dart';
+import 'package:moldo/data/service/profile_restore.dart';
 
 void main() {
   late Directory directory;
@@ -43,6 +44,21 @@ void main() {
     expect(result, isNull);
     expect(box.get('moldo_gems'), 15);
     expect(acked, [1]);
+  });
+
+  test('서버 프로필을 읽기 전에는 반영하지도 확인하지도 않는다', () async {
+    await rememberServerProfileState(box);
+    final acked = <int>[];
+
+    final result = await applyGemGrants(
+      box: box,
+      grants: const [reward],
+      ack: (ids) async => acked.addAll(ids),
+    );
+
+    expect(result, isNull);
+    expect(box.get('moldo_gems'), 10);
+    expect(acked, isEmpty);
   });
 
   test('벌금은 잔액을 0 아래로 내리지 않는다', () async {

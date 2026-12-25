@@ -4,6 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/streak.dart';
 
@@ -54,10 +55,12 @@ class MyPageViewModel {
   Future<void> updateNickname(String nickname) async {
     final normalized = nickname.trim();
     final uid = getUserUid();
-    await (_socialServiceFactory?.call() ?? SocialServiceFactory.create())
-        .updateUserProfile(uid, nickname: normalized);
-
     final box = await Hive.openBox<dynamic>('settings_$uid');
+    // 서버 프로필을 읽기 전에는 기기에만 두고, 첫 동기화가 함께 올린다.
+    if (!isServerProfileUnread(box)) {
+      await (_socialServiceFactory?.call() ?? SocialServiceFactory.create())
+          .updateUserProfile(uid, nickname: normalized);
+    }
     await box.put('nickname', normalized);
     IosHomeWidgetService.requestSyncForUser(
       uid: uid,

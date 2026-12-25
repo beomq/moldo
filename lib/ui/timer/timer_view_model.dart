@@ -11,6 +11,7 @@ import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/model/weekly_routine.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/data/model/session_config.dart';
 import 'package:moldo/timer/timer_catch_up.dart';
 import 'package:moldo/timer/timer_engine.dart';
@@ -114,7 +115,9 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   int currentStreak = 0;
   String currentTheme = 'default';
 
-  TimerViewModel({DateTime Function()? now}) : _now = now ?? DateTime.now {
+  TimerViewModel({DateTime Function()? now, SocialService? socialService})
+      : _now = now ?? DateTime.now,
+        _socialService = socialService {
     WidgetsBinding.instance.addObserver(this);
     _notificationManager.init();
     // 최근 타이머 설정까지 읽어야 저장된 세션을 덮어쓰지 않고 이어갈 수 있다.
@@ -122,6 +125,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   late final Future<void> ready;
+  final SocialService? _socialService;
 
   Future<void> loadSettings() async {
     // 집중이 끝나는 순간 기다리지 않고 목표 달성을 판단할 수 있게 열어 둔다.
@@ -242,8 +246,11 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> updateStreakOnSuccess(String day) async {
     final box = await Hive.openBox('settings_${getUserUid()}');
     final streak = extendStreak(_readStreak(box), day: day);
-    await box.put('current_streak', streak.count);
-    await box.put('last_success_date', streak.lastDay);
+    // 두 값은 함께 읽히므로 한 번에 쓴다.
+    await box.putAll({
+      'current_streak': streak.count,
+      'last_success_date': streak.lastDay,
+    });
   }
 
   Streak _readStreak(Box<dynamic> box) => (
@@ -689,8 +696,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     await updateStreakOnSuccess(rewardDay);
     await box.put('profile_sync_outbox_v1', {
       'gems': box.get('moldo_gems', defaultValue: 0) as int,
-      'exp': reward.newExp,
-      'level': reward.newLevel,
+      'exp': box.get('garden_exp') as int,
+      'level': box.get('garden_level') as int,
       'streak': box.get('current_streak', defaultValue: 0) as int,
       'lastSuccessDate': box.get('last_success_date') as String?,
     });
@@ -712,6 +719,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     return reward;
   }
 
+  /// 대기 중인 진행 상황을 올린다. 다른 동기화를 미뤄야 할 때만 false다.
   Future<bool> drainProfileSyncOutbox() async {
     final operation =
         _profileSyncTail.then((_) => _drainProfileSyncOutboxNow());
@@ -723,18 +731,22 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<bool> _drainProfileSyncOutboxNow() async {
-    final box = await Hive.openBox('settings_${getUserUid()}');
+    final uid = getUserUid();
+    final box = await Hive.openBox('settings_$uid');
     final raw = box.get('profile_sync_outbox_v1');
-    if (raw is! Map) return true;
+    // 서버 프로필을 읽기 전이면 남겨 둔다. 출석 같은 다른 동기화는 막지 않는다.
+    if (raw is! Map || isServerProfileUnread(box)) return true;
+    // 대기열은 보낼 것이 있다는 표시다. 그 뒤에 서버 기록을 더하거나 젬을 썼을
+    // 수 있으므로 값은 보내는 시점의 저장소에서 읽는다.
     final payload = Map<dynamic, dynamic>.from(raw);
     try {
       await _getSocialService().updateUserProfile(
-        getUserUid(),
-        gems: payload['gems'] as int,
-        exp: payload['exp'] as int,
-        level: payload['level'] as int,
-        streak: payload['streak'] as int,
-        lastSuccessDate: payload['lastSuccessDate'] as String?,
+        uid,
+        gems: box.get('moldo_gems', defaultValue: 0) as int,
+        exp: box.get('garden_exp', defaultValue: 0) as int,
+        level: box.get('garden_level', defaultValue: 1) as int,
+        streak: box.get('current_streak', defaultValue: 0) as int,
+        lastSuccessDate: box.get('last_success_date') as String?,
       );
       final latest = box.get('profile_sync_outbox_v1');
       if (latest is Map && _sameScalarMap(latest, payload)) {
@@ -1265,6 +1277,6 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   SocialService _getSocialService() {
-    return SocialServiceFactory.create();
+    return _socialService ?? SocialServiceFactory.create();
   }
 }

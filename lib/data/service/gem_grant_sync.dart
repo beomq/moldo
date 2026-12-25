@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
+import 'package:moldo/data/service/profile_restore.dart';
 
 /// 서버가 기록한 젬 지급(양수) 또는 벌금(음수) 한 건.
 class GemGrant {
@@ -21,12 +22,14 @@ const appliedGemGrantsKey = 'applied_gem_grants_v1';
 ///
 /// 반영한 ID를 잔액과 같은 쓰기로 저장하므로, 서버 확인([ack]) 전에 앱이
 /// 꺼져도 다음 실행에서 중복 지급되지 않는다. 바뀐 것이 없으면 null.
+///
+/// 서버 프로필을 읽기 전에는 잔액을 올릴 수 없으므로 지급 내역을 그대로 둔다.
 Future<int?> applyGemGrants({
   required Box<dynamic> box,
   required List<GemGrant> grants,
   required Future<void> Function(List<int> ids) ack,
 }) async {
-  if (grants.isEmpty) return null;
+  if (grants.isEmpty || isServerProfileUnread(box)) return null;
   final applied = <int>{
     ...(box.get(appliedGemGrantsKey) as Iterable? ?? const []).cast<int>(),
   };

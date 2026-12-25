@@ -19,6 +19,32 @@ void main() {
     service = SupabaseSocialService(backend: backend);
   });
 
+  test('조회 도중 계정이 바뀌면 지난 응답과 지난 계정의 쓰기를 거부한다', () async {
+    final response = Completer<Map<String, dynamic>>();
+    backend.results['get_my_profile'] = response.future;
+    final read = service.getUserProfile('u');
+    expect(backend.calls.single.$1, 'get_my_profile');
+    backend.currentUid = 'other';
+    response.complete({'gems': 3});
+    await expectLater(read, throwsA(isA<SocialException>()));
+    await expectLater(service.updateUserProfile('u', gems: 3),
+        throwsA(isA<SocialException>()));
+    expect(backend.calls, hasLength(1));
+  });
+
+  test('복원 직후 적립한 값을 앞선 쓰기보다 나중에 전송한다', () async {
+    final first = Completer<void>();
+    backend.results['update_my_profile'] = first.future;
+    final restore = service.updateUserProfile('u', gems: 1000);
+    final reward = service.updateUserProfile('u', gems: 1020);
+    await backend.firstCall.future.timeout(const Duration(seconds: 5));
+    expect(backend.calls, hasLength(1));
+    first.complete();
+    await Future.wait([restore, reward]);
+    expect(backend.calls.map((call) => (call.$2['p_updates'] as Map)['gems']),
+        [1000, 1020]);
+  });
+
   test('모든 RPC 호출이 마이그레이션의 함수 이름과 인자에 일치한다', () async {
     final temp = await Directory.systemTemp.createTemp('rpc_contract_');
     Hive.init(temp.path);
@@ -231,6 +257,9 @@ MateStatus _status({DateTime? startTime}) => MateStatus(
     );
 
 class _FakeBackend implements SocialBackend {
+  @override
+  String currentUid = 'u';
+  final firstCall = Completer<void>();
   final calls = <(String, Map<String, dynamic>)>[];
   final results = <String, dynamic>{};
   final errors = <String, Object>{};
@@ -239,6 +268,7 @@ class _FakeBackend implements SocialBackend {
   @override
   Future<dynamic> rpc(String function, Map<String, dynamic> params) async {
     calls.add((function, params));
+    if (!firstCall.isCompleted) firstCall.complete();
     if (errors[function] case final error?) throw error;
     return results[function];
   }

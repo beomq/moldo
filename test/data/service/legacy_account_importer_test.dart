@@ -5,6 +5,7 @@ import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/service/legacy_account_importer.dart';
+import 'package:moldo/data/service/profile_restore.dart';
 
 const _firebaseUid = 'AbCdEfGhIjKlMnOpQrStUvWxYz12';
 const _uid = '00000000-0000-4000-8000-00000000000a';
@@ -61,6 +62,9 @@ void main() {
         [const Duration(minutes: 25), const Duration(minutes: 5)]);
     final settings = await Hive.openBox<dynamic>('settings_$_uid');
     expect(settings.get('nickname'), '가온');
+    // 가져온 값도 서버 프로필을 읽은 뒤에 올린다.
+    await rememberServerProfileState(settings);
+    expect(isServerProfileUnread(settings), isTrue);
     expect((settings.get('profile_sync_outbox_v1') as Map)['gems'], 120);
     expect(settings.containsKey('attendance_outbox_v1_s1'), isFalse);
     expect(settings.containsKey('group_focus_seconds_2026-12-21'), isFalse);

@@ -230,6 +230,14 @@ class RewardEngine {
     return LevelProgress(level: 1, exp: max(0, totalExp));
   }
 
+  /// [levelProgress]의 반대. 서버에 저장된 레벨과 EXP를 누적 EXP로 되돌린다.
+  static int totalExpFor(int level, int exp) {
+    const floors = [0, 360, 1200, 3000, 6000];
+    final step = level.clamp(1, floors.length);
+    return floors[step - 1] + (step == floors.length ? 0 : max(0, exp));
+  }
+
+  /// 레벨마다 100씩 세던 예전 기록을 누적 EXP로 환산한다.
   static int bootstrapTotalExp(int level, int exp) {
     switch (level.clamp(1, 5)) {
       case 1:
