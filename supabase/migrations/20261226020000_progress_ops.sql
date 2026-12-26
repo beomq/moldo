@@ -107,12 +107,29 @@ begin
     level = private.level_of(v_total),
     exp = case when private.level_of(v_total) >= 5 then 0
       else v_total - (private.level_floors())[private.level_of(v_total)] end,
-    streak = case when p_last_day is not null
-        and (last_success_date is null or p_last_day > last_success_date::date)
-      then greatest(coalesce(p_streak, 0), 0) else streak end,
+    streak = case
+      when p_last_day is null then streak
+      when last_success_date is null or p_last_day > last_success_date::date
+        then greatest(coalesce(p_streak, 0), 0)
+      -- 같은 날까지의 기록이면 더 긴 쪽이 맞다.
+      when p_last_day = last_success_date::date
+        then greatest(streak, coalesce(p_streak, 0))
+      else streak end,
     last_success_date = greatest(last_success_date::date, p_last_day)
   where id = p_uid;
 end $$;
+
+-- 증감을 받는 앱은 레벨을 따로 보내지 않으므로 모임에 보이는 값도 여기서 맞춘다.
+create function private.show_level() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.mates set avatar_level = new.level, updated_at = now()
+  where uid = new.id;
+  return null;
+end $$;
+create trigger show_level after update of level on public.profiles
+  for each row when (new.level is distinct from old.level)
+  execute function private.show_level();
 
 create function public.apply_progress(
   p_op_id text, p_gems integer, p_exp integer, p_earned_day date,
@@ -276,8 +293,8 @@ revoke all on table public.progress_ops, public.focus_days, public.legacy_import
 revoke all on function private.level_floors(), private.total_exp(integer, integer),
   private.level_of(integer), private.add_focus_day(uuid, date),
   private.progress_of(uuid),
-  private.raise_progress(uuid, integer, integer, integer, integer, date)
-  from public, anon, authenticated;
+  private.raise_progress(uuid, integer, integer, integer, integer, date),
+  private.show_level() from public, anon, authenticated;
 revoke all on function
   public.start_progress_ledger(text, integer, integer, integer, integer, date),
   public.apply_progress(text, integer, integer, date, date),

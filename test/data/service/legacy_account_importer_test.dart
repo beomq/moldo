@@ -75,6 +75,20 @@ void main() {
     expect(original.length, 2);
   });
 
+  test('옛 눈금의 경험치는 지금 눈금으로 바꿔 담는다', () async {
+    final found = (await importer.findCandidates(_uid)).single;
+    final legacy = await Hive.openBox<dynamic>('settings_${found.id}');
+    await legacy.putAll({'garden_level': 2, 'garden_exp': 200});
+    await legacy.close();
+
+    await importer.importInto(uid: _uid, legacyId: found.id);
+
+    final settings = await Hive.openBox<dynamic>('settings_$_uid');
+    final imported = settings.get('legacy_import_v1') as Map;
+    // 옛 2레벨 200/250은 누적 1032, 지금 눈금의 2레벨 672다.
+    expect((imported['level'], imported['exp']), (2, 672));
+  });
+
   test('한 계정이 가져간 기록은 다른 계정에 다시 보이지 않는다', () async {
     final found = (await importer.findCandidates(_uid)).single;
     await importer.importInto(uid: _uid, legacyId: found.id);

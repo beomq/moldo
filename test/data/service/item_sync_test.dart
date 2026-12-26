@@ -242,6 +242,20 @@ void main() {
     expect(box.get(AvatarShopRepository.gemsKey), 50);
   });
 
+  test('장부가 없던 기기도 서버를 따를 때 누적 경험치를 함께 적는다', () async {
+    final server = _Server(gems: 100)
+      ..ledger = true
+      ..level = 2
+      ..exp = 200;
+    await box.put(progressLedgerKey, true);
+    await earn(0);
+
+    await syncProgress(box, server.call);
+
+    final ledger = box.get(RewardLedgerRepository.ledgerKey) as Map?;
+    expect(ledger?['totalExp'], 360 + 210);
+  });
+
   group('쓰는 도중 앱이 꺼졌다가 다시 켜져도', () {
     late Directory dir;
     late File file;

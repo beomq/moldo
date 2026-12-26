@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/data/service/gem_grant_sync.dart';
 import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
@@ -98,10 +99,23 @@ Future<void> _startLedger(Box<dynamic> box, ItemCall call) async {
     pendingPurchasesKey: _pending(box)
         .where((entry) => !counted.contains(entry['opId']))
         .toList(),
+    if (result['first'] == true) uploadedGemGrantsKey: start['grants'] ?? [],
     progressLedgerKey: true,
   });
   await box.delete(_ledgerStartKey);
   await followServer(box, result);
+}
+
+/// 저장된 경험치를 지금 눈금으로 읽는다. 누적 경험치가 없는 기록은 예전
+/// 눈금이라, 정산할 때와 같이 환산한다.
+LevelProgress storedProgress(Box<dynamic> box) {
+  final ledger = box.get(RewardLedgerRepository.ledgerKey);
+  final total = (ledger is Map ? ledger['totalExp'] as int? : null) ??
+      RewardEngine.bootstrapTotalExp(
+        box.get(RewardLedgerRepository.levelKey, defaultValue: 1) as int,
+        box.get(RewardLedgerRepository.expKey, defaultValue: 0) as int,
+      );
+  return RewardEngine.levelProgress(total);
 }
 
 /// 지금 기기의 값. 아직 보내지 않은 구매는 서버가 따로 빼므로 그 값을 되돌려
@@ -112,15 +126,10 @@ Map<String, dynamic> _baseline(Box<dynamic> box) {
   for (final entry in pending) {
     if (_isPurchase(entry)) gems += _price(entry['itemId']!);
   }
-  // 누적 경험치가 없는 기록은 예전 눈금이라, 정산할 때와 같이 환산한다.
-  final ledger = box.get(RewardLedgerRepository.ledgerKey);
-  final total = (ledger is Map ? ledger['totalExp'] as int? : null) ??
-      RewardEngine.bootstrapTotalExp(
-        box.get(RewardLedgerRepository.levelKey, defaultValue: 1) as int,
-        box.get(RewardLedgerRepository.expKey, defaultValue: 0) as int,
-      );
-  final progress = RewardEngine.levelProgress(total);
+  final progress = storedProgress(box);
   return {
+    // 이 값에 이미 든 서버 지급.
+    'grants': [...box.get(appliedGemGrantsKey) as Iterable? ?? const []],
     'counted': [
       for (final entry in pending)
         if (!_isPurchase(entry)) entry['opId'],
@@ -202,16 +211,15 @@ Future<void> followServer(
     final progress = RewardEngine.levelProgress(total);
     updates[RewardLedgerRepository.levelKey] = progress.level;
     updates[RewardLedgerRepository.expKey] = progress.exp;
-    final ledger = box.get(RewardLedgerRepository.ledgerKey);
-    if (ledger is Map) {
-      updates[RewardLedgerRepository.ledgerKey] = {
-        ...ledger,
-        // 서버는 최고 레벨 위의 누적은 모른다.
-        'totalExp': progress.level == 5
-            ? max(total, ledger['totalExp'] as int? ?? 0)
-            : total,
-      };
-    }
+    // 장부가 없던 기기도 누적을 적어야 다음 정산이 예전 눈금으로 읽지 않는다.
+    final ledger = box.get(RewardLedgerRepository.ledgerKey) as Map?;
+    updates[RewardLedgerRepository.ledgerKey] = {
+      ...?ledger,
+      // 서버는 최고 레벨 위의 누적은 모른다.
+      'totalExp': progress.level == 5
+          ? max(total, ledger?['totalExp'] as int? ?? 0)
+          : total,
+    };
   }
   if (server['streak'] case final int streak when streak > 0) {
     updates['current_streak'] = streak;

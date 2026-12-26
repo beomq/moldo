@@ -293,6 +293,9 @@ class SupabaseSocialService implements SocialService {
       _checkProfileUser(uid);
       // 밀린 구매를 먼저 보내야 서버에서 젬이 두 번 빠지지 않는다.
       const progress = ['gems', 'exp', 'level', 'streak', 'lastSuccessDate'];
+      // 이번에 올리는 젬에 든 서버 지급.
+      Box<dynamic>? uploading;
+      List<dynamic>? grants;
       if (progress.any(updates.containsKey) &&
           Hive.isBoxOpen('settings_$uid')) {
         final box = Hive.box<dynamic>('settings_$uid');
@@ -302,10 +305,15 @@ class SupabaseSocialService implements SocialService {
           progress.forEach(updates.remove);
         } else if (!wasLedger && gems != null) {
           updates['gems'] = box.get(AvatarShopRepository.gemsKey) ?? gems;
+          uploading = box;
+          grants = [...box.get(appliedGemGrantsKey) as Iterable? ?? const []];
         }
       }
       if (updates.isEmpty) return;
+      // 앞의 동기화를 기다리는 동안 계정이 바뀌었을 수 있다.
+      _checkProfileUser(uid);
       await _call('update_my_profile', {'p_updates': updates});
+      await uploading?.put(uploadedGemGrantsKey, grants);
     });
     _profileTail = operation.then<void>((_) {}, onError: (_, __) {});
     await operation;
@@ -353,11 +361,12 @@ class SupabaseSocialService implements SocialService {
       await syncProgress(box, _callAs(uid));
       if (box.get(progressLedgerKey) == true) {
         final ids = [for (final item in pending) (item as Map)['id'] as int];
-        // 장부 전에 기기에서 더하고 확인만 못 한 지급은 다시 더하지 않는다.
-        final applied =
-            (box.get(appliedGemGrantsKey) as Iterable? ?? const []).toSet();
-        final known = ids.where(applied.contains).toList();
-        final fresh = ids.where((id) => !applied.contains(id)).toList();
+        // 장부 전에 기기에서 더해 서버에도 올라간 지급은 확인만 한다. 올리지
+        // 못한 것은 서버가 더한다.
+        final uploaded =
+            (box.get(uploadedGemGrantsKey) as Iterable? ?? const []).toSet();
+        final known = ids.where(uploaded.contains).toList();
+        final fresh = ids.where((id) => !uploaded.contains(id)).toList();
         if (known.isNotEmpty) await _call('ack_gem_grants', {'p_ids': known});
         // 지급의 답을 잃었을 수 있어, 새 지급이 없어도 불러 잔액을 따른다.
         final total = await _call('ack_and_apply_grants', {'p_ids': fresh});

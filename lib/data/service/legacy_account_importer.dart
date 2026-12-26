@@ -130,6 +130,7 @@ class LegacyAccountImporter {
     await routines.putAll(legacyRoutines.toMap());
 
     final legacySettings = await Hive.openBox<dynamic>('settings_$legacyId');
+    final progress = storedProgress(legacySettings);
     await settings.putAll({
       for (final entry in legacySettings.toMap().entries)
         if (!_isSkipped(entry.key)) entry.key: entry.value,
@@ -138,8 +139,8 @@ class LegacyAccountImporter {
       // 서버가 증감만 받게 되면 값을 올리는 대신 이것을 계정당 한 번 옮긴다.
       legacyImportKey: {
         'gems': legacySettings.get('moldo_gems', defaultValue: 0) as int,
-        'exp': legacySettings.get('garden_exp', defaultValue: 0) as int,
-        'level': legacySettings.get('garden_level', defaultValue: 1) as int,
+        'exp': progress.exp,
+        'level': progress.level,
         'streak': legacySettings.get('current_streak', defaultValue: 0) as int,
         'lastSuccessDate': legacySettings.get('last_success_date') as String?,
       },

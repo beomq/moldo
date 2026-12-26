@@ -494,6 +494,27 @@ test('옮긴 계정의 젬과 경험치는 증분으로만 바뀐다', async () 
   assert.deepEqual(await got(B), [7, 7, 1, '새이름']);
 });
 
+test('마지막 성공일이 같으면 더 긴 연속일을 남긴다', async () => {
+  await rpc(A, 'update_my_profile', { p_updates: { streak: 2, lastSuccessDate: await day(0) } });
+  const got = await rpc(A, 'start_progress_ledger', {
+    p_op_id: 'phone', p_gems: 0, p_exp: 0, p_level: 1, p_streak: 5, p_last_day: await day(0) });
+  assert.equal(got.streak, 5);
+});
+
+test('증감과 가져오기로 오른 레벨은 모임에 보이는 값에도 적는다', async () => {
+  const shown = async (uid) =>
+    (await as(uid, 'select avatar_level from public.mates where uid = auth.uid()'))[0].avatar_level;
+  for (const uid of [A, B]) {
+    await rpc(uid, 'update_my_profile', { p_updates: { nickname: '모임원', level: 1 } });
+  }
+  for (const offset of [-1, 0]) {
+    await apply(A, 'e' + offset, { exp: 240, earned: await day(offset) });
+  }
+  await rpc(B, 'import_legacy_progress', {
+    p_gems: 0, p_exp: 0, p_level: 3, p_streak: 0 });
+  assert.deepEqual([await shown(A), await shown(B)], [2, 3]);
+});
+
 test('서버의 레벨 표는 앱의 것과 같다', async () => {
   const sql = readFileSync(new URL('20261226020000_progress_ops.sql', migrations), 'utf8');
   const app = readFileSync(new URL('../../lib/timer/reward_engine.dart', migrations), 'utf8');
