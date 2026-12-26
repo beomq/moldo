@@ -557,58 +557,28 @@ class _TimerScreenState extends State<TimerScreen> {
         : context.tr('session_start.resting');
     final uid = currentUserUid;
 
-    // 오늘 누적 공부 분 구하기
-    int todayFocusMinutes = 0;
-    try {
-      final todayStr = DateTime.now().toIso8601String().substring(0, 10);
-      final todayData = UserSession.studies.values.firstWhere(
-        (d) => d.date == todayStr,
-        orElse: () => StudyData(
-          date: todayStr,
-          totalStudyTime: '00:00:00',
-          targetedStudyTime: '00:00:00',
-          totalBreakTime: '00:00:00',
-          studyAndBreakTime: [],
-        ),
-      );
-      final parts = todayData.totalStudyTime.split(':');
-      final hours = int.tryParse(parts[0]) ?? 0;
-      final minutes = int.tryParse(parts[1]) ?? 0;
-      todayFocusMinutes = hours * 60 + minutes;
-    } catch (_) {}
-
-    // 최근 7일 잔디 구하기
-    List<int> weeklyGardenData = [0, 0, 0, 0, 0, 0, 0];
-    final weeklyFocusMinutes = [0, 0, 0, 0, 0, 0, 0];
-    try {
-      for (int i = 0; i < 7; i++) {
-        final dateStr = DateTime.now()
-            .subtract(Duration(days: 6 - i))
-            .toIso8601String()
-            .substring(0, 10);
-        final dayData = UserSession.studies.values.firstWhere(
-          (d) => d.date == dateStr,
-          orElse: () => StudyData(
-            date: dateStr,
-            totalStudyTime: '00:00:00',
-            targetedStudyTime: '00:00:00',
-            totalBreakTime: '00:00:00',
-            studyAndBreakTime: [],
-          ),
-        );
-        final parts = dayData.totalStudyTime.split(':');
-        final hours = int.tryParse(parts[0]) ?? 0;
-        final minutes = int.tryParse(parts[1]) ?? 0;
-        final totalMin = hours * 60 + minutes;
-
-        int intensity = (totalMin / 30).floor();
-        if (intensity > 4) intensity = 4;
-        weeklyGardenData[i] = intensity;
-        weeklyFocusMinutes[i] = totalMin;
-      }
-    } catch (_) {}
-
-    final todayKey = DateTime.now().toIso8601String().substring(0, 10);
+    // 같은 날의 기록은 초까지 합친 다음 분으로 바꾼다. 달력 날짜를 써서
+    // 일광 절약 시간이 바뀌어도 최근 7일에 같은 날이 두 번 들어가지 않게 한다.
+    final now = DateTime.now();
+    final focusByDay = {
+      for (var ago = 6; ago >= 0; ago--)
+        _viewModel.formatDate(DateTime(now.year, now.month, now.day - ago)):
+            Duration.zero,
+    };
+    for (final record in UserSession.studies.values) {
+      final total = focusByDay[record.date];
+      if (total == null) continue;
+      final focused = tryParseStudyDuration(record.totalStudyTime);
+      if (focused == null || focused.isNegative) continue;
+      focusByDay[record.date] = total + focused;
+    }
+    final weeklyFocusMinutes = [
+      for (final day in focusByDay.values) day.inMinutes,
+    ];
+    final weeklyGardenData = [
+      for (final minutes in weeklyFocusMinutes) (minutes ~/ 30).clamp(0, 4),
+    ];
+    final todayKey = focusByDay.keys.last;
     final settingsBox = await Hive.openBox('settings_$uid');
     final nickname = settingsBox.get(
       'nickname',
@@ -632,7 +602,7 @@ class _TimerScreenState extends State<TimerScreen> {
       category: category ?? '기타',
       isFocusing: isFocusing,
       startTime: DateTime.now(),
-      todayFocusMinutes: todayFocusMinutes,
+      todayFocusMinutes: weeklyFocusMinutes.last,
       weeklyGardenData: weeklyGardenData,
       weeklyFocusMinutes: weeklyFocusMinutes,
       reactionCount: 0,

@@ -10,13 +10,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/app_localizations.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/theme/app_theme.dart';
+import 'package:moldo/core/user_session.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
+import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/ui/timer/timer_screen.dart';
 
 void main() {
-  testWidgets('휴식으로 넘어가면 모임에 휴식 중, 다시 집중하면 집중 중으로 알린다', (tester) async {
+  testWidgets('모임에 오늘과 주간 집중 합계를 보내고 휴식과 집중 상태를 구분한다', (tester) async {
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     for (final name in [
       'dexterous.com/flutter/local_notifications',
@@ -38,14 +40,37 @@ void main() {
     await Hive.openBox<dynamic>('settings_$uid', bytes: Uint8List(0));
     await Hive.openBox<StudyData>(uid, bytes: Uint8List(0));
     await Hive.openBox<dynamic>('weekly_routines_$uid', bytes: Uint8List(0));
+    await UserSession.open(uid);
+    final today = DateTime.now();
+    Future<void> record(int daysAgo, Duration focus) async {
+      final day = DateTime(today.year, today.month, today.day - daysAgo);
+      await UserSession.studies.add(StudyData(
+        date: day.toIso8601String().substring(0, 10),
+        totalStudyTime: focus.toString(),
+        targetedStudyTime: '1:00:00.000000',
+        totalBreakTime: '0:00:00.000000',
+        studyAndBreakTime: const [],
+      ));
+    }
+
+    // 가져온 기록에는 같은 날짜가 여러 번 있을 수 있다.
+    await record(
+        0, const Duration(minutes: 14, seconds: 45, milliseconds: 500));
+    await record(
+        0, const Duration(minutes: 15, seconds: 14, milliseconds: 500));
+    await record(6, const Duration(minutes: 130));
+    await record(7, const Duration(minutes: 20));
+
     // 모의 모임 서비스는 만들 때 반복 타이머를 걸어서, 가짜 시간 밖에서 만든다.
     final service =
         (await tester.runAsync(() async => SocialServiceFactory.create()))!;
     var shared = '';
+    MateStatus? status;
     DateTime? startedAt;
     final watch = service.getGroupMembersStatusStream([uid]).listen((mates) {
       if (mates.isEmpty) return;
       shared = mates.single.timerState;
+      status = mates.single;
       startedAt = mates.single.currentSessionStartTime;
     });
     addTearDown(watch.cancel);
@@ -88,6 +113,10 @@ void main() {
     await tap('바로 시작');
     if (find.text('알림 없이 시작').evaluate().isNotEmpty) await tap('알림 없이 시작');
     expect(shared, 'focusing');
+
+    expect(status?.todayFocusMinutes, 30);
+    expect(status?.weeklyFocusMinutes, [130, 0, 0, 0, 0, 0, 30]);
+    expect(status?.weeklyGardenData, [4, 0, 0, 0, 0, 0, 1]);
 
     final app = tester.widget(find.byType(EasyLocalization));
     // 저장된 시각을 [ago]만큼 앞당겨 다시 열면, 그만큼 지난 뒤에 앱이 깨어난 것과 같다.
