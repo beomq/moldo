@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 에뮬레이터에서 E2E를 돌리고, 실패하면 까닭을 가려 E2E_RESULT 파일에 적는다.
-#   lost   테스트가 시작되기 전에 에뮬레이터나 연결이 사라졌다. 새 에뮬레이터로 한 번 더 해도 된다.
-#   failed 테스트가 시작됐거나 앱이 죽었다. 다시 하지 않는다.
+#   lost   앱을 시험하지 못했다. 에뮬레이터가 사라졌거나 앱에 닿지 못했다. 새 에뮬레이터로 한 번 더 한다.
+#   failed 테스트가 실패했거나, 앱이 죽었거나, 앱에 닿은 뒤에 멈췄다. 다시 하지 않는다.
+# 남는 틈: 앱이 켜지다가 기록 없이 한 번만 멈추면 두 번째에 통과한다. 경고와 logcat은 남는다.
 set -uo pipefail
 
 app=com.beomseok.moldo
@@ -29,10 +30,15 @@ echo "::group::logcat"
 grep -E "FATAL|AndroidRuntime|Fatal signal|lowmemorykiller|flutter|$app" "$device_log" | tail -n 200 || true
 echo "::endgroup::"
 
-has_died() { grep -qE "Process: $app|Fatal signal .*$app|ANR in $app" "$device_log"; }
-has_begun() { grep -qE "I/flutter .*[0-9]{2}:[0-9]{2} \+[0-9]+" "$log"; }
+# 네이티브로 죽은 줄에는 앱 이름의 뒤 15자만 남는다.
+has_died() {
+  grep -qE "Process: $app|>>> $app <<<|Process $app \(pid [0-9]+\) has died|lowmemorykiller: Kill '$app'|ANR in $app|Fatal signal .*\.beomseok\.moldo" "$device_log"
+}
+has_failed() { grep -qE "Some tests failed|Failure Details" "$log"; }
+has_reached() { grep -q "VMServiceFlutterDriver: Connected to Flutter application" "$log"; }
+is_alive() { [ "$(timeout 20s adb -s "$device" get-state 2>/dev/null)" = device ]; }
 
-if has_died || has_begun; then
+if has_died || has_failed || { is_alive && has_reached; }; then
   echo failed > "$result"
 fi
 echo "E2E: $(cat "$result")"
