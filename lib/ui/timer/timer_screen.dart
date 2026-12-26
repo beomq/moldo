@@ -878,7 +878,10 @@ class _TimerScreenState extends State<TimerScreen> {
         goals: result.goals,
         choice: choice,
       );
-      await _viewModel.saveSessionConfig(result.config);
+      await _viewModel.saveSessionConfig(
+        result.config,
+        rhythmFocusSeconds: result.rhythmFocusSeconds,
+      );
       if (choice.shouldPersist) {
         final box = await Hive.openBox('settings_$currentUserUid');
         await box.put('last_session_start_choice_v1', choice.toMap());

@@ -187,12 +187,16 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // SessionConfig 저장 및 반영
-  Future<void> saveSessionConfig(SessionConfig config) async {
-    lastSessionConfig = config;
+  Future<void> saveSessionConfig(
+    SessionConfig config, {
+    int? rhythmFocusSeconds,
+  }) async {
+    // 직접 입력한 시간은 이번 회차에만 쓰고 다음 시작에는 리듬을 쓴다.
+    lastSessionConfig = config.copyWith(focusSeconds: rhythmFocusSeconds);
     final box = await Hive.openBox('settings_${getUserUid()}');
     await box.put('last_session_config', lastSessionConfig!.toMap());
 
-    targetStudyTime = Duration(seconds: lastSessionConfig!.focusSeconds);
+    targetStudyTime = Duration(seconds: config.focusSeconds);
     minBreakTime = Duration(minutes: lastSessionConfig!.breakMin);
     maxBreakTime = Duration(minutes: lastSessionConfig!.breakMax);
     if (currentPhase == TimerPhase.idle) time = targetStudyTime;
@@ -294,6 +298,14 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     loadSettings();
   }
 
+  void _restoreFocusRhythm() {
+    final rhythm = lastSessionConfig;
+    if (activeSessionGoalIsOneTime && rhythm != null) {
+      targetStudyTime = Duration(seconds: rhythm.focusSeconds);
+    }
+    time = targetStudyTime;
+  }
+
   // 타이머 세션 초기화 (대기 상태로 롤백)
   void reset() {
     ++_timerGeneration;
@@ -304,7 +316,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     SentryService.addBreadcrumb(message: 'Timer reset', category: 'timer');
     _analytics.logTimerCancel(elapsedMinutes: getTotalStudyTime().inMinutes);
 
-    time = targetStudyTime;
+    _restoreFocusRhythm();
     breakTime = Duration.zero;
     currentBreakDuration = Duration.zero;
     hasFinishedTriggered = false;
@@ -721,7 +733,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(drainProfileSyncOutbox());
     await loadSettings();
     await scheduleRetentionNotification();
-    time = targetStudyTime;
+    _restoreFocusRhythm();
     breakTime = Duration.zero;
     currentBreakDuration = Duration.zero;
     studyAndBreakTime.clear();
