@@ -20,6 +20,8 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final _viewModel = SettingsViewModel();
   bool _isRealtimeNotiEnabled = true;
+  bool _isMorningReminderEnabled = true;
+  bool _isChangingMorningReminder = false;
   ThemeMode _themeMode = ThemeMode.system;
   String _appVersion = '';
 
@@ -27,6 +29,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _loadRealtimeNoti();
+    _loadMorningReminder();
     _loadAppVersion();
     _themeMode = _viewModel.currentThemeMode;
   }
@@ -35,6 +38,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final enabled = await _viewModel.isRealtimeNotificationEnabled();
     if (mounted) {
       setState(() => _isRealtimeNotiEnabled = enabled);
+    }
+  }
+
+  Future<void> _loadMorningReminder() async {
+    final enabled = await _viewModel.isMorningReminderEnabled();
+    if (mounted) {
+      setState(() => _isMorningReminderEnabled = enabled);
+    }
+  }
+
+  Future<void> _changeMorningReminder(bool value) async {
+    setState(() {
+      _isMorningReminderEnabled = value;
+      _isChangingMorningReminder = true;
+    });
+    String? problem;
+    try {
+      if (!await _viewModel.setMorningReminderEnabled(value)) {
+        problem = 'settings.morning_reminder_blocked';
+      }
+    } on Object catch (error) {
+      debugPrint('[MorningReminder] 설정 실패: $error');
+      problem = 'settings.morning_reminder_failed';
+      _isMorningReminderEnabled = !value;
+    }
+    if (!mounted) return;
+    setState(() => _isChangingMorningReminder = false);
+    if (problem != null) {
+      AppToast.show(context, context.tr(problem), type: AppToastType.error);
     }
   }
 
@@ -160,6 +192,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const SizedBox(height: SegaSpacing.xxs),
                     Text(
                       context.tr('settings.live_notification_desc'),
+                      style:
+                          SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+                    ),
+                    const SizedBox(height: SegaSpacing.sm),
+                    Row(
+                      children: [
+                        Icon(Icons.wb_sunny_rounded, color: c.cyan, size: 22),
+                        const SizedBox(width: SegaSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            context.tr('settings.morning_reminder_label'),
+                            style: SegaTextStyles.bodySmall.copyWith(
+                              color: c.heading,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: SegaSpacing.xs),
+                        Switch(
+                          key: const ValueKey('morning_reminder_switch'),
+                          value: _isMorningReminderEnabled,
+                          activeThumbColor: c.tertiaryBrand,
+                          activeTrackColor: c.brandSoft,
+                          inactiveThumbColor: c.gray,
+                          inactiveTrackColor: c.neutralPrimaryMedium,
+                          onChanged: _isChangingMorningReminder
+                              ? null
+                              : _changeMorningReminder,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: SegaSpacing.xxs),
+                    Text(
+                      context.tr('settings.morning_reminder_desc'),
                       style:
                           SegaTextStyles.caption.copyWith(color: c.bodySubtle),
                     ),

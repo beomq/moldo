@@ -23,6 +23,9 @@ import 'package:moldo/ui/widget/sega_dialog.dart';
 import 'package:moldo/ui/my_page/widget/avatar_preview.dart';
 import 'package:moldo/ui/my_page/widget/avatar_shop_dialog.dart';
 
+/// 일일 미션 하나를 마치고 받는 젬. 버튼 문구와 지급이 같은 값을 쓴다.
+const _questRewardGems = 15;
+
 class FocusGardenWidget extends StatefulWidget {
   const FocusGardenWidget({
     super.key,
@@ -169,10 +172,9 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
 
   // 퀘스트 완료 처리 보상 지급
   void _claimQuestReward(int questNum) {
-    int rewardGems = 15;
     int currentGems = _settingsBox.get('moldo_gems', defaultValue: 0) as int;
 
-    _settingsBox.put('moldo_gems', currentGems + rewardGems);
+    _settingsBox.put('moldo_gems', currentGems + _questRewardGems);
     _settingsBox.put('quest_claimed_$questNum', true);
 
     unawaited(_pushGems());
@@ -180,8 +182,8 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     AppToast.show(
       context,
       context.locale.languageCode == 'ko'
-          ? '미션 보상 💎 $rewardGems 획득 완료!'
-          : 'Claimed 💎 $rewardGems for daily quest!',
+          ? '미션 보상 💎 $_questRewardGems 획득 완료!'
+          : 'Claimed 💎 $_questRewardGems for daily quest!',
       type: AppToastType.success,
     );
   }
@@ -758,7 +760,10 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
             SegaButton(
               label: isClaimed
                   ? context.tr('garden.quest_claimed')
-                  : context.tr('garden.quest_claim'),
+                  : context.tr(
+                      'garden.quest_claim',
+                      args: ['$_questRewardGems'],
+                    ),
               variant:
                   isClaimed ? SegaButtonVariant.ghost : SegaButtonVariant.brand,
               size: SegaButtonSize.xs,

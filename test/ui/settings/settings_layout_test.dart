@@ -1,14 +1,18 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/core/app_localizations.dart';
+import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/ui/settings/settings_screen.dart';
 import 'package:moldo/ui/timer/widget/meditation_therapy_widget.dart';
+import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 void main() {
@@ -32,6 +36,17 @@ void main() {
     );
     tempDirectory = Directory.systemTemp.createTempSync('settings-layout-');
     Hive.init(tempDirectory.path);
+    // 알림 관리자는 초기화를 한 번만 해서, 테스트의 가짜 시간 밖에서 먼저 해 둔다.
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('dexterous.com/flutter/local_notifications'),
+      (call) async => true,
+    );
+    await NotificationManager().init();
+    // 화면 테스트의 가짜 시간 안에서는 파일 상자가 끝까지 열리지 않아 먼저 연다.
+    await Hive.openBox<dynamic>('settings_local_test_user',
+        bytes: Uint8List(0));
   });
 
   tearDownAll(() async {
@@ -63,7 +78,7 @@ void main() {
     expect(find.text('1.2.3 (45)', skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets('좁은 화면에서도 테라피 제목과 사운드 이름을 자르지 않는다', (tester) async {
+  testWidgets('좁은 화면에서도 테라피 제목을 자르지 않고 소리 없는 백색소음 탭은 없다', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -72,25 +87,123 @@ void main() {
 
     final title = tester.widget<Text>(find.text('집중력 테라피'));
     expect(title.overflow, isNot(TextOverflow.ellipsis));
-
-    await tester.tap(find.text('백색소음 플레이어'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.drag(find.byType(ListView), const Offset(-180, 0));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    final singingBowl = tester.widget<Text>(find.text('싱잉볼 명상'));
-    expect(singingBowl.maxLines, isNot(1));
-    expect(singingBowl.overflow, isNot(TextOverflow.ellipsis));
-    expect(
-      tester
-          .renderObject<RenderParagraph>(find.text('싱잉볼 명상'))
-          .didExceedMaxLines,
-      isFalse,
-    );
+    expect(find.text('백색소음 플레이어'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('영어 테마 버튼과 테라피 사운드 이름도 좁은 화면에 맞는다', (tester) async {
+  testWidgets('아침 알림을 끄면 저장하고 예약된 아침 알림을 취소한다', (tester) async {
+    final cancelled = <int>[];
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('dexterous.com/flutter/local_notifications'),
+      (call) async {
+        if (call.method == 'cancel') {
+          cancelled.add((call.arguments as Map)['id'] as int);
+        }
+        return true;
+      },
+    );
+    final box = Hive.box<dynamic>('settings_local_test_user');
+
+    await _pumpLocalized(tester, const SettingsScreen());
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('morning_reminder_switch'));
+    await tester.scrollUntilVisible(toggle, 200,
+        scrollable: find.byType(Scrollable).first);
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    await tapAndFinish(tester, toggle);
+
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    expect(box.get('morning_reminder_enabled'), isFalse);
+    expect(cancelled, [500]);
+    AppToast.dismiss();
+    await tester.pumpAndSettle();
+  });
+
+  Future<Finder> openMorningSwitch(
+      WidgetTester tester, Future<Object?> Function(MethodCall) handler) async {
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('dexterous.com/flutter/local_notifications'),
+      handler,
+    );
+    await _pumpLocalized(tester, const SettingsScreen());
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('morning_reminder_switch'));
+    await tester.scrollUntilVisible(toggle, 200,
+        scrollable: find.byType(Scrollable).first);
+    return toggle;
+  }
+
+  testWidgets('아침 알림을 다시 켜면 바로 예약한다', (tester) async {
+    final box = Hive.box<dynamic>('settings_local_test_user');
+    await box.put('morning_reminder_enabled', false);
+    final scheduled = <int>[];
+    final toggle = await openMorningSwitch(tester, (call) async {
+      if (call.method == 'zonedSchedule') {
+        scheduled.add((call.arguments as Map)['id'] as int);
+      }
+      return true;
+    });
+
+    await tapAndFinish(tester, toggle);
+
+    expect(scheduled, [500]);
+    expect(box.get('morning_reminder_enabled'), isTrue);
+  });
+
+  testWidgets('예약 취소에 실패하면 스위치를 되돌리고 알려 준다', (tester) async {
+    final box = Hive.box<dynamic>('settings_local_test_user');
+    await box.put('morning_reminder_enabled', true);
+    final toggle = await openMorningSwitch(tester, (call) async {
+      if (call.method == 'cancel') throw PlatformException(code: 'failed');
+      return true;
+    });
+
+    await tapAndFinish(tester, toggle);
+
+    expect(tester.takeException(), isNull);
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    expect(box.get('morning_reminder_enabled'), isTrue);
+    expect(find.text('아침 알림 설정을 바꾸지 못했어요'), findsOneWidget);
+    AppToast.dismiss();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('휴대폰 알림이 꺼져 있으면 고른 값은 두고 오지 않는다고 알려 준다', (tester) async {
+    final box = Hive.box<dynamic>('settings_local_test_user');
+    await box.putAll({
+      'morning_reminder_enabled': false,
+      'notification_permission_prompted': true,
+    });
+    final toggle = await openMorningSwitch(
+        tester, (call) async => call.method != 'areNotificationsEnabled');
+
+    await tapAndFinish(tester, toggle);
+
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    expect(box.get('morning_reminder_enabled'), isTrue);
+    expect(find.text('휴대폰의 알림이 꺼져 있어 아침 알림이 오지 않아요'), findsOneWidget);
+    AppToast.dismiss();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('바꾸는 동안에는 아침 알림 스위치를 다시 누를 수 없다', (tester) async {
+    final box = Hive.box<dynamic>('settings_local_test_user');
+    await box.put('morning_reminder_enabled', false);
+    final held = Completer<bool>();
+    final toggle = await openMorningSwitch(tester,
+        (call) async => call.method == 'zonedSchedule' ? held.future : true);
+
+    await tapAndFinish(tester, toggle);
+    expect(tester.widget<Switch>(toggle).onChanged, isNull);
+
+    held.complete(true);
+    await tapAndFinish(tester, find.text('아침 8시 알림'));
+    expect(tester.widget<Switch>(toggle).onChanged, isNotNull);
+  });
+
+  testWidgets('영어 테마 버튼도 좁은 화면에 맞는다', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -110,26 +223,18 @@ void main() {
       );
     }
     expect(tester.takeException(), isNull);
-
-    await _pumpLocalized(
-      tester,
-      const MeditationTherapyWidget(),
-      locale: const Locale('en'),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Ambient Sounds'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.drag(find.byType(ListView), const Offset(-180, 0));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(
-      tester
-          .renderObject<RenderParagraph>(find.text('Singing Bowl'))
-          .didExceedMaxLines,
-      isFalse,
-    );
-    expect(tester.takeException(), isNull);
   });
+}
+
+/// 알림 초기화를 가짜 시간 밖에서 했기 때문에, 그 뒤를 잇는 작업은 실제 이벤트
+/// 루프가 돌아야 진행된다.
+Future<void> tapAndFinish(WidgetTester tester, Finder target) async {
+  await tester.tap(target);
+  for (var i = 0; i < 5; i++) {
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
 }
 
 Future<void> _pumpLocalized(
@@ -177,6 +282,9 @@ class _TestAssetLoader extends AssetLoader {
       'settings': {
         'title': isEnglish ? 'Settings' : '설정',
         'general_settings': isEnglish ? 'General Settings' : '일반 설정',
+        'morning_reminder_failed': '아침 알림 설정을 바꾸지 못했어요',
+        'morning_reminder_blocked': '휴대폰의 알림이 꺼져 있어 아침 알림이 오지 않아요',
+        'morning_reminder_label': '아침 8시 알림',
         'account_settings': isEnglish ? 'Account Settings' : '계정 설정',
         'theme_label': isEnglish ? 'Theme' : '화면 모드',
         'theme_desc': isEnglish

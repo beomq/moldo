@@ -22,6 +22,7 @@ import 'package:moldo/data/model/weekly_routine.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/core/user_session.dart';
 import 'package:moldo/core/current_user.dart';
+import 'package:moldo/core/morning_reminder.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/notification_permission_flow.dart';
 import 'package:moldo/core/sentry_service.dart';
@@ -385,15 +386,13 @@ class _TimerScreenState extends State<TimerScreen> {
         if (recommendedGoal.groupId case final groupId?) groupId,
       },
     );
-    if (settingsBox.get('morning_reminder_enabled', defaultValue: true)
-        as bool) {
-      unawaited(
-        _scheduleMorningReminder(
-          goalTitle: recommendedGoal.title,
-          focusSeconds: recommendation.focusSeconds,
-        ),
-      );
-    }
+    unawaited(
+      prepareMorningReminder(
+        settingsBox,
+        goalTitle: recommendedGoal.title,
+        focusSeconds: recommendation.focusSeconds,
+      ),
+    );
     if (!mounted) return;
     setState(() {
       _sessionGoals = orderedGoals;
@@ -401,20 +400,6 @@ class _TimerScreenState extends State<TimerScreen> {
       _recommendedGoalId = recommendation.goalId ?? '';
       _recommendedFocusSeconds = recommendation.focusSeconds;
     });
-  }
-
-  Future<void> _scheduleMorningReminder({
-    required String goalTitle,
-    required int focusSeconds,
-  }) async {
-    try {
-      await NotificationManager().scheduleMorningReminder(
-        title: '내일도 숨 돌리는 중',
-        body: '$goalTitle 목표로 ${focusSeconds ~/ 60}분 몰두를 시작해 보세요.',
-      );
-    } on Object catch (error) {
-      debugPrint('[MorningReminder] 예약 실패: $error');
-    }
   }
 
   Future<void> _applyTimerConfig({
@@ -1907,6 +1892,7 @@ class _TimerScreenState extends State<TimerScreen> {
                         ],
                       ),
                     ),
+                    const SizedBox(width: 12),
                     Text(
                       '열기',
                       style: SegaTextStyles.caption.copyWith(
