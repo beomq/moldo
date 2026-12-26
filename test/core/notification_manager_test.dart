@@ -148,6 +148,16 @@ void main() {
         NotificationPermissionAction.warnSystemDisabled);
   });
 
+  for (final (month, day) in [(3, 7), (10, 31)]) {
+    test('시차가 바뀌어도 $month월 $day일 다음 날의 현지 오전 8시에 알린다', () {
+      final next = nextMorningReminderTime(
+        now: DateTime(2026, month, day, 20),
+        hour: 8,
+      );
+      expect(next, DateTime(2026, month, day + 1, 8));
+    });
+  }
+
   test('아침 시간이 지났으면 다음 날 같은 시각을 예약한다', () {
     expect(
       nextMorningReminderTime(

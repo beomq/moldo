@@ -361,9 +361,8 @@ DateTime nextMorningReminderTime({
   if (hour < 0 || hour > 23) {
     throw RangeError.range(hour, 0, 23, 'hour');
   }
-  var scheduledAt = DateTime(now.year, now.month, now.day, hour);
-  if (!scheduledAt.isAfter(now)) {
-    scheduledAt = scheduledAt.add(const Duration(days: 1));
-  }
-  return scheduledAt;
+  final today = DateTime(now.year, now.month, now.day, hour);
+  if (today.isAfter(now)) return today;
+  // 일광 절약 시간이 바뀌는 날에는 24시간 뒤가 같은 시각이 아니다.
+  return DateTime(now.year, now.month, now.day + 1, hour);
 }
