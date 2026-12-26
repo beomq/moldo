@@ -110,8 +110,8 @@ class IosHomeWidgetSnapshot {
     required Iterable<StudyData> studies,
   }) {
     final today = DateTime(now.year, now.month, now.day);
-    final firstDay = today.subtract(const Duration(days: 6));
-    final secondsByDay = <String, int>{};
+    final firstDay = DateTime(now.year, now.month, now.day - 6);
+    final focusByDay = <String, Duration>{};
     for (final study in studies) {
       final day = DateTime.tryParse(study.date);
       final focused = tryParseStudyDuration(study.totalStudyTime);
@@ -121,14 +121,14 @@ class IosHomeWidgetSnapshot {
         continue;
       }
       final key = _dayKey(normalizedDay);
-      secondsByDay[key] = (secondsByDay[key] ?? 0) + focused.inSeconds;
+      focusByDay[key] = (focusByDay[key] ?? Duration.zero) + focused;
     }
     final days = List<IosHomeWidgetDay>.generate(7, (index) {
-      final date = firstDay.add(Duration(days: index));
+      final date = DateTime(now.year, now.month, now.day - 6 + index);
       final key = _dayKey(date);
       return IosHomeWidgetDay(
         date: key,
-        focusedSeconds: secondsByDay[key] ?? 0,
+        focusedSeconds: focusByDay[key]?.inSeconds ?? 0,
       );
     }, growable: false);
     final normalizedNickname = nickname.trim();

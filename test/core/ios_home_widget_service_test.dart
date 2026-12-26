@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -140,6 +141,22 @@ void main() {
       ]);
     });
 
+    test('시차가 바뀐 주에도 오늘까지 일곱 날짜를 한 번씩 보낸다', () {
+      final snapshot = IosHomeWidgetSnapshot.build(
+        now: DateTime(2026, 11, 3, 12),
+        nickname: '사용자',
+        goalSeconds: 1800,
+        studies: [
+          _study('2026-10-28', const Duration(seconds: 10)),
+          _study('2026-11-03', const Duration(minutes: 30)),
+        ],
+      );
+
+      expect(snapshot.recentDays.map((day) => day.date).toSet(), hasLength(7));
+      expect(snapshot.recentDays.first.focusedSeconds, 10);
+      expect(snapshot.todayFocusedSeconds, 1800);
+    });
+
     test('normalizes private and malformed values to safe widget defaults', () {
       final snapshot = IosHomeWidgetSnapshot.build(
         now: DateTime(2026, 9, 12),
@@ -246,6 +263,25 @@ void main() {
       expect(platform.values['widget_uid'], 'new-user');
       expect(platform.values['happy_until'], '');
       expect(platform.values['nickname'], '새 사용자');
+    });
+
+    test('홈 위젯에는 같은 날 기록을 합친 뒤 초로 바꿔 보낸다', () async {
+      final studies = await _createUser('user-1', nickname: '사용자');
+      await studies.addAll([
+        _study('2026-09-11', const Duration(milliseconds: 900)),
+        _study('2026-09-12',
+            const Duration(minutes: 14, seconds: 45, milliseconds: 500)),
+        _study('2026-09-12',
+            const Duration(minutes: 15, seconds: 14, milliseconds: 500)),
+      ]);
+
+      await IosHomeWidgetService.setActiveUser(
+          uid: 'user-1', renderAvatar: false);
+
+      final days = jsonDecode(platform.values['recent_days'] as String) as List;
+      expect(days.last['focusedSeconds'], 1800);
+      expect(days[5]['focusedSeconds'], 0);
+      expect(platform.values['today_focused_seconds'], 1800);
     });
 
     test('uses PersonalGoalStore migration when publishing a goal', () async {
