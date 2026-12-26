@@ -13,6 +13,7 @@ import '../../support/app_fonts.dart';
 
 void main() {
   setUpAll(loadAppFonts);
+  _leaveWhileSaving();
 
   testWidgets('모임에서 연 게임의 점수를 게임 랭킹에 올린다', (tester) async {
     tester.view.physicalSize = const Size(390, 1600);
@@ -39,6 +40,35 @@ void main() {
 
     AppToast.dismiss();
     await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 30));
+  });
+}
+
+void _leaveWhileSaving() {
+  testWidgets('점수를 저장하는 동안 화면을 나가도 랭킹에 올린다', (tester) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await Hive.openBox<dynamic>('settings_$currentUserUid',
+        bytes: Uint8List(0));
+    final service = _ScoreService();
+
+    await tester.pumpWidget(MaterialApp(
+      home: GameZoneScreen(groupId: 'group-1', socialService: service),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('시작').first);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final finish = tester
+        .widget<DistractionSlasherScreen>(find.byType(DistractionSlasherScreen))
+        .onGameComplete;
+    await tester.pumpWidget(const SizedBox());
+    finish(900);
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(tester.takeException(), isNull);
+    expect(service.reported.map((call) => call.$4), [900]);
     await tester.pump(const Duration(seconds: 30));
   });
 }

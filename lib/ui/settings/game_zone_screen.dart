@@ -9,7 +9,6 @@ import 'package:moldo/ui/settings/game/distraction_slasher_game.dart';
 import 'package:moldo/ui/settings/game/stroop_matcher_game.dart';
 import 'package:moldo/ui/settings/game/breathe_sync_game.dart';
 import 'package:moldo/ui/settings/game/card_match_game.dart';
-import 'package:moldo/ui/social/social_feed_screen.dart' show runSocialAction;
 import 'package:moldo/ui/widget/app_scaffold.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/ui/widget/sega_badge.dart';
@@ -124,6 +123,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
     _myUid = currentUserUid;
 
     final box = await Hive.openBox('settings_$_myUid');
+    if (!mounted) return;
 
     setState(() {
       _slasherBest = box.get('game_high_score_slasher', defaultValue: 0) as int;
@@ -140,16 +140,21 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
         !const {'slasher', 'stroop', 'breathe'}.contains(gameId)) {
       return;
     }
-    await runSocialAction(
-      context,
-      () => (widget.socialService ?? SocialServiceFactory.create())
-          .reportGameScore(groupId, _myUid, gameId, score),
-    );
+    try {
+      await (widget.socialService ?? SocialServiceFactory.create())
+          .reportGameScore(groupId, _myUid, gameId, score);
+    } on Object catch (error) {
+      debugPrint('[GameScore] 랭킹 반영 실패: $error');
+      if (!mounted) return;
+      AppToast.show(context, '점수를 랭킹에 올리지 못했습니다.', type: AppToastType.error);
+    }
   }
 
   Future<void> _finishGame(_StroopGameInfo game, int score) async {
+    // 화면을 나가도 올라가게, 기록 저장을 기다리기 전에 보내기 시작한다.
+    final reported = _reportScore(game.gameId, score);
     await _updateHighScore(game.localKey, score);
-    if (mounted) await _reportScore(game.gameId, score);
+    await reported;
   }
 
   Future<void> _updateHighScore(String key, int newScore) async {
