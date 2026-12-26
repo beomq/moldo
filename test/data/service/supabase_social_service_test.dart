@@ -57,13 +57,13 @@ void main() {
     addTearDown(box.close);
     // 증감 함수가 아직 없는 서버.
     const noLedger = PostgrestException(message: '', code: 'PGRST202');
-    backend.errors['ack_and_apply_grants'] = noLedger;
+    backend.errors['start_progress_ledger'] = noLedger;
     backend.errors['buy_item'] = TimeoutException('응답 없음');
 
     await expectLater(service.updateUserProfile('u', gems: 800, exp: 5),
         throwsA(isA<SocialException>()));
     expect(backend.calls.map((call) => call.$1),
-        ['ack_and_apply_grants', 'update_my_profile', 'buy_item']);
+        ['start_progress_ledger', 'update_my_profile', 'buy_item']);
     expect(backend.calls[1].$2['p_updates'], {'gems': 1000});
     final sent = backend.calls.last.$2;
 
@@ -73,7 +73,7 @@ void main() {
     await service.updateUserProfile('u', gems: 800, exp: 5);
 
     expect(backend.calls.map((call) => call.$1), [
-      'ack_and_apply_grants',
+      'start_progress_ledger',
       'update_my_profile',
       'buy_item',
       'update_my_profile',
@@ -95,6 +95,7 @@ void main() {
       'nickname': '나',
     };
     backend.results['keep_items'] = ['cyber', 'head_crown'];
+    backend.results['start_progress_ledger'] = <String, dynamic>{'first': true};
 
     await synchronizeUserProfileData(
       box: box,
@@ -138,6 +139,69 @@ void main() {
     expect(backend.calls.last.$2['p_ids'], [3]);
   });
 
+  test('기기에 이미 더한 지급은 확인만 하고 서버에 다시 더하지 않는다', () async {
+    final box = await Hive.openBox<dynamic>('settings_u', bytes: Uint8List(0));
+    addTearDown(box.close);
+    await box.putAll({
+      'progress_ledger_v1': true,
+      'moldo_gems': 150,
+      'applied_gem_grants_v1': [3],
+    });
+    backend.results['pending_gem_grants'] = [
+      {'id': 3, 'amount': 50},
+    ];
+
+    await service.syncGemGrants('u');
+
+    expect(backend.calls.map((call) => call.$1),
+        ['pending_gem_grants', 'ack_gem_grants']);
+    expect(box.get('moldo_gems'), 150);
+  });
+
+  test('장부로 넘어가는 중에 받은 지급은 장부가 선 뒤에 서버가 더한다', () async {
+    final box = await Hive.openBox<dynamic>('settings_u', bytes: Uint8List(0));
+    addTearDown(box.close);
+    await box.put('moldo_gems', 100);
+    final started = Completer<Map<String, dynamic>>();
+    backend.results['start_progress_ledger'] = started.future;
+    backend.results['pending_gem_grants'] = [
+      {'id': 9, 'amount': 50},
+    ];
+    backend.results['ack_and_apply_grants'] = 150;
+
+    final switching = service.updateUserProfile('u', gems: 100);
+    final granting = service.syncGemGrants('u');
+    await pumpEventQueue();
+    started.complete({'first': true, 'gems': 100});
+    await Future.wait([switching, granting]);
+
+    final names = backend.calls.map((call) => call.$1);
+    expect(names, contains('ack_and_apply_grants'));
+    expect(names, isNot(contains('ack_gem_grants')));
+    expect(box.get('moldo_gems'), 150);
+  });
+
+  test('서버가 모르는 물건은 줄에서 빼고 뒤의 적립을 보낸다', () async {
+    final box = await Hive.openBox<dynamic>('settings_u', bytes: Uint8List(0));
+    addTearDown(box.close);
+    await box.putAll({
+      'progress_ledger_v1': true,
+      'shop_pending_v1': [
+        {'opId': 'a', 'itemId': 'head_beanie'},
+        {'opId': 'b', 'gems': '7', 'exp': '0', 'day': '2026-12-26'},
+      ],
+    });
+    backend.errors['buy_item'] =
+        const PostgrestException(message: 'unknown_item', code: 'P0001');
+    backend.results['apply_progress'] = <String, dynamic>{};
+
+    await service.updateUserProfile('u', gems: 1);
+
+    expect(
+        backend.calls.map((call) => call.$1), ['buy_item', 'apply_progress']);
+    expect(box.get('shop_pending_v1'), isEmpty);
+  });
+
   test('모든 RPC 호출이 마이그레이션의 함수 이름과 인자에 일치한다', () async {
     final temp = await Directory.systemTemp.createTemp('rpc_contract_');
     Hive.init(temp.path);
@@ -156,6 +220,7 @@ void main() {
       'list_my_groups': <dynamic>[],
       'keep_items': <dynamic>[],
       'buy_item': {'status': 'bought', 'gems': 0},
+      'start_progress_ledger': <String, dynamic>{'first': true},
     });
     final group = MoldoGroup.fromMap(_group('g'));
     final settings = await Hive.openBox<dynamic>('settings_u');
@@ -187,9 +252,12 @@ void main() {
     await service.reportGameScore('g', 'u', 'slasher', 1);
     await service.updateUserProfile('u', gems: 1);
     await service.getUserProfile('u');
+    await service.updateUserProfile('u', nickname: '나');
     await service.syncOwnedItems('u');
     // 증감을 받는 서버의 길.
     backend.results['apply_progress'] = <String, dynamic>{};
+    backend.results['start_progress_ledger'] = <String, dynamic>{'first': true};
+    backend.results['get_my_profile'] = <String, dynamic>{};
     backend.results['import_legacy_progress'] = <String, dynamic>{};
     backend.results['ack_and_apply_grants'] = 0;
     await settings.putAll({
@@ -200,7 +268,14 @@ void main() {
       'legacy_import_v1': {'gems': 1, 'exp': 0, 'level': 1, 'streak': 0},
     });
     await service.syncOwnedItems('u');
+    await settings.put('applied_gem_grants_v1', [2]);
+    backend.results['pending_gem_grants'] = [
+      {'id': 1, 'amount': 5},
+      {'id': 2, 'amount': 5},
+    ];
     await service.syncGemGrants('u');
+    await settings.put('progress_ledger_v1', false);
+    await service.syncOwnedItems('u');
 
     final declared = _declaredFunctions();
     for (final (name, params) in backend.calls) {

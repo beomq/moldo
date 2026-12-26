@@ -337,30 +337,42 @@ class SupabaseSocialService implements SocialService {
     _checkProfileUser(uid);
     final pending = await _call('pending_gem_grants') as List;
     _checkProfileUser(uid);
-    if (box.get(progressLedgerKey) == true) {
-      // 서버가 지급을 처리 표시와 함께 잔액에 더한다.
-      if (pending.isNotEmpty) {
+    var added = false;
+    // 장부를 시작하는 중에 지급을 더하면 어느 쪽에도 안 남으므로, 프로필 쓰기와
+    // 차례를 맞춘다.
+    final operation = _profileTail.then((_) async {
+      _checkProfileUser(uid);
+      if (box.get(progressLedgerKey) == true) {
         final ids = [for (final item in pending) (item as Map)['id'] as int];
-        final total = await _call('ack_and_apply_grants', {'p_ids': ids});
-        _checkProfileUser(uid);
-        await followServer(box, {'gems': total});
+        // 장부 전에 기기에서 더하고 확인만 못 한 지급은 다시 더하지 않는다.
+        final applied =
+            (box.get(appliedGemGrantsKey) as Iterable? ?? const []).toSet();
+        final known = ids.where(applied.contains).toList();
+        final fresh = ids.where((id) => !applied.contains(id)).toList();
+        if (known.isNotEmpty) await _call('ack_gem_grants', {'p_ids': known});
+        if (fresh.isNotEmpty) {
+          final total = await _call('ack_and_apply_grants', {'p_ids': fresh});
+          _checkProfileUser(uid);
+          await followServer(box, {'gems': total});
+        }
+        return;
       }
-      return;
-    }
-    final gems = await applyGemGrants(
-      box: box,
-      grants: [for (final item in pending) GemGrant.fromMap(item as Map)],
-      ack: (ids) {
-        _checkProfileUser(uid);
-        return _call('ack_gem_grants', {'p_ids': ids});
-      },
-    );
-    if (gems != null) {
+      final gems = await applyGemGrants(
+        box: box,
+        grants: [for (final item in pending) GemGrant.fromMap(item as Map)],
+        ack: (ids) {
+          _checkProfileUser(uid);
+          return _call('ack_gem_grants', {'p_ids': ids});
+        },
+      );
+      added = gems != null;
+    });
+    _profileTail = operation.then<void>((_) {}, onError: (_, __) {});
+    await operation;
+    if (added) {
       await updateUserProfile(uid, gems: box.get('moldo_gems') as int);
     }
   }
-
-  // --- 모임 가입과 관리 ---
 
   @override
   Future<String> createGroup(MoldoGroup group) async {
@@ -560,6 +572,7 @@ MateStatus mateFromRow(Map<String, dynamic> row) {
 }
 
 const _errorMessages = {
+  'unknown_item': '상점에 없는 물건입니다.',
   'not_authenticated': '로그인이 만료되었습니다. 다시 로그인해 주세요.',
   'group_not_found': '모임을 찾을 수 없습니다.',
   'not_member': '모임 멤버만 할 수 있습니다.',

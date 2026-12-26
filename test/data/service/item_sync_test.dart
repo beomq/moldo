@@ -167,6 +167,57 @@ void main() {
     expect(box.get(progressLedgerKey), isTrue);
   });
 
+  test('이미 장부를 쓰는 계정에 둘째 기기가 붙으면 옛 값을 올리지 않고 새로 번 것만 보낸다', () async {
+    final server = _Server(gems: 600)
+      ..ledger = true
+      ..startedBy = 'other-device';
+    await box.put(AvatarShopRepository.gemsKey, 500);
+    await earn(30);
+
+    await syncProgress(box, server.call);
+
+    expect((server.gems, box.get(AvatarShopRepository.gemsKey)), (630, 630));
+  });
+
+  test('장부로 넘어가는 동안 번 것은 한 번만 더한다', () async {
+    final server = _Server(gems: 100)..ledger = true;
+    await box.put(AvatarShopRepository.gemsKey, 100);
+    server.whileStarting = () => earn(50);
+
+    await syncProgress(box, server.call);
+
+    expect((server.gems, box.get(AvatarShopRepository.gemsKey)), (150, 150));
+  });
+
+  test('장부 시작의 응답을 잃고 다시 해도 쌓인 증감을 두 번 더하지 않는다', () async {
+    final server = _Server(gems: 100)..ledger = true;
+    await box.put(AvatarShopRepository.gemsKey, 100);
+    await earn(50);
+    var lost = true;
+    server.whileStarting = () async {
+      if (lost) {
+        lost = false;
+        throw const SocialException('network', '');
+      }
+    };
+
+    await expectLater(syncProgress(box, server.call), throwsException);
+    await syncProgress(box, server.call);
+
+    expect((server.gems, box.get(AvatarShopRepository.gemsKey)), (150, 150));
+    expect(server.progress, isEmpty);
+  });
+
+  test('옛 눈금의 경험치는 앱의 환산을 거쳐 올린다', () async {
+    final server = _Server(gems: 100)..ledger = true;
+    await box.putAll({'garden_level': 2, 'garden_exp': 200});
+
+    await syncProgress(box, server.call);
+
+    // 옛 2레벨 200/250은 지금 눈금으로 누적 1032, 2레벨 672다.
+    expect((server.level, server.exp), (2, 672));
+  });
+
   test('함수가 아직 없는 서버에서 산 것은 다음에 keep_items로 올라간다', () async {
     final server = _Server()..supported = false;
     await buy('head_beanie');
@@ -234,15 +285,25 @@ class _Server {
   int exp = 0;
   int level = 1;
   final progress = <String>{};
+  String? startedBy;
+  Future<void> Function()? whileStarting;
 
   Map<String, dynamic> get profile =>
       {'gems': gems, 'exp': exp, 'level': level, 'streak': 0};
 
   Future<dynamic> call(String function, Map<String, dynamic> params) async {
     if (offline) throw const SocialException('network', '');
-    if (function == 'ack_and_apply_grants') {
+    if (function == 'start_progress_ledger') {
       if (!ledger) throw const SocialException('not_supported', '');
-      return gems;
+      final opId = params['p_op_id'] as String;
+      if (startedBy == null) {
+        startedBy = opId;
+        gems = params['p_gems'] as int;
+        level = params['p_level'] as int;
+        exp = params['p_exp'] as int;
+      }
+      await whileStarting?.call();
+      return {...profile, 'first': startedBy == opId};
     }
     if (function == 'apply_progress') {
       if (progress.add(params['p_op_id'] as String)) {

@@ -23,6 +23,8 @@ const progressLedgerKey = 'progress_ledger_v1';
 /// 옛 계정에서 가져와 아직 서버에 옮기지 않은 값.
 const legacyImportKey = 'legacy_import_v1';
 
+const _ledgerStartKey = 'progress_start_v1';
+
 List<Map<String, String>> _pending(Box<dynamic> box) => [
       for (final entry
           in box.get(pendingPurchasesKey, defaultValue: const []) as List)
@@ -57,62 +59,90 @@ Future<bool> syncProgress(Box<dynamic> box, ItemCall call) async {
   if (isServerProfileUnread(box)) return false;
   if (box.get(progressLedgerKey) != true) {
     try {
-      await call('ack_and_apply_grants', {'p_ids': <int>[]});
+      await _startLedger(box, call);
     } on SocialException catch (error) {
       if (error.code != 'not_supported') rethrow;
+      await box.delete(_ledgerStartKey);
       await flushPurchases(box, call);
       await box.put(
           pendingPurchasesKey, _pending(box).where(_isPurchase).toList());
       return false;
     }
-    await _switchToLedger(box, call);
-    return true;
   }
   await _importLegacy(box, call);
   await _sendInOrder(box, call);
   return true;
 }
 
-/// 장부로 처음 넘어갈 때 한 번, 지금까지의 값을 올려 둔다. 쌓인 증감은 그 값에
-/// 이미 들어 있다.
-Future<void> _switchToLedger(Box<dynamic> box, ItemCall call) async {
-  final counted = {
-    for (final entry in _pending(box))
-      if (!_isPurchase(entry)) entry['opId'],
-  };
-  await flushPurchases(box, call);
-  await call('update_my_profile', {
-    'p_updates': {
-      for (final (local, server) in const [
-        (AvatarShopRepository.gemsKey, 'gems'),
-        (RewardLedgerRepository.expKey, 'exp'),
-        (RewardLedgerRepository.levelKey, 'level'),
-        ('current_streak', 'streak'),
-        ('last_success_date', 'lastSuccessDate'),
-      ])
-        if (box.get(local) != null) server: box.get(local),
-    },
-  });
+/// 계정의 장부를 시작한다. 기준값은 계정당 처음 온 기기의 것만 쓰고, 그때는
+/// 쌓인 증감이 그 값에 이미 들어 있어 버린다. 이미 시작한 계정이면 쌓인 증감을
+/// 그대로 보낸다.
+Future<void> _startLedger(Box<dynamic> box, ItemCall call) async {
+  // 응답을 못 받고 다시 해도 같은 시작이 되도록 보낼 값을 먼저 저장한다.
+  var start = box.get(_ledgerStartKey) as Map?;
+  if (start == null) {
+    start = _baseline(box);
+    await box.put(_ledgerStartKey, start);
+  }
+  final result = await call('start_progress_ledger',
+      Map<String, dynamic>.from(start['values'] as Map)) as Map;
+  final counted = result['first'] == true
+      ? (start['counted'] as List).toSet()
+      : const <Object?>{};
   await box.putAll({
     progressLedgerKey: true,
     pendingPurchasesKey: _pending(box)
         .where((entry) => !counted.contains(entry['opId']))
         .toList(),
   });
-  await _importLegacy(box, call);
+  await box.delete(_ledgerStartKey);
+  await followServer(box, result);
+}
+
+/// 지금 기기의 값. 아직 보내지 않은 구매는 서버가 따로 빼므로 그 값을 되돌려
+/// 더하고, 쌓인 증감은 이 값에 든 것으로 적어 둔다.
+Map<String, dynamic> _baseline(Box<dynamic> box) {
+  final pending = _pending(box);
+  var gems = box.get(AvatarShopRepository.gemsKey, defaultValue: 0) as int;
+  for (final entry in pending) {
+    if (_isPurchase(entry)) gems += _price(entry['itemId']!);
+  }
+  // 누적 경험치가 없는 기록은 예전 눈금이라, 정산할 때와 같이 환산한다.
+  final ledger = box.get(RewardLedgerRepository.ledgerKey);
+  final total = (ledger is Map ? ledger['totalExp'] as int? : null) ??
+      RewardEngine.bootstrapTotalExp(
+        box.get(RewardLedgerRepository.levelKey, defaultValue: 1) as int,
+        box.get(RewardLedgerRepository.expKey, defaultValue: 0) as int,
+      );
+  final progress = RewardEngine.levelProgress(total);
+  return {
+    'counted': [
+      for (final entry in pending)
+        if (!_isPurchase(entry)) entry['opId'],
+    ],
+    'values': {
+      'p_op_id': '${DateTime.now().microsecondsSinceEpoch}-start',
+      'p_gems': gems,
+      'p_exp': progress.exp,
+      'p_level': progress.level,
+      'p_streak': box.get('current_streak') as int?,
+      'p_last_day': box.get('last_success_date') as String?,
+    },
+  };
 }
 
 Future<void> _importLegacy(Box<dynamic> box, ItemCall call) async {
   final legacy = box.get(legacyImportKey);
   if (legacy is! Map) return;
-  final result = await call('import_legacy_progress', {
+  await call('import_legacy_progress', {
     'p_gems': legacy['gems'],
     'p_exp': legacy['exp'],
     'p_level': legacy['level'],
     'p_streak': legacy['streak'],
     'p_last_day': legacy['lastSuccessDate'],
-  }) as Map;
-  await followServer(box, result);
+  });
+  // 두 번째 옮기기의 답은 처음 때의 값이라, 지금 값은 따로 읽는다.
+  await followServer(box, await call('get_my_profile', {}) as Map);
   await box.delete(legacyImportKey);
 }
 

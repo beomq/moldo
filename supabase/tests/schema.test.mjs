@@ -63,7 +63,7 @@ test('가입하면 프로필이 생기고 소셜 이름을 닉네임으로 쓴�
 
 test('비로그인 사용자는 어떤 테이블과 RPC도 쓸 수 없다', async () => {
   const tables = await admin("select tablename from pg_tables where schemaname='public'");
-  assert.equal(tables.length, 18);
+  assert.equal(tables.length, 19);
   for (const { tablename } of tables) {
     await rejects(as(null, `select * from public.${tablename}`), /permission denied/);
   }
@@ -455,6 +455,19 @@ test('옛 계정 기록은 계정당 한 번만 옮기고 값을 낮추지 않�
     p_gems: 99999, p_exp: 0, p_level: 5, p_streak: 99, p_last_day: await day(0) });
   assert.deepEqual(second, first);
   assert.equal((await profile(A)).level, 3);
+});
+
+test('장부의 기준값은 계정당 한 번만 정하고, 같은 시작을 다시 보내면 같게 답한다', async () => {
+  await give(A, 500);
+  const start = (opId, gems) => rpc(A, 'start_progress_ledger', {
+    p_op_id: opId, p_gems: gems, p_exp: 40, p_level: 2, p_streak: null, p_last_day: null });
+  const first = await start('phone', 700);
+  assert.deepEqual([first.first, first.gems, first.level, first.exp], [true, 700, 2, 40]);
+  await apply(A, 'earned', { gems: 100, earned: await day(0) });
+  const again = await start('phone', 700);
+  assert.deepEqual([again.first, again.gems], [true, 800]);
+  const other = await start('tablet', 500);
+  assert.deepEqual([other.first, other.gems], [false, 800]);
 });
 
 test('서버의 레벨 표는 앱의 것과 같다', async () => {

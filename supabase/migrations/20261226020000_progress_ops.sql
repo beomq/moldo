@@ -23,6 +23,13 @@ create table public.focus_days (
   primary key (uid, day)
 );
 
+-- 장부를 처음 시작할 때의 값은 계정당 한 번만 받는다. 뒤에 붙는 기기의 옛 값이
+-- 그동안 쌓인 것을 덮지 않게 한다.
+create table public.progress_ledgers (
+  uid uuid primary key references public.profiles (id) on delete cascade,
+  op_id text not null check (char_length(op_id) between 1 and 80)
+);
+
 create table public.legacy_imports (
   uid uuid primary key references public.profiles (id) on delete cascade,
   result jsonb not null
@@ -128,6 +135,34 @@ begin
   return private.progress_of(v_uid);
 end $$;
 
+-- 값의 범위는 update_my_profile과 같다. 같은 시작을 다시 보내면 first가 true다.
+create function public.start_progress_ledger(
+  p_op_id text, p_gems integer, p_exp integer, p_level integer,
+  p_streak integer default null, p_last_day date default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := private.require_user();
+  v_op text;
+begin
+  insert into public.profiles (id) values (v_uid) on conflict (id) do nothing;
+  perform 1 from public.profiles where id = v_uid for update;
+  select op_id into v_op from public.progress_ledgers where uid = v_uid;
+  if v_op is null then
+    update public.profiles set
+      gems = least(greatest(coalesce(p_gems, gems), 0), 100000000),
+      exp = greatest(coalesce(p_exp, exp), 0),
+      level = least(greatest(coalesce(p_level, level), 1), 1000),
+      streak = greatest(coalesce(p_streak, streak), 0),
+      last_success_date = coalesce(p_last_day, last_success_date::date)
+    where id = v_uid;
+    insert into public.progress_ledgers (uid, op_id) values (v_uid, p_op_id);
+    v_op := p_op_id;
+  end if;
+  return private.progress_of(v_uid)
+    || jsonb_build_object('first', v_op = p_op_id);
+end $$;
+
 -- 지급을 처리했다는 표시와 잔액 더하기를 한 번에 한다. 옛 ack_gem_grants가 먼저
 -- 표시한 지급은 여기서 더하지 않는다.
 create function public.ack_and_apply_grants(p_ids bigint[]) returns integer
@@ -189,17 +224,21 @@ end $$;
 alter table public.progress_ops enable row level security;
 alter table public.focus_days enable row level security;
 alter table public.legacy_imports enable row level security;
-revoke all on table public.progress_ops, public.focus_days, public.legacy_imports
+alter table public.progress_ledgers enable row level security;
+revoke all on table public.progress_ops, public.focus_days, public.legacy_imports,
+  public.progress_ledgers
   from public, anon, authenticated;
 revoke all on function private.level_floors(), private.total_exp(integer, integer),
   private.level_of(integer), private.add_focus_day(uuid, date),
   private.progress_of(uuid) from public, anon, authenticated;
 revoke all on function
+  public.start_progress_ledger(text, integer, integer, integer, integer, date),
   public.apply_progress(text, integer, integer, date, date),
   public.ack_and_apply_grants(bigint[]),
   public.import_legacy_progress(integer, integer, integer, integer, date)
   from public, anon;
 grant execute on function
+  public.start_progress_ledger(text, integer, integer, integer, integer, date),
   public.apply_progress(text, integer, integer, date, date),
   public.ack_and_apply_grants(bigint[]),
   public.import_legacy_progress(integer, integer, integer, integer, date)
