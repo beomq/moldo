@@ -43,6 +43,11 @@ void main() {
       const MethodChannel('dexterous.com/flutter/local_notifications'),
       (call) async => true,
     );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.beomseok.moldo/time_zone'),
+      (call) async => 'Asia/Seoul',
+    );
     await NotificationManager().init();
     // 화면 테스트의 가짜 시간 안에서는 파일 상자가 끝까지 열리지 않아 먼저 연다.
     await Hive.openBox<dynamic>('settings_local_test_user',

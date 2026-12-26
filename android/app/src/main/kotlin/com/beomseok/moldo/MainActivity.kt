@@ -11,6 +11,16 @@ class MainActivity: FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
+            "com.beomseok.moldo/time_zone",
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "identifier") {
+                result.success(java.util.TimeZone.getDefault().id)
+            } else {
+                result.notImplemented()
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
             "com.beomseok.moldo/app_theme",
         ).setMethodCallHandler { call, result ->
             if (call.method != "setApplicationNightMode") {

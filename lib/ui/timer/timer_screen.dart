@@ -390,6 +390,7 @@ class _TimerScreenState extends State<TimerScreen> {
         if (recommendedGoal.groupId case final groupId?) groupId,
       },
     );
+    if (!mounted || currentUserUid != uid) return;
     unawaited(
       prepareMorningReminder(
         settingsBox,
@@ -397,7 +398,6 @@ class _TimerScreenState extends State<TimerScreen> {
         focusSeconds: recommendation.focusSeconds,
       ),
     );
-    if (!mounted) return;
     setState(() {
       _sessionGoals = orderedGoals;
       _sessionChoice = recommendedChoice;
