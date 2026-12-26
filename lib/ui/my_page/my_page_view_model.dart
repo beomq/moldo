@@ -3,6 +3,7 @@ import 'package:moldo/data/model/study_data.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
+import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
@@ -124,6 +125,9 @@ class MyPageViewModel {
   }
 
   Duration stringToDuration(String durationString) {
+    final duration = tryParseStudyDuration(durationString);
+    if (duration != null) return duration;
+
     List<String> parts = durationString.split(':');
     int hours = int.parse(parts[0]);
     int minutes = int.parse(parts[1]);
@@ -137,8 +141,8 @@ class MyPageViewModel {
     }
 
     final intervalSessions = list.where((data) {
-      return stringToDuration(data.totalStudyTime) > Duration.zero &&
-          stringToDuration(data.totalBreakTime) > Duration.zero;
+      return stringToDuration(data.totalStudyTime).inSeconds > 0 &&
+          stringToDuration(data.totalBreakTime).inSeconds > 0;
     }).toList();
 
     if (intervalSessions.length < 2) {
