@@ -20,6 +20,8 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      E2E_RESULT: /tmp/e2e-result
     steps:
       - name: Free disk space
         run: |
@@ -47,11 +49,37 @@ jobs:
           flutter build apk --debug --target-platform android-x64 --target integration_test/timer_flow_test.dart --dart-define=ENV=mock
           pkill -f GradleDaemon || true
 
+      # 기본값 2560MB로는 앱이 켜질 때 메모리가 빠듯해 다른 프로세스가 정리됐다.
       - name: Run on emulator
+        id: first
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
+          ram-size: 4096M
           disable-animations: true
-          script: timeout 15m flutter drive --driver test_driver/integration_test.dart --target integration_test/timer_flow_test.dart --use-application-binary build/app/outputs/flutter-apk/app-debug.apk -d emulator-5554
+          script: bash scripts/ci/run_e2e.sh
+
+      # GitHub의 에뮬레이터가 스스로 꺼지는 일이 있다. 그때만 새 에뮬레이터로 한 번 더 한다.
+      # 테스트가 실패했거나 앱이 죽었으면 여기서 끝난다.
+      - name: Tell a lost emulator from a failed test
+        if: steps.first.outcome == 'failure'
+        run: |
+          if [ "$(cat "$E2E_RESULT" 2>/dev/null)" = failed ]; then
+            echo "::error::E2E가 실패했습니다. 까닭은 앞 단계의 logcat에 있습니다."
+            exit 1
+          fi
+          echo "::warning::에뮬레이터가 사라져서 한 번 더 합니다."
+
+      - name: Run on a new emulator
+        if: steps.first.outcome == 'failure'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disable-animations: true
+          script: bash scripts/ci/run_e2e.sh
