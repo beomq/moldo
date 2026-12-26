@@ -2,6 +2,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
+import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/timer/timer_engine.dart';
 
@@ -36,8 +37,9 @@ class _FocusCalendarState extends State<FocusCalendar> {
     final focused = <DateTime, Duration>{};
     for (final record in widget.records) {
       final day = DateUtils.dateOnly(DateTime.parse(record.date));
-      focused[day] = (focused[day] ?? Duration.zero) +
+      final duration = tryParseStudyDuration(record.totalStudyTime) ??
           TimerEngine.stringToDuration(record.totalStudyTime);
+      focused[day] = (focused[day] ?? Duration.zero) + duration;
     }
 
     var week = Duration.zero;

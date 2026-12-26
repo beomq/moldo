@@ -87,6 +87,25 @@ void main() {
     expect(look(tester, '2026-12-24').border, isNull);
   });
 
+  testWidgets('같은 날짜의 소수 초를 더한 뒤 주와 월의 분을 계산한다', (tester) async {
+    StudyData session(String time) => StudyData(
+          date: '2027-01-01',
+          totalStudyTime: time,
+          targetedStudyTime: '2:00:00.000000',
+          totalBreakTime: '0:00:00.000000',
+          studyAndBreakTime: const [],
+        );
+
+    await open(tester, today: DateTime(2027, 1, 1), records: [
+      record('2026-12-31', 10),
+      session('0:14:45.500000'),
+      session('00:15:14.500'),
+    ]);
+
+    expect(find.text('0시간 30분'), findsOneWidget);
+    expect(find.text('0시간 40분'), findsOneWidget);
+  });
+
   testWidgets('진하기는 1·2·3시간에서 한 단계씩 바뀐다', (tester) async {
     const minutes = [59, 60, 119, 120, 179, 180, 600];
     await open(tester, today: DateTime(2026, 12, 25), records: [
