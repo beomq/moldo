@@ -89,35 +89,57 @@ void main() {
     if (find.text('알림 없이 시작').evaluate().isNotEmpty) await tap('알림 없이 시작');
     expect(shared, 'focusing');
 
+    final app = tester.widget(find.byType(EasyLocalization));
+    // 저장된 시각을 [ago]만큼 앞당겨 다시 열면, 그만큼 지난 뒤에 앱이 깨어난 것과 같다.
+    Future<void> reopenAfter(Duration ago) async {
+      await tester.pumpWidget(const SizedBox());
+      await settle();
+      final box = Hive.box<dynamic>('settings_$uid');
+      final saved =
+          Map<dynamic, dynamic>.from(box.get('active_timer_session_v1') as Map);
+      final timer = Map<dynamic, dynamic>.from(saved['timer'] as Map);
+      for (final key in ['savedAt', 'deadline']) {
+        timer[key] = DateTime.parse(timer[key] as String)
+            .subtract(ago)
+            .toIso8601String();
+      }
+      await box.put('active_timer_session_v1', {...saved, 'timer': timer});
+      startedAt = null;
+      await tester.pumpWidget(app);
+      await settle();
+    }
+
+    // 모임 카드는 시작한 때부터 지난 시간을 빼서 남은 시간을 보여 준다.
+    int sinceStart() => DateTime.now().difference(startedAt!).inSeconds;
+
+    // 집중 10분째에 다시 연다.
+    await reopenAfter(const Duration(minutes: 10));
+    expect(shared, 'focusing');
+    expect(sinceStart(), greaterThanOrEqualTo(590));
+
     await tap('중단');
     await tap('휴식하기');
     expect(shared, 'breaking');
 
-    // 휴식 3분째에 앱이 다시 깨어난 것처럼, 저장된 시각을 앞당겨 다시 연다.
-    final app = tester.widget(find.byType(EasyLocalization));
-    await tester.pumpWidget(const SizedBox());
-    await settle();
-    final box = Hive.box<dynamic>('settings_$uid');
-    final saved =
-        Map<dynamic, dynamic>.from(box.get('active_timer_session_v1') as Map);
-    final timer = Map<dynamic, dynamic>.from(saved['timer'] as Map);
-    for (final key in ['savedAt', 'deadline']) {
-      timer[key] = DateTime.parse(timer[key] as String)
-          .subtract(const Duration(minutes: 3))
-          .toIso8601String();
-    }
-    await box.put('active_timer_session_v1', {...saved, 'timer': timer});
-    startedAt = null;
-    await tester.pumpWidget(app);
-    await settle();
-
+    // 휴식 3분째에 다시 연다.
+    await reopenAfter(const Duration(minutes: 3));
     expect(shared, 'breaking');
-    expect(DateTime.now().difference(startedAt!).inSeconds,
-        greaterThanOrEqualTo(170));
+    expect(sinceStart(), greaterThanOrEqualTo(170));
 
+    // 다시 시작한 집중은 남은 시간부터 이어진다.
     await tap('중단');
     await tap('집중 다시 시작');
     expect(shared, 'focusing');
+    expect(sinceStart(), greaterThanOrEqualTo(590));
+
+    // 잠근 동안 휴식까지 끝나면 다음 집중은 새 구간을 멈춘 채 기다려서, 남은
+    // 시간은 전체 길이다. 모임에 '휴식 중'으로 남지 않는다.
+    await tap('중단');
+    await tap('휴식하기');
+    expect(shared, 'breaking');
+    await reopenAfter(const Duration(minutes: 11));
+    expect(shared, 'focusing');
+    expect(sinceStart(), lessThan(60));
 
     // 화면을 내리고, 화면이 걸어 둔 타이머가 끝나게 둔다.
     await tester.pumpWidget(const SizedBox());

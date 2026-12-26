@@ -73,7 +73,8 @@ class TimerScreen extends StatefulWidget {
 class _TimerScreenState extends State<TimerScreen> {
   late final TimerViewModel _viewModel;
   bool _isLastSocialFocusing = false;
-  bool _isLastSocialResting = false;
+  // 마지막으로 알린 것이 휴식인지. 복구한 직후에는 알 수 없어 null이다.
+  bool? _isLastSocialResting = false;
   List<SessionGoal> _sessionGoals = const [];
   SessionStartChoice? _sessionChoice;
   SessionStartPlan? _activeSessionPlan;
@@ -223,6 +224,7 @@ class _TimerScreenState extends State<TimerScreen> {
     );
     // 목표를 적용할 때의 타이머는 아직 대기 상태라, 그 뒤부터 모임에 알린다.
     _isLastSocialFocusing = true;
+    _isLastSocialResting = null;
     if (decision.action == RecoveryAction.resume) {
       _viewModel.restore(snapshot.timer);
       await _persistActiveSession(force: true);
@@ -515,11 +517,11 @@ class _TimerScreenState extends State<TimerScreen> {
           targetDurationMinutes: resting
               ? _viewModel.currentBreakDuration.inMinutes
               : _viewModel.targetStudyTime.inMinutes,
-          // 휴식 중간에 앱이 깨어나도 남은 시간이 맞게, 시작한 때를 거꾸로 센다.
-          currentSessionStartTime: resting
-              ? DateTime.now().subtract(
-                  _viewModel.currentBreakDuration - _viewModel.breakTime)
-              : DateTime.now(),
+          // 이어 가는 타이머도 남은 시간이 맞게, 지난 만큼 앞선 때를 시작으로
+          // 보낸다.
+          currentSessionStartTime: DateTime.now().subtract(resting
+              ? _viewModel.currentBreakDuration - _viewModel.breakTime
+              : _viewModel.targetStudyTime - _viewModel.time),
           targetGroupIds: _activeSessionPlan?.targetGroupIds,
         ),
       );
