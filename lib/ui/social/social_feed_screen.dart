@@ -578,6 +578,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
   final _guestbookController = TextEditingController();
   int _selectedGameTabIndex = 0;
   bool _didPromptReminder = false;
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -746,6 +747,28 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
     );
   }
 
+  Future<void> _exitGroup(
+    Future<void> Function() action,
+    String success,
+  ) async {
+    if (_leaving) return;
+    final detail = ModalRoute.of(context);
+    if (detail == null || !detail.isActive) return;
+
+    _leaving = true;
+    final completed = await runSocialAction(context, action);
+    _leaving = false;
+    if (!completed || !mounted || !detail.isActive) return;
+
+    if (detail.isCurrent) {
+      AppToast.show(context, success, type: AppToastType.success);
+      Navigator.of(context).pop();
+    } else {
+      // 응답을 기다리는 동안 연 다른 화면은 닫지 않는다.
+      Navigator.of(context).removeRoute(detail);
+    }
+  }
+
   void _showDeleteConfirmDialog(MoldoGroup group) {
     SegaConfirmDialog.show(
       context: context,
@@ -754,20 +777,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
           '정말로 [${group.groupName}] 모임을 해체하시겠습니까?\n해체 시 모임 정보와 방명록 등 모든 데이터가 완전히 삭제됩니다.',
       confirmText: '해체하기',
       isDangerous: true,
-      onConfirm: () async {
-        Navigator.pop(context);
-
-        widget.socialService.deleteGroup(group.groupId).then((_) {
-          if (mounted) {
-            AppToast.show(context, '${group.groupName} 모임이 해처리되었습니다.',
-                type: AppToastType.success);
-          }
-        }).catchError((e) {
-          if (mounted) {
-            AppToast.show(context, '모임 해체 실패: $e', type: AppToastType.error);
-          }
-        });
-      },
+      onConfirm: () => _exitGroup(
+        () => widget.socialService.deleteGroup(group.groupId),
+        '${group.groupName} 모임이 해체되었습니다.',
+      ),
     );
   }
 
@@ -877,28 +890,14 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                             : () async {
                                 Navigator.pop(context); // 위임 확인창 닫기
 
-                                try {
-                                  // 1. 방장 위임
+                                await _exitGroup(() async {
                                   await widget.socialService.delegateCreator(
                                       group.groupId,
                                       widget.myUid,
                                       selectedMemberUid!);
-                                  // 2. 방 나가기
                                   await widget.socialService
                                       .leaveGroup(group.groupId, widget.myUid);
-                                  if (mounted) {
-                                    Navigator.of(this.context).pop();
-                                    AppToast.show(this.context,
-                                        '방장 권한을 위임하고 ${group.groupName}에서 퇴장했습니다.',
-                                        type: AppToastType.success);
-                                  }
-                                } catch (e) {
-                                  if (mounted) {
-                                    AppToast.show(
-                                        this.context, '퇴장 중 오류가 발생했습니다: $e',
-                                        type: AppToastType.error);
-                                  }
-                                }
+                                }, '방장 권한을 위임하고 ${group.groupName}에서 퇴장했습니다.');
                               },
                         child: Text('위임 후 나가기',
                             style: TextStyle(
@@ -924,30 +923,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
             content: exitMsg,
             confirmText: actionBtnText,
             isDangerous: true,
-            onConfirm: () {
-              Navigator.pop(context);
-
-              Future<void> actionFuture = isCreator
+            onConfirm: () => _exitGroup(
+              () => isCreator
                   ? widget.socialService.deleteGroup(group.groupId)
                   : widget.socialService
-                      .leaveGroup(group.groupId, widget.myUid);
-
-              actionFuture.then((_) {
-                if (mounted) {
-                  AppToast.show(
-                      this.context,
-                      isCreator
-                          ? '${group.groupName} 모임이 해체 및 종료되었습니다.'
-                          : '${group.groupName}에서 정상 탈퇴 처리되었습니다.',
-                      type: AppToastType.success);
-                }
-              }).catchError((e) {
-                if (mounted) {
-                  AppToast.show(this.context, '처리 중 오류가 발생했습니다: $e',
-                      type: AppToastType.error);
-                }
-              });
-            },
+                      .leaveGroup(group.groupId, widget.myUid),
+              isCreator
+                  ? '${group.groupName} 모임이 해체 및 종료되었습니다.'
+                  : '${group.groupName}에서 정상 탈퇴 처리되었습니다.',
+            ),
           );
         }
       },
