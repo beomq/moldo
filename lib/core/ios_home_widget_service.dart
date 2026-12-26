@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
@@ -113,7 +114,7 @@ class IosHomeWidgetSnapshot {
     final secondsByDay = <String, int>{};
     for (final study in studies) {
       final day = DateTime.tryParse(study.date);
-      final focused = _tryParseDuration(study.totalStudyTime);
+      final focused = tryParseStudyDuration(study.totalStudyTime);
       if (day == null || focused == null || focused.isNegative) continue;
       final normalizedDay = DateTime(day.year, day.month, day.day);
       if (normalizedDay.isBefore(firstDay) || normalizedDay.isAfter(today)) {
@@ -578,38 +579,6 @@ DateTime? _parseInstant(String? value) {
 
 int _safeInt(Object? value, {required int fallback}) =>
     value is int && value >= 0 ? value : fallback;
-
-Duration? _tryParseDuration(String value) {
-  final parts = value.split(':');
-  if (parts.length != 3) return null;
-  final secondsParts = parts[2].split('.');
-  if (secondsParts.length > 2 ||
-      parts[1].length != 2 ||
-      secondsParts.first.length != 2) {
-    return null;
-  }
-  final hours = int.tryParse(parts[0]);
-  final minutes = int.tryParse(parts[1]);
-  final seconds = int.tryParse(secondsParts.first);
-  final rawFraction = secondsParts.length == 2 ? secondsParts.last : '';
-  if (hours == null ||
-      minutes == null ||
-      seconds == null ||
-      hours < 0 ||
-      minutes > 59 ||
-      seconds > 59 ||
-      rawFraction.length > 6 ||
-      (rawFraction.isNotEmpty && int.tryParse(rawFraction) == null)) {
-    return null;
-  }
-  final fraction = rawFraction.padRight(6, '0');
-  return Duration(
-    hours: hours,
-    minutes: minutes,
-    seconds: seconds,
-    microseconds: fraction.isEmpty ? 0 : int.parse(fraction),
-  );
-}
 
 String _dayKey(DateTime day) => '${day.year.toString().padLeft(4, '0')}-'
     '${day.month.toString().padLeft(2, '0')}-'
