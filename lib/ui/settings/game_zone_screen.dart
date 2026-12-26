@@ -4,6 +4,7 @@ import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
+import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/ui/settings/game/distraction_slasher_game.dart';
 import 'package:moldo/ui/settings/game/stroop_matcher_game.dart';
 import 'package:moldo/ui/settings/game/breathe_sync_game.dart';
@@ -15,7 +16,11 @@ import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
 
 class GameZoneScreen extends StatefulWidget {
-  const GameZoneScreen({super.key});
+  const GameZoneScreen({super.key, this.groupId, this.socialService});
+
+  /// 모임에서 열면 그 모임의 게임 랭킹에 점수를 올린다.
+  final String? groupId;
+  final SocialService? socialService;
 
   @override
   State<GameZoneScreen> createState() => _GameZoneScreenState();
@@ -118,6 +123,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
     _myUid = currentUserUid;
 
     final box = await Hive.openBox('settings_$_myUid');
+    if (!mounted) return;
 
     setState(() {
       _slasherBest = box.get('game_high_score_slasher', defaultValue: 0) as int;
@@ -125,6 +131,30 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
       _breatheBest = box.get('game_high_score_breathe', defaultValue: 0) as int;
       _matchBest = box.get('game_high_score_match', defaultValue: 0) as int;
     });
+  }
+
+  Future<void> _reportScore(String gameId, int score) async {
+    final groupId = widget.groupId;
+    // 모임의 게임 랭킹에 있는 종목만 올린다.
+    if (groupId == null ||
+        !const {'slasher', 'stroop', 'breathe'}.contains(gameId)) {
+      return;
+    }
+    try {
+      await (widget.socialService ?? SocialServiceFactory.create())
+          .reportGameScore(groupId, _myUid, gameId, score);
+    } on Object catch (error) {
+      debugPrint('[GameScore] 랭킹 반영 실패: $error');
+      if (!mounted) return;
+      AppToast.show(context, '점수를 랭킹에 올리지 못했습니다.', type: AppToastType.error);
+    }
+  }
+
+  Future<void> _finishGame(_StroopGameInfo game, int score) async {
+    // 화면을 나가도 올라가게, 기록 저장을 기다리기 전에 보내기 시작한다.
+    final reported = _reportScore(game.gameId, score);
+    await _updateHighScore(game.localKey, score);
+    await reported;
   }
 
   Future<void> _updateHighScore(String key, int newScore) async {
@@ -153,25 +183,25 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
       gameScreen = DistractionSlasherScreen(
         groupId: 'none',
         myUid: _myUid,
-        onGameComplete: (score) => _updateHighScore(gameInfo.localKey, score),
+        onGameComplete: (score) => _finishGame(gameInfo, score),
       );
     } else if (gameInfo.gameId == 'stroop') {
       gameScreen = StroopMatcherScreen(
         groupId: 'none',
         myUid: _myUid,
-        onGameComplete: (score) => _updateHighScore(gameInfo.localKey, score),
+        onGameComplete: (score) => _finishGame(gameInfo, score),
       );
     } else if (gameInfo.gameId == 'match') {
       gameScreen = CardMatchScreen(
         groupId: 'none',
         myUid: _myUid,
-        onGameComplete: (score) => _updateHighScore(gameInfo.localKey, score),
+        onGameComplete: (score) => _finishGame(gameInfo, score),
       );
     } else {
       gameScreen = BreatheSyncScreen(
         groupId: 'none',
         myUid: _myUid,
-        onGameComplete: (score) => _updateHighScore(gameInfo.localKey, score),
+        onGameComplete: (score) => _finishGame(gameInfo, score),
       );
     }
 

@@ -175,6 +175,32 @@ test('상태는 같은 모임 멤버와 신청을 받은 방장만 볼 수 있�
   assert.deepEqual(mine.target_group_ids, []); // 가입하지 않은 모임은 걸러진다
 });
 
+test('날짜별 집중 분을 저장하고, 보내지 않는 이전 앱의 상태는 비운다', async () => {
+  const weekly = async () =>
+    (await as(B, 'select weekly_focus_minutes from public.mates'))[0].weekly_focus_minutes;
+  await rpc(B, 'update_my_status', { p_status: { weeklyFocusMinutes: [0, 0, 0, 0, 0, 45, 60] } });
+  assert.deepEqual(await weekly(), [0, 0, 0, 0, 0, 45, 60]);
+  await rpc(B, 'update_my_status', { p_status: {} });
+  assert.equal(await weekly(), null);
+});
+
+test('7일치 0~1440의 수가 아닌 주간 값은 저장하지 않는다', async () => {
+  for (const broken of [
+    [10, 20, 30],
+    [0, 0, 0, 'x', 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 1441],
+    [0, 0, 0, 0, 0, 0, -1],
+    'weekly',
+  ]) {
+    await rpc(B, 'update_my_status', { p_status: {
+      weeklyFocusMinutes: broken, weeklyGardenData: broken } });
+    const [row] = await as(B,
+      'select weekly_focus_minutes, weekly_garden_data from public.mates');
+    assert.equal(row.weekly_focus_minutes, null, JSON.stringify(broken));
+    assert.deepEqual(row.weekly_garden_data, [0, 0, 0, 0, 0, 0, 0], JSON.stringify(broken));
+  }
+});
+
 test('출석 보상은 하루 한 번이며 수령 전까지 지급 내역에 남는다', async () => {
   const g = await newGroup();
   const args = { p_group_id: g.groupId, p_day: await today(), p_is_late: false };

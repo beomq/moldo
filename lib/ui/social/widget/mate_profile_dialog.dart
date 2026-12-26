@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:moldo/core/theme/app_colors.dart';
@@ -17,9 +19,7 @@ class MateProfileDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    // 주간 총 집중 시간 계산
-    final totalWeeklyMinutes =
-        mate.weeklyGardenData.fold<int>(0, (sum, val) => sum + (val * 40));
+    final weeklyMinutes = mate.weeklyFocusMinutes;
 
     return SegaDialog(
       title: mate.nickname,
@@ -63,7 +63,7 @@ class MateProfileDialog extends StatelessWidget {
                             color: c.tertiaryBrandStrong, size: 14),
                         const SizedBox(width: 4),
                         Text(
-                          '오늘 몰두 점수: ${mate.todayFocusMinutes * (mate.reactionCount % 3 + 3)} P',
+                          '오늘 몰두 점수: ${mate.todayFocusMinutes} P',
                           style: SegaTextStyles.caption.copyWith(
                             color: c.tertiaryBrandStrong,
                             fontWeight: FontWeight.bold,
@@ -153,110 +153,120 @@ class MateProfileDialog extends StatelessWidget {
               }),
             ),
           ),
-          const SizedBox(height: 20),
 
           // 3. 주간 몰두 통계 차트 (Weekly Bar Chart)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '주간 몰두 분석',
-                style: SegaTextStyles.bodySmall.copyWith(
-                  color: c.heading,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                '총 $totalWeeklyMinutes분',
-                style: SegaTextStyles.bodySmall.copyWith(
-                  color: c.tertiaryBrandStrong,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          SegaCard(
-            backgroundColor: c.neutralPrimarySoft,
-            padding: const EdgeInsets.only(top: 16, right: 16, left: 4),
-            child: SizedBox(
-              height: 140,
-              child: BarChart(
-                BarChartData(
-                  alignment: BarChartAlignment.spaceAround,
-                  maxY: 200,
-                  barTouchData: BarTouchData(
-                    touchTooltipData: BarTouchTooltipData(
-                      getTooltipColor: (_) => c.neutralPrimary,
-                      tooltipBorder: BorderSide(
-                        color: c.borderDefault.withValues(alpha: 0.5),
-                        width: SegaSpacing.borderDefault,
-                      ),
-                      getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                        return BarTooltipItem(
-                          '${rod.toY.toInt()}분',
-                          SegaTextStyles.caption.copyWith(
-                            color: c.tertiaryBrandStrong,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        );
-                      },
-                    ),
+          if (weeklyMinutes != null) ...[
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '주간 몰두 분석',
+                  style: SegaTextStyles.bodySmall.copyWith(
+                    color: c.heading,
+                    fontWeight: FontWeight.bold,
                   ),
-                  titlesData: FlTitlesData(
-                    show: true,
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        getTitlesWidget: (double value, TitleMeta meta) {
-                          final date = DateTime.now()
-                              .subtract(Duration(days: 6 - value.toInt()));
-                          final weekdays = ['월', '화', '수', '목', '금', '토', '일'];
-                          final dayName = weekdays[date.weekday - 1];
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              dayName,
-                              style: SegaTextStyles.caption
-                                  .copyWith(color: c.bodySubtle),
+                ),
+                Text(
+                  '총 ${weeklyMinutes.fold(0, (sum, value) => sum + value)}분',
+                  style: SegaTextStyles.bodySmall.copyWith(
+                    color: c.tertiaryBrandStrong,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            SegaCard(
+              backgroundColor: c.neutralPrimarySoft,
+              padding: const EdgeInsets.only(top: 16, right: 16, left: 4),
+              child: SizedBox(
+                height: 140,
+                child: BarChart(
+                  BarChartData(
+                    alignment: BarChartAlignment.spaceAround,
+                    maxY: weeklyMinutes.fold(200, max).toDouble(),
+                    barTouchData: BarTouchData(
+                      touchTooltipData: BarTouchTooltipData(
+                        getTooltipColor: (_) => c.neutralPrimary,
+                        tooltipBorder: BorderSide(
+                          color: c.borderDefault.withValues(alpha: 0.5),
+                          width: SegaSpacing.borderDefault,
+                        ),
+                        getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                          return BarTooltipItem(
+                            '${rod.toY.toInt()}분',
+                            SegaTextStyles.caption.copyWith(
+                              color: c.tertiaryBrandStrong,
+                              fontWeight: FontWeight.bold,
                             ),
                           );
                         },
-                        reservedSize: 22,
                       ),
                     ),
-                    leftTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false)),
-                    rightTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false)),
-                    topTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false)),
-                  ),
-                  borderData: FlBorderData(show: false),
-                  gridData: const FlGridData(show: false),
-                  barGroups: List.generate(7, (index) {
-                    final double studyMinutes =
-                        (mate.weeklyGardenData[index] * 40).toDouble();
-                    return BarChartGroupData(
-                      x: index,
-                      barRods: [
-                        BarChartRodData(
-                          toY: studyMinutes == 0 ? 5 : studyMinutes,
-                          gradient: LinearGradient(
-                            colors: [c.brand, c.tertiaryBrandStrong],
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
-                          ),
-                          width: 12,
-                          borderRadius: BorderRadius.zero,
+                    titlesData: FlTitlesData(
+                      show: true,
+                      bottomTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          getTitlesWidget: (double value, TitleMeta meta) {
+                            final date = DateTime.now()
+                                .subtract(Duration(days: 6 - value.toInt()));
+                            final weekdays = [
+                              '월',
+                              '화',
+                              '수',
+                              '목',
+                              '금',
+                              '토',
+                              '일'
+                            ];
+                            final dayName = weekdays[date.weekday - 1];
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                dayName,
+                                style: SegaTextStyles.caption
+                                    .copyWith(color: c.bodySubtle),
+                              ),
+                            );
+                          },
+                          reservedSize: 22,
                         ),
-                      ],
-                    );
-                  }),
+                      ),
+                      leftTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)),
+                      rightTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)),
+                      topTitles: const AxisTitles(
+                          sideTitles: SideTitles(showTitles: false)),
+                    ),
+                    borderData: FlBorderData(show: false),
+                    gridData: const FlGridData(show: false),
+                    barGroups: List.generate(7, (index) {
+                      final double studyMinutes =
+                          weeklyMinutes[index].toDouble();
+                      return BarChartGroupData(
+                        x: index,
+                        barRods: [
+                          BarChartRodData(
+                            toY: studyMinutes,
+                            gradient: LinearGradient(
+                              colors: [c.brand, c.tertiaryBrandStrong],
+                              begin: Alignment.bottomCenter,
+                              end: Alignment.topCenter,
+                            ),
+                            width: 12,
+                            borderRadius: BorderRadius.zero,
+                          ),
+                        ],
+                      );
+                    }),
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
           const SizedBox(height: 20),
 
           // 확인 닫기 버튼

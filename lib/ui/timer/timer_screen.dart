@@ -74,6 +74,8 @@ class TimerScreen extends StatefulWidget {
 class _TimerScreenState extends State<TimerScreen> {
   late final TimerViewModel _viewModel;
   bool _isLastSocialFocusing = false;
+  // 마지막으로 알린 것이 휴식인지. 복구한 직후에는 알 수 없어 null이다.
+  bool? _isLastSocialResting = false;
   List<SessionGoal> _sessionGoals = const [];
   SessionStartChoice? _sessionChoice;
   SessionStartPlan? _activeSessionPlan;
@@ -216,12 +218,14 @@ class _TimerScreenState extends State<TimerScreen> {
     _activeSettlementId = snapshot.settlementId;
     _activeRewardDay = snapshot.rewardDay;
     _snapshotGeneration++;
-    _isLastSocialFocusing = true;
     _viewModel.applyActiveSessionGoal(
       plan.primaryGoal.targetSeconds,
       isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
       day: snapshot.rewardDay,
     );
+    // 목표를 적용할 때의 타이머는 아직 대기 상태라, 그 뒤부터 모임에 알린다.
+    _isLastSocialFocusing = true;
+    _isLastSocialResting = null;
     if (decision.action == RecoveryAction.resume) {
       _viewModel.restore(snapshot.timer);
       await _persistActiveSession(force: true);
@@ -482,6 +486,30 @@ class _TimerScreenState extends State<TimerScreen> {
     if (!isRunning && _isLastSocialFocusing) {
       _isLastSocialFocusing = false;
       _uploadSocialState(isFocusing: false);
+      return;
+    }
+
+    // 모임에는 집중과 휴식을 나눠 알린다. 잠금 중에 저절로 넘어간 휴식은 앱이
+    // 깨어날 때 반영된다.
+    final resting = _viewModel.currentStatus == StudyStatus.breakTime;
+    if (_isLastSocialFocusing && resting != _isLastSocialResting) {
+      _isLastSocialResting = resting;
+      unawaited(
+        _uploadSocialState(
+          isFocusing: !resting,
+          category: '기타',
+          timerState: resting ? 'breaking' : 'focusing',
+          targetDurationMinutes: resting
+              ? _viewModel.currentBreakDuration.inMinutes
+              : _viewModel.targetStudyTime.inMinutes,
+          // 이어 가는 타이머도 남은 시간이 맞게, 지난 만큼 앞선 때를 시작으로
+          // 보낸다.
+          currentSessionStartTime: DateTime.now().subtract(resting
+              ? _viewModel.currentBreakDuration - _viewModel.breakTime
+              : _viewModel.targetStudyTime - _viewModel.time),
+          targetGroupIds: _activeSessionPlan?.targetGroupIds,
+        ),
+      );
     }
   }
 
@@ -551,6 +579,7 @@ class _TimerScreenState extends State<TimerScreen> {
 
     // 최근 7일 잔디 구하기
     List<int> weeklyGardenData = [0, 0, 0, 0, 0, 0, 0];
+    final weeklyFocusMinutes = [0, 0, 0, 0, 0, 0, 0];
     try {
       for (int i = 0; i < 7; i++) {
         final dateStr = DateTime.now()
@@ -575,6 +604,7 @@ class _TimerScreenState extends State<TimerScreen> {
         int intensity = (totalMin / 30).floor();
         if (intensity > 4) intensity = 4;
         weeklyGardenData[i] = intensity;
+        weeklyFocusMinutes[i] = totalMin;
       }
     } catch (_) {}
 
@@ -604,6 +634,7 @@ class _TimerScreenState extends State<TimerScreen> {
       startTime: DateTime.now(),
       todayFocusMinutes: todayFocusMinutes,
       weeklyGardenData: weeklyGardenData,
+      weeklyFocusMinutes: weeklyFocusMinutes,
       reactionCount: 0,
       avatarLevel: avatarLevel,
       equippedAvatar: equippedAvatar,
@@ -1050,6 +1081,7 @@ class _TimerScreenState extends State<TimerScreen> {
         day: _activeRewardDay,
       );
       _isLastSocialFocusing = true;
+      _isLastSocialResting = false;
       _viewModel.startStudy();
       await _persistActiveSession(force: true);
       unawaited(

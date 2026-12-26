@@ -509,6 +509,7 @@ MateStatus mateFromRow(Map<String, dynamic> row) {
     'startTime': local('start_time'),
     'todayFocusMinutes': row['today_focus_minutes'],
     'weeklyGardenData': row['weekly_garden_data'],
+    'weeklyFocusMinutes': row['weekly_focus_minutes'],
     'avatarLevel': row['avatar_level'],
     'equippedAvatarItems': row['equipped_avatar_items'],
     'timerState': row['timer_state'],

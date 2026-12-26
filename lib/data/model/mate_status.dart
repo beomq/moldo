@@ -13,6 +13,7 @@ class MateStatus {
   final DateTime startTime;
   final int todayFocusMinutes; // 오늘 총 누적 집중 시간 (분)
   final List<int> weeklyGardenData; // 최근 7일 동안 심은 잔디 강도 (0 ~ 4)
+  final List<int>? weeklyFocusMinutes; // 최근 7일 날짜별 집중 분, 이전 앱은 null
   final int reactionCount;
   final int avatarLevel;
   final Map<AvatarDecorationSlot, String> equippedAvatar;
@@ -39,6 +40,7 @@ class MateStatus {
     required this.startTime,
     required this.todayFocusMinutes,
     required this.weeklyGardenData,
+    this.weeklyFocusMinutes,
     required this.reactionCount,
     this.avatarLevel = 1,
     this.equippedAvatar = const {},
@@ -62,6 +64,7 @@ class MateStatus {
       'startTime': startTime.toIso8601String(),
       'todayFocusMinutes': todayFocusMinutes,
       'weeklyGardenData': weeklyGardenData,
+      'weeklyFocusMinutes': weeklyFocusMinutes,
       'reactionCount': reactionCount,
       'avatarLevel': avatarLevel,
       'equippedAvatarItems': AvatarCatalog.encodeEquipped(equippedAvatar),
@@ -87,8 +90,9 @@ class MateStatus {
           ? DateTime.parse(map['startTime'])
           : DateTime.fromMillisecondsSinceEpoch(0),
       todayFocusMinutes: map['todayFocusMinutes'] ?? 0,
-      weeklyGardenData:
-          List<int>.from(map['weeklyGardenData'] ?? [0, 0, 0, 0, 0, 0, 0]),
+      weeklyFocusMinutes: _weekOfNumbers(map['weeklyFocusMinutes']),
+      weeklyGardenData: _weekOfNumbers(map['weeklyGardenData']) ??
+          const [0, 0, 0, 0, 0, 0, 0],
       reactionCount: map['reactionCount'] ?? 0,
       avatarLevel: switch (map['avatarLevel']) {
         final num level when level >= 1 => level.toInt(),
@@ -123,6 +127,7 @@ class MateStatus {
     DateTime? startTime,
     int? todayFocusMinutes,
     List<int>? weeklyGardenData,
+    List<int>? weeklyFocusMinutes,
     int? reactionCount,
     int? avatarLevel,
     Map<AvatarDecorationSlot, String>? equippedAvatar,
@@ -144,6 +149,7 @@ class MateStatus {
       startTime: startTime ?? this.startTime,
       todayFocusMinutes: todayFocusMinutes ?? this.todayFocusMinutes,
       weeklyGardenData: weeklyGardenData ?? this.weeklyGardenData,
+      weeklyFocusMinutes: weeklyFocusMinutes ?? this.weeklyFocusMinutes,
       reactionCount: reactionCount ?? this.reactionCount,
       avatarLevel: avatarLevel ?? this.avatarLevel,
       equippedAvatar: equippedAvatar ?? this.equippedAvatar,
@@ -156,6 +162,16 @@ class MateStatus {
       groupFocusSeconds: groupFocusSeconds ?? this.groupFocusSeconds,
       groupFocusDate: groupFocusDate ?? this.groupFocusDate,
     );
+  }
+
+  /// 다른 기기가 보낸 값은 믿지 않고, 7일치 수일 때만 쓴다.
+  static List<int>? _weekOfNumbers(Object? value) {
+    if (value is! List ||
+        value.length != 7 ||
+        value.any((day) => day is! num)) {
+      return null;
+    }
+    return [for (final day in value) (day as num).toInt()];
   }
 
   // 로컬 시뮬레이션용 Mock 데이터를 생성하는 헬퍼 팩토리
@@ -188,6 +204,7 @@ class MateStatus {
       startTime: DateTime.now().subtract(Duration(minutes: rand.nextInt(120))),
       todayFocusMinutes: todayFocusMinutes,
       weeklyGardenData: garden,
+      weeklyFocusMinutes: [for (final intensity in garden) intensity * 40],
       reactionCount: reactionCount,
       timerState: timerState,
       targetDurationMinutes: targetDurationMinutes,
