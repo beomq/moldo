@@ -39,7 +39,8 @@ class TimerEngine {
   /// 24:59가 아니라 24:58처럼 보이는 바닥 내림 문제를 막는다.
   static Duration ceilToWholeSecond(Duration duration) {
     if (duration <= Duration.zero) return Duration.zero;
-    return Duration(seconds: (duration.inMilliseconds + 999) ~/ 1000);
+    const second = Duration.microsecondsPerSecond;
+    return Duration(seconds: (duration.inMicroseconds + second - 1) ~/ second);
   }
 
   /// Duration → HH:MM:SS.mmm 문자열
