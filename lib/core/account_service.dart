@@ -3,12 +3,18 @@ import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/mock_auth_session.dart';
+import 'package:moldo/core/morning_reminder.dart';
 import 'package:moldo/core/user_session.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// 로그아웃과 회원 탈퇴.
 abstract final class AccountService {
-  static Future<void> signOut() async {
+  static Future<void> signOut({Future<void> Function()? endSession}) async {
+    await (endSession ?? _endSession)();
+    await cancelMorningReminderOnSignOut();
+  }
+
+  static Future<void> _endSession() async {
     if (isMockMode) {
       MockAuthSession.signOut();
       return;
@@ -32,7 +38,12 @@ abstract final class AccountService {
   }) async {
     final uid = currentUserUid;
     await (deleteRemote ?? _deleteRemote)();
-    await (endSession ?? signOut)();
+    try {
+      await (endSession ?? _endSession)();
+    } finally {
+      // 서버 삭제가 끝났으므로 기기 세션 정리에 실패해도 알림은 취소한다.
+      await cancelMorningReminderOnSignOut();
+    }
     await (eraseLocal ?? UserSession.erase)(uid);
     try {
       await (clearWidget ?? IosHomeWidgetService.clearPrivateData)();

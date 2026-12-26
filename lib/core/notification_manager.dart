@@ -124,7 +124,21 @@ class NotificationManager {
   }) async {
     await init();
     if (delay.inSeconds <= 0) return;
+    await _scheduleAt(
+      id: id,
+      title: title,
+      body: body,
+      date: tz.TZDateTime.now(tz.local).add(delay),
+    );
+  }
 
+  Future<void> _scheduleAt({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime date,
+    DateTimeComponents? repeat,
+  }) async {
     const AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       'timer_channel_schedule',
@@ -150,7 +164,8 @@ class NotificationManager {
       id: id,
       title: title,
       body: body,
-      scheduledDate: tz.TZDateTime.now(tz.local).add(delay),
+      scheduledDate: date,
+      matchDateTimeComponents: repeat,
       notificationDetails: platformDetails,
       androidScheduleMode: scheduleMode,
     );
@@ -161,15 +176,35 @@ class NotificationManager {
     required String body,
     int hour = 8,
   }) async {
-    final now = DateTime.now();
-    final scheduledAt = nextMorningReminderTime(now: now, hour: hour);
+    await init();
+    final date = await _nextMorning(hour);
     await cancelNotification(morningReminderId);
-    await scheduleNotification(
+    await _scheduleAt(
       id: morningReminderId,
       title: title,
       body: body,
-      delay: scheduledAt.difference(now),
+      date: date,
+      repeat: DateTimeComponents.time,
     );
+  }
+
+  // tz.local의 기본값은 UTC다. 기기 시간대를 넘겨야 시차가 바뀌어도
+  // 매일 같은 현지 시각에 울린다.
+  Future<tz.TZDateTime> _nextMorning(int hour) async {
+    const channel = MethodChannel('com.beomseok.moldo/time_zone');
+    final next = nextMorningReminderTime(now: DateTime.now(), hour: hour);
+    try {
+      final name = await channel.invokeMethod<String>('identifier');
+      final location = tz.timeZoneDatabase.locations[name];
+      if (location != null) {
+        return tz.TZDateTime(location, next.year, next.month, next.day, hour);
+      }
+    } on MissingPluginException {
+      // 시간대 채널이 없는 기기에서도 다음 알림의 절대 시각은 지킨다.
+    } on PlatformException catch (error) {
+      debugPrint('[MorningReminder] 시간대 조회 실패: $error');
+    }
+    return tz.TZDateTime.from(next, tz.UTC);
   }
 
   // ── 집중↔휴식 전환 "알람 스타일" 알림 ──────────────────────────
