@@ -7,6 +7,7 @@ import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/service/item_sync.dart';
 import 'package:moldo/data/service/gem_grant_sync.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef Unsubscribe = Future<void> Function();
@@ -285,11 +286,19 @@ class SupabaseSocialService implements SocialService {
     final operation = _profileTail.then((_) async {
       _checkProfileUser(uid);
       // 밀린 구매를 먼저 보내야 서버에서 젬이 두 번 빠지지 않는다.
-      if (gems != null && Hive.isBoxOpen('settings_$uid')) {
+      const progress = ['gems', 'exp', 'level', 'streak', 'lastSuccessDate'];
+      if (progress.any(updates.containsKey) &&
+          Hive.isBoxOpen('settings_$uid')) {
         final box = Hive.box<dynamic>('settings_$uid');
-        final serverGems = await flushPurchases(box, _call);
-        if (serverGems != null) updates['gems'] = serverGems;
+        final wasLedger = box.get(progressLedgerKey) == true;
+        if (await syncProgress(box, _call)) {
+          // 서버가 증감을 받으면 값은 보내지 않는다.
+          progress.forEach(updates.remove);
+        } else if (!wasLedger && gems != null) {
+          updates['gems'] = box.get(AvatarShopRepository.gemsKey) ?? gems;
+        }
       }
+      if (updates.isEmpty) return;
       await _call('update_my_profile', {'p_updates': updates});
     });
     _profileTail = operation.then<void>((_) {}, onError: (_, __) {});
@@ -309,6 +318,7 @@ class SupabaseSocialService implements SocialService {
     final operation = _profileTail.then((_) async {
       _checkProfileUser(uid);
       final box = await Hive.openBox<dynamic>('settings_$uid');
+      await syncProgress(box, _call);
       await restoreOwnedItems(box, _call);
     });
     _profileTail = operation.then<void>((_) {}, onError: (_, __) {});
@@ -327,6 +337,16 @@ class SupabaseSocialService implements SocialService {
     _checkProfileUser(uid);
     final pending = await _call('pending_gem_grants') as List;
     _checkProfileUser(uid);
+    if (box.get(progressLedgerKey) == true) {
+      // 서버가 지급을 처리 표시와 함께 잔액에 더한다.
+      if (pending.isNotEmpty) {
+        final ids = [for (final item in pending) (item as Map)['id'] as int];
+        final total = await _call('ack_and_apply_grants', {'p_ids': ids});
+        _checkProfileUser(uid);
+        await followServer(box, {'gems': total});
+      }
+      return;
+    }
     final gems = await applyGemGrants(
       box: box,
       grants: [for (final item in pending) GemGrant.fromMap(item as Map)],

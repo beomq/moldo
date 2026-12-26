@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,27 +55,31 @@ void main() {
       ],
     });
     addTearDown(box.close);
+    // 증감 함수가 아직 없는 서버.
+    const noLedger = PostgrestException(message: '', code: 'PGRST202');
+    backend.errors['ack_and_apply_grants'] = noLedger;
     backend.errors['buy_item'] = TimeoutException('응답 없음');
 
     await expectLater(service.updateUserProfile('u', gems: 800, exp: 5),
         throwsA(isA<SocialException>()));
     expect(backend.calls.map((call) => call.$1),
-        ['update_my_profile', 'buy_item']);
-    expect(backend.calls.first.$2['p_updates'], {'gems': 1000});
+        ['ack_and_apply_grants', 'update_my_profile', 'buy_item']);
+    expect(backend.calls[1].$2['p_updates'], {'gems': 1000});
     final sent = backend.calls.last.$2;
 
-    backend.errors.clear();
+    backend.errors.remove('buy_item');
     backend.calls.clear();
     backend.results['buy_item'] = {'status': 'bought', 'gems': 800};
     await service.updateUserProfile('u', gems: 800, exp: 5);
 
     expect(backend.calls.map((call) => call.$1), [
+      'ack_and_apply_grants',
       'update_my_profile',
       'buy_item',
       'update_my_profile',
       'update_my_profile',
     ]);
-    expect(backend.calls[1].$2, sent);
+    expect(backend.calls[2].$2, sent);
     expect(backend.calls.last.$2['p_updates'], {'gems': 800, 'exp': 5});
   });
 
@@ -102,6 +105,37 @@ void main() {
 
     expect(box.get('avatar_owned_items_v1'), ['head_crown']);
     expect(box.get('unlocked_themes'), ['default', 'cyber']);
+  });
+
+  test('서버가 증감을 받으면 젬과 경험치 값은 보내지 않는다', () async {
+    final box = await Hive.openBox<dynamic>('settings_u', bytes: Uint8List(0));
+    addTearDown(box.close);
+    await box.putAll({'progress_ledger_v1': true, 'moldo_gems': 800});
+
+    await service.updateUserProfile('u', gems: 800, exp: 5, nickname: '나');
+
+    expect(backend.calls.single.$2['p_updates'], {'nickname': '나'});
+  });
+
+  test('서버가 지급한 젬은 서버가 더한 잔액에 밀린 증감을 더해 기기에 보인다', () async {
+    final box = await Hive.openBox<dynamic>('settings_u', bytes: Uint8List(0));
+    addTearDown(box.close);
+    await box.putAll({
+      'progress_ledger_v1': true,
+      'moldo_gems': 107,
+      'shop_pending_v1': [
+        {'opId': 'op', 'gems': '7', 'exp': '0', 'day': '2026-12-26'},
+      ],
+    });
+    backend.results['pending_gem_grants'] = [
+      {'id': 3, 'amount': 50},
+    ];
+    backend.results['ack_and_apply_grants'] = 150;
+
+    await service.syncGemGrants('u');
+
+    expect(box.get('moldo_gems'), 157);
+    expect(backend.calls.last.$2['p_ids'], [3]);
   });
 
   test('모든 RPC 호출이 마이그레이션의 함수 이름과 인자에 일치한다', () async {
@@ -154,6 +188,19 @@ void main() {
     await service.updateUserProfile('u', gems: 1);
     await service.getUserProfile('u');
     await service.syncOwnedItems('u');
+    // 증감을 받는 서버의 길.
+    backend.results['apply_progress'] = <String, dynamic>{};
+    backend.results['import_legacy_progress'] = <String, dynamic>{};
+    backend.results['ack_and_apply_grants'] = 0;
+    await settings.putAll({
+      'progress_ledger_v1': true,
+      'shop_pending_v1': [
+        {'opId': 'op-2', 'gems': '1', 'exp': '1', 'day': '2026-12-26'},
+      ],
+      'legacy_import_v1': {'gems': 1, 'exp': 0, 'level': 1, 'streak': 0},
+    });
+    await service.syncOwnedItems('u');
+    await service.syncGemGrants('u');
 
     final declared = _declaredFunctions();
     for (final (name, params) in backend.calls) {

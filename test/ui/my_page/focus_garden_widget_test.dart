@@ -131,6 +131,16 @@ void main() {
     expect(find.text('claim'), findsOneWidget);
   });
 
+  testWidgets('미션 보상도 서버에 보낼 증감으로 남긴다', (tester) async {
+    await box.put('quest_progress_2', 1);
+    await open(tester);
+
+    await tap(tester, find.text('claim'));
+
+    final queued = (box.get('shop_pending_v1') as List).single as Map;
+    expect((queued['gems'], queued['exp']), ('15', '0'));
+  });
+
   testWidgets('첫 동기화로 복원된 젬이 정원과 열린 상점에 바로 보인다', (tester) async {
     await rememberServerProfileState(box);
     server = FakeProfileServer({'gems': 1000});

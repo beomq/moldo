@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
+import 'package:moldo/data/service/item_sync.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/service/profile_restore.dart';
 import 'package:path_provider/path_provider.dart';
@@ -134,6 +135,14 @@ class LegacyAccountImporter {
         if (!_isSkipped(entry.key)) entry.key: entry.value,
       // 서버 프로필을 읽고 나서 젬과 레벨을 새 서버로 올린다.
       serverProfileUnreadKey: profileRestoreBaseline(legacySettings),
+      // 서버가 증감만 받게 되면 값을 올리는 대신 이것을 계정당 한 번 옮긴다.
+      legacyImportKey: {
+        'gems': legacySettings.get('moldo_gems', defaultValue: 0) as int,
+        'exp': legacySettings.get('garden_exp', defaultValue: 0) as int,
+        'level': legacySettings.get('garden_level', defaultValue: 1) as int,
+        'streak': legacySettings.get('current_streak', defaultValue: 0) as int,
+        'lastSuccessDate': legacySettings.get('last_success_date') as String?,
+      },
       'profile_sync_outbox_v1': {
         'gems': legacySettings.get('moldo_gems', defaultValue: 0) as int,
         'exp': legacySettings.get('garden_exp', defaultValue: 0) as int,

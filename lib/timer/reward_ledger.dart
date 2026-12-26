@@ -1,4 +1,5 @@
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/data/service/item_sync.dart';
 import 'package:moldo/timer/reward_engine.dart';
 
 class RewardLedgerRepository {
@@ -52,6 +53,13 @@ class RewardLedgerRepository {
       levelKey: outcome.result.newLevel,
       pointsKey: outcome.result.totalFocusPoints,
       if (defaultGoalEarned) 'is_daily_goal_rewarded_${input.rewardDay}': true,
+      if (outcome.result.earnedGems > 0 || outcome.result.earnedExp > 0)
+        pendingPurchasesKey: queuedProgress(
+          box,
+          gems: outcome.result.earnedGems,
+          exp: outcome.result.earnedExp,
+          day: input.rewardDay,
+        ),
     });
     return outcome.result;
   }

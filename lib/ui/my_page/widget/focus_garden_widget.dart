@@ -175,7 +175,14 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   void _claimQuestReward(int questNum) {
     int currentGems = _settingsBox.get('moldo_gems', defaultValue: 0) as int;
 
-    _settingsBox.put('moldo_gems', currentGems + _questRewardGems);
+    _settingsBox.putAll({
+      'moldo_gems': currentGems + _questRewardGems,
+      pendingPurchasesKey: queuedProgress(
+        _settingsBox,
+        gems: _questRewardGems,
+        day: DateTime.now().toIso8601String().substring(0, 10),
+      ),
+    });
     _settingsBox.put('quest_claimed_$questNum', true);
 
     unawaited(_pushGems());

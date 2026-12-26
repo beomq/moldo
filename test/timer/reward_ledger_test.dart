@@ -53,6 +53,10 @@ void main() {
     expect(replay.isReplay, isTrue);
     expect(box.get('moldo_gems'), 110);
     expect(box.get('moldo_points'), 60);
+    // 서버에 보낼 증감은 번 날과 함께 한 번만 줄에 남는다.
+    final queued = (box.get('shop_pending_v1') as List).single as Map;
+    expect((queued['gems'], queued['exp'], queued['day']),
+        ('100', '60', '2026-09-03'));
   });
 
   test('같은 날 후속 정산은 증가한 권리만 반영한다', () async {

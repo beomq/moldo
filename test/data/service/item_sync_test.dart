@@ -97,6 +97,76 @@ void main() {
     expect(box.get(pendingPurchasesKey), isEmpty);
   });
 
+  Future<void> earn(int earned) => box.putAll({
+        AvatarShopRepository.gemsKey:
+            (box.get(AvatarShopRepository.gemsKey) as int) + earned,
+        pendingPurchasesKey:
+            queuedProgress(box, gems: earned, exp: 10, day: '2026-12-26'),
+      });
+
+  group('서버가 증감을 받으면', () {
+    late _Server server;
+
+    setUp(() async {
+      server = _Server(gems: 100)..ledger = true;
+      await box.put(progressLedgerKey, true);
+      await box.put(AvatarShopRepository.gemsKey, 100);
+    });
+
+    test('다른 기기에서 번 것을 덮지 않고 번 만큼 더한다', () async {
+      await earn(50);
+      server.gems = 900; // 그사이 다른 기기가 벌었다
+
+      expect(await syncProgress(box, server.call), isTrue);
+
+      expect((server.gems, box.get(AvatarShopRepository.gemsKey)), (950, 950));
+    });
+
+    test('응답을 잃고 다시 보내도 한 번만 더한다', () async {
+      await earn(50);
+      server.loseNextResponse = true;
+
+      await expectLater(syncProgress(box, server.call), throwsException);
+      await syncProgress(box, server.call);
+
+      expect((server.gems, box.get(AvatarShopRepository.gemsKey)), (150, 150));
+    });
+
+    test('번 것과 산 것을 일어난 순서대로 보낸다', () async {
+      await earn(500);
+      await buy('head_beanie');
+      await earn(5);
+
+      await syncProgress(box, server.call);
+
+      expect((server.gems, box.get(AvatarShopRepository.gemsKey)), (405, 405));
+      expect(server.items, {'head_beanie'});
+    });
+
+    test('보내는 동안 못 간 것은 기기의 잔액에 남는다', () async {
+      await earn(50);
+      server.offline = true;
+
+      await expectLater(syncProgress(box, server.call), throwsException);
+
+      expect(box.get(AvatarShopRepository.gemsKey), 150);
+      expect(box.get(pendingPurchasesKey), hasLength(1));
+    });
+  });
+
+  test('처음 장부로 넘어갈 때는 지금 값을 한 번 올리고 쌓인 증감은 다시 보내지 않는다', () async {
+    final server = _Server(gems: 100)..ledger = true;
+    await box.put(AvatarShopRepository.gemsKey, 100);
+    await earn(50);
+
+    await syncProgress(box, server.call);
+    await syncProgress(box, server.call);
+
+    expect(server.gems, 150);
+    expect(server.progress, isEmpty);
+    expect(box.get(progressLedgerKey), isTrue);
+  });
+
   test('함수가 아직 없는 서버에서 산 것은 다음에 keep_items로 올라간다', () async {
     final server = _Server()..supported = false;
     await buy('head_beanie');
@@ -159,7 +229,32 @@ class _Server {
   final bought = <String>[];
   final kept = <List<String>>[];
 
+  bool ledger = false;
+  bool offline = false;
+  int exp = 0;
+  int level = 1;
+  final progress = <String>{};
+
+  Map<String, dynamic> get profile =>
+      {'gems': gems, 'exp': exp, 'level': level, 'streak': 0};
+
   Future<dynamic> call(String function, Map<String, dynamic> params) async {
+    if (offline) throw const SocialException('network', '');
+    if (function == 'ack_and_apply_grants') {
+      if (!ledger) throw const SocialException('not_supported', '');
+      return gems;
+    }
+    if (function == 'apply_progress') {
+      if (progress.add(params['p_op_id'] as String)) {
+        gems += params['p_gems'] as int;
+        exp += params['p_exp'] as int;
+      }
+      if (loseNextResponse) {
+        loseNextResponse = false;
+        throw const SocialException('network', '');
+      }
+      return profile;
+    }
     if (function == 'update_my_profile') {
       gems = (params['p_updates'] as Map)['gems'] as int;
       return null;
