@@ -374,6 +374,8 @@ class SupabaseSocialService implements SocialService {
     }
   }
 
+  // --- 모임 가입과 관리 ---
+
   @override
   Future<String> createGroup(MoldoGroup group) async {
     final created = await _call('create_group', {
