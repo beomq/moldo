@@ -131,6 +131,30 @@ void main() {
     expect(find.text('claim'), findsOneWidget);
   });
 
+  testWidgets('미션 보상도 서버에 보낼 증감으로 남긴다', (tester) async {
+    await box.put('quest_progress_2', 1);
+    await open(tester);
+
+    await tap(tester, find.text('claim'));
+
+    final queued = (box.get('shop_pending_v1') as List).single as Map;
+    expect((queued['gems'], queued['exp']), ('15', '0'));
+  });
+
+  testWidgets('수령 표시를 잃고 다시 받아도 같은 연산 ID로 한 번만 간다', (tester) async {
+    await box.put('quest_progress_2', 1);
+    await open(tester);
+    await tap(tester, find.text('claim'));
+
+    // 대기열만 쓰이고 꺼진 것처럼 표시를 되돌리면 받기 버튼이 다시 보인다.
+    await box.put('quest_claimed_2', false);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('claim'));
+
+    final queued = (box.get('shop_pending_v1') as List).single as Map;
+    expect(queued['opId'], 'quest-${box.get('daily_quest_completed_date')}-2');
+  });
+
   testWidgets('첫 동기화로 복원된 젬이 정원과 열린 상점에 바로 보인다', (tester) async {
     await rememberServerProfileState(box);
     server = FakeProfileServer({'gems': 1000});

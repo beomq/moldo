@@ -7,6 +7,7 @@ import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/service/item_sync.dart';
 import 'package:moldo/data/service/gem_grant_sync.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef Unsubscribe = Future<void> Function();
@@ -108,6 +109,12 @@ class SupabaseSocialService implements SocialService {
       throw const SocialException('account_changed', '로그인 계정이 바뀌었습니다.');
     }
   }
+
+  /// [uid]의 일을 여러 번에 나눠 보낼 때, 그사이 계정이 바뀌면 멈춘다.
+  ItemCall _callAs(String uid) => (function, params) {
+        _checkProfileUser(uid);
+        return _call(function, params);
+      };
 
   Future<dynamic> _call(
     String function, [
@@ -285,12 +292,28 @@ class SupabaseSocialService implements SocialService {
     final operation = _profileTail.then((_) async {
       _checkProfileUser(uid);
       // 밀린 구매를 먼저 보내야 서버에서 젬이 두 번 빠지지 않는다.
-      if (gems != null && Hive.isBoxOpen('settings_$uid')) {
+      const progress = ['gems', 'exp', 'level', 'streak', 'lastSuccessDate'];
+      // 이번에 올리는 젬에 든 서버 지급.
+      Box<dynamic>? uploading;
+      List<dynamic>? grants;
+      if (progress.any(updates.containsKey) &&
+          Hive.isBoxOpen('settings_$uid')) {
         final box = Hive.box<dynamic>('settings_$uid');
-        final serverGems = await flushPurchases(box, _call);
-        if (serverGems != null) updates['gems'] = serverGems;
+        final wasLedger = box.get(progressLedgerKey) == true;
+        if (await syncProgress(box, _callAs(uid))) {
+          // 서버가 증감을 받으면 값은 보내지 않는다.
+          progress.forEach(updates.remove);
+        } else if (!wasLedger && gems != null) {
+          updates['gems'] = box.get(AvatarShopRepository.gemsKey) ?? gems;
+          uploading = box;
+          grants = [...box.get(appliedGemGrantsKey) as Iterable? ?? const []];
+        }
       }
+      if (updates.isEmpty) return;
+      // 앞의 동기화를 기다리는 동안 계정이 바뀌었을 수 있다.
+      _checkProfileUser(uid);
       await _call('update_my_profile', {'p_updates': updates});
+      await uploading?.put(uploadedGemGrantsKey, grants);
     });
     _profileTail = operation.then<void>((_) {}, onError: (_, __) {});
     await operation;
@@ -309,7 +332,9 @@ class SupabaseSocialService implements SocialService {
     final operation = _profileTail.then((_) async {
       _checkProfileUser(uid);
       final box = await Hive.openBox<dynamic>('settings_$uid');
-      await restoreOwnedItems(box, _call);
+      final call = _callAs(uid);
+      await syncProgress(box, call);
+      await restoreOwnedItems(box, call);
     });
     _profileTail = operation.then<void>((_) {}, onError: (_, __) {});
     return operation;
@@ -327,15 +352,41 @@ class SupabaseSocialService implements SocialService {
     _checkProfileUser(uid);
     final pending = await _call('pending_gem_grants') as List;
     _checkProfileUser(uid);
-    final gems = await applyGemGrants(
-      box: box,
-      grants: [for (final item in pending) GemGrant.fromMap(item as Map)],
-      ack: (ids) {
+    var added = false;
+    // 장부를 시작하는 중에 지급을 더하면 어느 쪽에도 안 남으므로, 프로필 쓰기와
+    // 차례를 맞춘다.
+    final operation = _profileTail.then((_) async {
+      _checkProfileUser(uid);
+      // 장부가 서기 전에 기기에서 더하면 서버 값을 따를 때 사라지므로 먼저 맞춘다.
+      await syncProgress(box, _callAs(uid));
+      if (box.get(progressLedgerKey) == true) {
+        final ids = [for (final item in pending) (item as Map)['id'] as int];
+        // 장부 전에 기기에서 더해 서버에도 올라간 지급은 확인만 한다. 올리지
+        // 못한 것은 서버가 더한다.
+        final uploaded =
+            (box.get(uploadedGemGrantsKey) as Iterable? ?? const []).toSet();
+        final known = ids.where(uploaded.contains).toList();
+        final fresh = ids.where((id) => !uploaded.contains(id)).toList();
+        if (known.isNotEmpty) await _call('ack_gem_grants', {'p_ids': known});
+        // 지급의 답을 잃었을 수 있어, 새 지급이 없어도 불러 잔액을 따른다.
+        final total = await _call('ack_and_apply_grants', {'p_ids': fresh});
         _checkProfileUser(uid);
-        return _call('ack_gem_grants', {'p_ids': ids});
-      },
-    );
-    if (gems != null) {
+        await followServer(box, {'gems': total});
+        return;
+      }
+      final gems = await applyGemGrants(
+        box: box,
+        grants: [for (final item in pending) GemGrant.fromMap(item as Map)],
+        ack: (ids) {
+          _checkProfileUser(uid);
+          return _call('ack_gem_grants', {'p_ids': ids});
+        },
+      );
+      added = gems != null;
+    });
+    _profileTail = operation.then<void>((_) {}, onError: (_, __) {});
+    await operation;
+    if (added) {
       await updateUserProfile(uid, gems: box.get('moldo_gems') as int);
     }
   }
@@ -540,6 +591,7 @@ MateStatus mateFromRow(Map<String, dynamic> row) {
 }
 
 const _errorMessages = {
+  'unknown_item': '상점에 없는 물건입니다.',
   'not_authenticated': '로그인이 만료되었습니다. 다시 로그인해 주세요.',
   'group_not_found': '모임을 찾을 수 없습니다.',
   'not_member': '모임 멤버만 할 수 있습니다.',

@@ -1,4 +1,5 @@
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/data/service/item_sync.dart';
 import 'package:moldo/timer/reward_engine.dart';
 
 class RewardLedgerRepository {
@@ -46,6 +47,14 @@ class RewardLedgerRepository {
               0,
     );
     await box.putAll({
+      if (outcome.result.earnedGems > 0 || outcome.result.earnedExp > 0)
+        pendingPurchasesKey: queuedProgress(
+          box,
+          gems: outcome.result.earnedGems,
+          exp: outcome.result.earnedExp,
+          day: input.rewardDay,
+          opId: 'reward-${input.settlementId}',
+        ),
       ledgerKey: outcome.state.toMap(),
       gemsKey: currentGems + outcome.result.earnedGems,
       expKey: outcome.result.newExp,

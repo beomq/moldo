@@ -175,8 +175,21 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   void _claimQuestReward(int questNum) {
     int currentGems = _settingsBox.get('moldo_gems', defaultValue: 0) as int;
 
-    _settingsBox.put('moldo_gems', currentGems + _questRewardGems);
-    _settingsBox.put('quest_claimed_$questNum', true);
+    // 미션이 초기화되는 기준과 같은 날짜.
+    final day = _settingsBox.get('daily_quest_completed_date') as String;
+
+    // 쓰기가 끊겨도 보낼 것이 남도록 대기열이 먼저다. 수령 표시를 잃고 다시
+    // 받아도 같은 연산 ID라 한 번만 간다.
+    _settingsBox.putAll({
+      pendingPurchasesKey: queuedProgress(
+        _settingsBox,
+        gems: _questRewardGems,
+        day: day,
+        opId: 'quest-$day-$questNum',
+      ),
+      'quest_claimed_$questNum': true,
+      'moldo_gems': currentGems + _questRewardGems,
+    });
 
     unawaited(_pushGems());
 
@@ -359,12 +372,12 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                                             ];
 
                                             await _settingsBox.putAll({
-                                              'moldo_gems': updatedGems,
-                                              'unlocked_themes': updatedThemes,
-                                              'current_theme': itemKey,
                                               pendingPurchasesKey:
                                                   queuedPurchases(
                                                       _settingsBox, itemKey),
+                                              'moldo_gems': updatedGems,
+                                              'unlocked_themes': updatedThemes,
+                                              'current_theme': itemKey,
                                             });
 
                                             unawaited(_pushGems());

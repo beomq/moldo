@@ -161,15 +161,15 @@ final class AvatarShopRepository {
     }
     final equipped = Map<AvatarDecorationSlot, String>.from(state.equipped)
       ..[item.slot] = item.id;
+    final bought = status == AvatarShopActionStatus.purchased;
     final updates = <String, dynamic>{
+      // 쓰기가 끊겨도 산 것이 서버로 가도록 대기열이 먼저다.
+      if (bought) pendingPurchasesKey: queuedPurchases(box, item.id),
       gemsKey: gems,
       ownedItemsKey: owned.toList(growable: false),
       equippedItemsKey: _encodeEquipped(equipped),
+      if (bought) pendingGemSyncKey: gems,
     };
-    if (status == AvatarShopActionStatus.purchased) {
-      updates[pendingGemSyncKey] = gems;
-      updates[pendingPurchasesKey] = queuedPurchases(box, item.id);
-    }
     await box.putAll(updates);
     return AvatarShopActionResult(
       status: status,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
+import 'package:moldo/data/service/item_sync.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/status.dart';
@@ -248,6 +249,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final streak = extendStreak(_readStreak(box), day: day);
     // 두 값은 함께 읽히므로 한 번에 쓴다.
     await box.putAll({
+      pendingPurchasesKey:
+          queuedProgress(box, day: day, focusDay: day, opId: 'streak-$day'),
       'current_streak': streak.count,
       'last_success_date': streak.lastDay,
     });
