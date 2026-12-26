@@ -165,7 +165,8 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
       floatingActionButton: FloatingActionButton(
         onPressed: _showCreateGroupDialog,
         backgroundColor: _c.brand,
-        child: Icon(Icons.group_add_rounded, color: _c.heading),
+        child: Icon(Icons.group_add_rounded,
+            color: _c.heading, semanticLabel: '모임 만들기'),
       ),
     );
   }
