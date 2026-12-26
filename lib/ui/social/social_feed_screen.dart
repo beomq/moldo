@@ -1016,319 +1016,314 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                 final membersList = currentGroup.members;
 
                 final uids = [...waitingList, ...membersList];
+                // 이름을 못 읽어도 승인과 내보내기는 남는다.
+                Widget dialog(AsyncSnapshot<List<MateStatus>> mates) {
+                  final names = {
+                    for (final mate in mates.data ?? const <MateStatus>[])
+                      if (mate.nickname.isNotEmpty) mate.uid: mate.nickname,
+                  };
+                  return SegaDialog(
+                    title: '모임 멤버 관리 👑',
+                    kicker: 'MEMBERS',
+                    showCloseButton: true,
+                    actions: [
+                      SegaButton(
+                        label: '닫기',
+                        variant: SegaButtonVariant.ghost,
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ],
+                    body: SizedBox(
+                      width: double.maxFinite,
+                      height: 320,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // 가로 탭 바
+                          Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
+                                  onTap: () =>
+                                      setModalState(() => activeTab = 0),
+                                  child: Container(
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 8),
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      border: Border(
+                                        bottom: BorderSide(
+                                          color: activeTab == 0
+                                              ? _c.tertiaryBrandStrong
+                                              : Colors.transparent,
+                                          width: 2,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      '가입 신청 (${waitingList.length})',
+                                      style: TextStyle(
+                                        color: activeTab == 0
+                                            ? _c.tertiaryBrandStrong
+                                            : _c.bodySubtle,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: InkWell(
+                                  onTap: () =>
+                                      setModalState(() => activeTab = 1),
+                                  child: Container(
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 8),
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      border: Border(
+                                        bottom: BorderSide(
+                                          color: activeTab == 1
+                                              ? _c.tertiaryBrandStrong
+                                              : Colors.transparent,
+                                          width: 2,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      '참여 멤버 (${membersList.length})',
+                                      style: TextStyle(
+                                        color: activeTab == 1
+                                            ? _c.tertiaryBrandStrong
+                                            : _c.bodySubtle,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          // 탭 콘텐츠 분기
+                          Expanded(
+                            child: activeTab == 0
+                                ? (waitingList.isEmpty
+                                    ? Center(
+                                        child: Text(
+                                          '승인 대기 중인 유저가 없습니다.',
+                                          style: TextStyle(
+                                              color: _c.bodySubtle,
+                                              fontSize: 11),
+                                        ),
+                                      )
+                                    : ListView.builder(
+                                        itemCount: waitingList.length,
+                                        itemBuilder: (context, index) {
+                                          final waitUid = waitingList[index];
+                                          final waitNickname = names[waitUid] ??
+                                              (waitUid.startsWith('mock_user_')
+                                                  ? '신청 메이트 $index'
+                                                  : '신규 몰두러 (신청자)');
+                                          return Container(
+                                            margin: const EdgeInsets.symmetric(
+                                                vertical: 4),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 10, vertical: 6),
+                                            decoration: BoxDecoration(
+                                              color: _c.heading
+                                                  .withValues(alpha: 0.02),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    waitNickname,
+                                                    style: TextStyle(
+                                                        color: _c.heading,
+                                                        fontSize: 11.5),
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                Row(
+                                                  children: [
+                                                    TextButton(
+                                                      onPressed: () async {
+                                                        await runSocialAction(
+                                                          context,
+                                                          () => widget
+                                                              .socialService
+                                                              .rejectMember(
+                                                                  currentGroup
+                                                                      .groupId,
+                                                                  waitUid),
+                                                        );
+                                                        if (!context.mounted) {
+                                                          return;
+                                                        }
+                                                        setModalState(() {});
+                                                      },
+                                                      child: const Text('거절',
+                                                          style: TextStyle(
+                                                              color: Colors
+                                                                  .redAccent,
+                                                              fontSize: 11)),
+                                                    ),
+                                                    ElevatedButton(
+                                                      style: ElevatedButton
+                                                          .styleFrom(
+                                                        backgroundColor:
+                                                            _c.success,
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                                horizontal: 10),
+                                                        minimumSize:
+                                                            const Size(40, 26),
+                                                        shape:
+                                                            RoundedRectangleBorder(
+                                                                borderRadius:
+                                                                    BorderRadius
+                                                                        .circular(
+                                                                            6)),
+                                                      ),
+                                                      onPressed: () async {
+                                                        await runSocialAction(
+                                                          context,
+                                                          () => widget
+                                                              .socialService
+                                                              .approveMember(
+                                                                  currentGroup
+                                                                      .groupId,
+                                                                  waitUid),
+                                                        );
+                                                        if (!context.mounted) {
+                                                          return;
+                                                        }
+                                                        setModalState(() {});
+                                                      },
+                                                      child: Text('승인',
+                                                          style: TextStyle(
+                                                              color: _c.heading,
+                                                              fontSize: 11)),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        },
+                                      ))
+                                : ListView.builder(
+                                    itemCount: membersList.length,
+                                    itemBuilder: (context, index) {
+                                      final memberUid = membersList[index];
+                                      final isCreator =
+                                          memberUid == currentGroup.creatorUid;
+                                      final isMe = memberUid == widget.myUid;
+
+                                      String memberNickname = isMe
+                                          ? '나'
+                                          : names[memberUid] ??
+                                              (memberUid
+                                                      .startsWith('mock_user_')
+                                                  ? '메이트 $index'
+                                                  : '팀원 메이트');
+                                      if (isCreator) {
+                                        memberNickname += ' 👑(방장)';
+                                      }
+
+                                      return Container(
+                                        margin: const EdgeInsets.symmetric(
+                                            vertical: 4),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 8),
+                                        decoration: BoxDecoration(
+                                          color: _c.heading
+                                              .withValues(alpha: 0.02),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                memberNickname,
+                                                style: TextStyle(
+                                                  color: isMe
+                                                      ? _c.tertiaryBrandStrong
+                                                      : _c.heading,
+                                                  fontSize: 11.5,
+                                                  fontWeight: isMe
+                                                      ? FontWeight.bold
+                                                      : FontWeight.normal,
+                                                ),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            // 자신(방장)은 스스로 강퇴할 수 없음
+                                            if (!isMe)
+                                              IconButton(
+                                                icon: Icon(
+                                                    Icons
+                                                        .remove_circle_outline_rounded,
+                                                    color: _c.danger,
+                                                    size: 18),
+                                                padding: EdgeInsets.zero,
+                                                constraints:
+                                                    const BoxConstraints(),
+                                                tooltip: '강퇴하기',
+                                                onPressed: () async {
+                                                  SegaConfirmDialog.show(
+                                                    context: context,
+                                                    title: '멤버 강퇴 경고 ⚠️',
+                                                    content:
+                                                        '이 멤버를 정말 강퇴하시겠습니까?\n강퇴되는 유저는 이 모임방에 다시 가입할 수 없습니다.',
+                                                    confirmText: '강퇴',
+                                                    isDangerous: true,
+                                                    onConfirm: () async {
+                                                      await runSocialAction(
+                                                        this.context,
+                                                        () => widget
+                                                            .socialService
+                                                            .kickMember(
+                                                                currentGroup
+                                                                    .groupId,
+                                                                memberUid),
+                                                      );
+                                                    },
+                                                  );
+                                                },
+                                              ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
                 return LiveStreamBuilder<List<MateStatus>>(
                   queryKey: uids.join(','),
                   create: () =>
                       widget.socialService.getGroupMembersStatusStream(uids),
-                  builder: (context, mates) {
-                    final names = {
-                      for (final mate in mates.data ?? const <MateStatus>[])
-                        if (mate.nickname.isNotEmpty) mate.uid: mate.nickname,
-                    };
-                    return SegaDialog(
-                      title: '모임 멤버 관리 👑',
-                      kicker: 'MEMBERS',
-                      showCloseButton: true,
-                      actions: [
-                        SegaButton(
-                          label: '닫기',
-                          variant: SegaButtonVariant.ghost,
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
-                      body: SizedBox(
-                        width: double.maxFinite,
-                        height: 320,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // 가로 탭 바
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: InkWell(
-                                    onTap: () =>
-                                        setModalState(() => activeTab = 0),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 8),
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        border: Border(
-                                          bottom: BorderSide(
-                                            color: activeTab == 0
-                                                ? _c.tertiaryBrandStrong
-                                                : Colors.transparent,
-                                            width: 2,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        '가입 신청 (${waitingList.length})',
-                                        style: TextStyle(
-                                          color: activeTab == 0
-                                              ? _c.tertiaryBrandStrong
-                                              : _c.bodySubtle,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: InkWell(
-                                    onTap: () =>
-                                        setModalState(() => activeTab = 1),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 8),
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        border: Border(
-                                          bottom: BorderSide(
-                                            color: activeTab == 1
-                                                ? _c.tertiaryBrandStrong
-                                                : Colors.transparent,
-                                            width: 2,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        '참여 멤버 (${membersList.length})',
-                                        style: TextStyle(
-                                          color: activeTab == 1
-                                              ? _c.tertiaryBrandStrong
-                                              : _c.bodySubtle,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            // 탭 콘텐츠 분기
-                            Expanded(
-                              child: activeTab == 0
-                                  ? (waitingList.isEmpty
-                                      ? Center(
-                                          child: Text(
-                                            '승인 대기 중인 유저가 없습니다.',
-                                            style: TextStyle(
-                                                color: _c.bodySubtle,
-                                                fontSize: 11),
-                                          ),
-                                        )
-                                      : ListView.builder(
-                                          itemCount: waitingList.length,
-                                          itemBuilder: (context, index) {
-                                            final waitUid = waitingList[index];
-                                            final waitNickname =
-                                                names[waitUid] ??
-                                                    (waitUid.startsWith(
-                                                            'mock_user_')
-                                                        ? '신청 메이트 $index'
-                                                        : '신규 몰두러 (신청자)');
-                                            return Container(
-                                              margin:
-                                                  const EdgeInsets.symmetric(
-                                                      vertical: 4),
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                      horizontal: 10,
-                                                      vertical: 6),
-                                              decoration: BoxDecoration(
-                                                color: _c.heading
-                                                    .withValues(alpha: 0.02),
-                                                borderRadius:
-                                                    BorderRadius.circular(10),
-                                              ),
-                                              child: Row(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment
-                                                        .spaceBetween,
-                                                children: [
-                                                  Expanded(
-                                                    child: Text(
-                                                      waitNickname,
-                                                      style: TextStyle(
-                                                          color: _c.heading,
-                                                          fontSize: 11.5),
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                    ),
-                                                  ),
-                                                  Row(
-                                                    children: [
-                                                      TextButton(
-                                                        onPressed: () async {
-                                                          await runSocialAction(
-                                                            context,
-                                                            () => widget
-                                                                .socialService
-                                                                .rejectMember(
-                                                                    currentGroup
-                                                                        .groupId,
-                                                                    waitUid),
-                                                          );
-                                                          if (!context
-                                                              .mounted) {
-                                                            return;
-                                                          }
-                                                          setModalState(() {});
-                                                        },
-                                                        child: const Text('거절',
-                                                            style: TextStyle(
-                                                                color: Colors
-                                                                    .redAccent,
-                                                                fontSize: 11)),
-                                                      ),
-                                                      ElevatedButton(
-                                                        style: ElevatedButton
-                                                            .styleFrom(
-                                                          backgroundColor:
-                                                              _c.success,
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .symmetric(
-                                                                  horizontal:
-                                                                      10),
-                                                          minimumSize:
-                                                              const Size(
-                                                                  40, 26),
-                                                          shape: RoundedRectangleBorder(
-                                                              borderRadius:
-                                                                  BorderRadius
-                                                                      .circular(
-                                                                          6)),
-                                                        ),
-                                                        onPressed: () async {
-                                                          await runSocialAction(
-                                                            context,
-                                                            () => widget
-                                                                .socialService
-                                                                .approveMember(
-                                                                    currentGroup
-                                                                        .groupId,
-                                                                    waitUid),
-                                                          );
-                                                          if (!context
-                                                              .mounted) {
-                                                            return;
-                                                          }
-                                                          setModalState(() {});
-                                                        },
-                                                        child: Text('승인',
-                                                            style: TextStyle(
-                                                                color:
-                                                                    _c.heading,
-                                                                fontSize: 11)),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                          },
-                                        ))
-                                  : ListView.builder(
-                                      itemCount: membersList.length,
-                                      itemBuilder: (context, index) {
-                                        final memberUid = membersList[index];
-                                        final isCreator = memberUid ==
-                                            currentGroup.creatorUid;
-                                        final isMe = memberUid == widget.myUid;
-
-                                        String memberNickname = isMe
-                                            ? '나'
-                                            : names[memberUid] ??
-                                                (memberUid.startsWith(
-                                                        'mock_user_')
-                                                    ? '메이트 $index'
-                                                    : '팀원 메이트');
-                                        if (isCreator) {
-                                          memberNickname += ' 👑(방장)';
-                                        }
-
-                                        return Container(
-                                          margin: const EdgeInsets.symmetric(
-                                              vertical: 4),
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 10, vertical: 8),
-                                          decoration: BoxDecoration(
-                                            color: _c.heading
-                                                .withValues(alpha: 0.02),
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
-                                          child: Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  memberNickname,
-                                                  style: TextStyle(
-                                                    color: isMe
-                                                        ? _c.tertiaryBrandStrong
-                                                        : _c.heading,
-                                                    fontSize: 11.5,
-                                                    fontWeight: isMe
-                                                        ? FontWeight.bold
-                                                        : FontWeight.normal,
-                                                  ),
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              ),
-                                              // 자신(방장)은 스스로 강퇴할 수 없음
-                                              if (!isMe)
-                                                IconButton(
-                                                  icon: Icon(
-                                                      Icons
-                                                          .remove_circle_outline_rounded,
-                                                      color: _c.danger,
-                                                      size: 18),
-                                                  padding: EdgeInsets.zero,
-                                                  constraints:
-                                                      const BoxConstraints(),
-                                                  tooltip: '강퇴하기',
-                                                  onPressed: () async {
-                                                    SegaConfirmDialog.show(
-                                                      context: context,
-                                                      title: '멤버 강퇴 경고 ⚠️',
-                                                      content:
-                                                          '이 멤버를 정말 강퇴하시겠습니까?\n강퇴되는 유저는 이 모임방에 다시 가입할 수 없습니다.',
-                                                      confirmText: '강퇴',
-                                                      isDangerous: true,
-                                                      onConfirm: () async {
-                                                        await runSocialAction(
-                                                          this.context,
-                                                          () => widget
-                                                              .socialService
-                                                              .kickMember(
-                                                                  currentGroup
-                                                                      .groupId,
-                                                                  memberUid),
-                                                        );
-                                                      },
-                                                    );
-                                                  },
-                                                ),
-                                            ],
-                                          ),
-                                        );
-                                      },
-                                    ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+                  builder: (context, mates) => dialog(mates),
+                  errorBuilder: (context, error, retry) =>
+                      dialog(const AsyncSnapshot.nothing()),
                 );
               },
             );
