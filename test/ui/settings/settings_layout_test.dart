@@ -8,6 +8,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/core/app_localizations.dart';
+import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/ui/settings/settings_screen.dart';
 import 'package:moldo/ui/timer/widget/meditation_therapy_widget.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
@@ -34,6 +35,14 @@ void main() {
     );
     tempDirectory = Directory.systemTemp.createTempSync('settings-layout-');
     Hive.init(tempDirectory.path);
+    // 알림 관리자는 초기화를 한 번만 해서, 테스트의 가짜 시간 밖에서 먼저 해 둔다.
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('dexterous.com/flutter/local_notifications'),
+      (call) async => true,
+    );
+    await NotificationManager().init();
     // 화면 테스트의 가짜 시간 안에서는 파일 상자가 끝까지 열리지 않아 먼저 연다.
     await Hive.openBox<dynamic>('settings_local_test_user',
         bytes: Uint8List(0));
@@ -101,12 +110,61 @@ void main() {
     await tester.scrollUntilVisible(toggle, 200,
         scrollable: find.byType(Scrollable).first);
     expect(tester.widget<Switch>(toggle).value, isTrue);
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
+    await tapAndFinish(tester, toggle);
 
     expect(tester.widget<Switch>(toggle).value, isFalse);
     expect(box.get('morning_reminder_enabled'), isFalse);
     expect(cancelled, [500]);
+    AppToast.dismiss();
+    await tester.pumpAndSettle();
+  });
+
+  Future<Finder> openMorningSwitch(
+      WidgetTester tester, Future<Object?> Function(MethodCall) handler) async {
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('dexterous.com/flutter/local_notifications'),
+      handler,
+    );
+    await _pumpLocalized(tester, const SettingsScreen());
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('morning_reminder_switch'));
+    await tester.scrollUntilVisible(toggle, 200,
+        scrollable: find.byType(Scrollable).first);
+    return toggle;
+  }
+
+  testWidgets('아침 알림을 다시 켜면 바로 예약한다', (tester) async {
+    final box = Hive.box<dynamic>('settings_local_test_user');
+    await box.put('morning_reminder_enabled', false);
+    final scheduled = <int>[];
+    final toggle = await openMorningSwitch(tester, (call) async {
+      if (call.method == 'zonedSchedule') {
+        scheduled.add((call.arguments as Map)['id'] as int);
+      }
+      return true;
+    });
+
+    await tapAndFinish(tester, toggle);
+
+    expect(scheduled, [500]);
+    expect(box.get('morning_reminder_enabled'), isTrue);
+  });
+
+  testWidgets('예약 취소에 실패하면 스위치를 되돌리고 알려 준다', (tester) async {
+    final box = Hive.box<dynamic>('settings_local_test_user');
+    await box.put('morning_reminder_enabled', true);
+    final toggle = await openMorningSwitch(tester, (call) async {
+      if (call.method == 'cancel') throw PlatformException(code: 'failed');
+      return true;
+    });
+
+    await tapAndFinish(tester, toggle);
+
+    expect(tester.takeException(), isNull);
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    expect(box.get('morning_reminder_enabled'), isTrue);
+    expect(find.text('아침 알림 설정을 바꾸지 못했어요'), findsOneWidget);
     AppToast.dismiss();
     await tester.pumpAndSettle();
   });
@@ -132,6 +190,17 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+}
+
+/// 알림 초기화를 가짜 시간 밖에서 했기 때문에, 그 뒤를 잇는 작업은 실제 이벤트
+/// 루프가 돌아야 진행된다.
+Future<void> tapAndFinish(WidgetTester tester, Finder target) async {
+  await tester.tap(target);
+  for (var i = 0; i < 5; i++) {
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
 }
 
 Future<void> _pumpLocalized(
@@ -179,6 +248,7 @@ class _TestAssetLoader extends AssetLoader {
       'settings': {
         'title': isEnglish ? 'Settings' : '설정',
         'general_settings': isEnglish ? 'General Settings' : '일반 설정',
+        'morning_reminder_failed': '아침 알림 설정을 바꾸지 못했어요',
         'account_settings': isEnglish ? 'Account Settings' : '계정 설정',
         'theme_label': isEnglish ? 'Theme' : '화면 모드',
         'theme_desc': isEnglish

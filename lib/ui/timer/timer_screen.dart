@@ -22,6 +22,7 @@ import 'package:moldo/data/model/weekly_routine.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/core/user_session.dart';
 import 'package:moldo/core/current_user.dart';
+import 'package:moldo/core/morning_reminder.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/notification_permission_flow.dart';
 import 'package:moldo/core/sentry_service.dart';
@@ -385,14 +386,14 @@ class _TimerScreenState extends State<TimerScreen> {
         if (recommendedGoal.groupId case final groupId?) groupId,
       },
     );
+    await rememberMorningFocus(
+      settingsBox,
+      goalTitle: recommendedGoal.title,
+      focusSeconds: recommendation.focusSeconds,
+    );
     if (settingsBox.get('morning_reminder_enabled', defaultValue: true)
         as bool) {
-      unawaited(
-        _scheduleMorningReminder(
-          goalTitle: recommendedGoal.title,
-          focusSeconds: recommendation.focusSeconds,
-        ),
-      );
+      unawaited(_scheduleMorningReminder(settingsBox));
     }
     if (!mounted) return;
     setState(() {
@@ -403,15 +404,9 @@ class _TimerScreenState extends State<TimerScreen> {
     });
   }
 
-  Future<void> _scheduleMorningReminder({
-    required String goalTitle,
-    required int focusSeconds,
-  }) async {
+  Future<void> _scheduleMorningReminder(Box<dynamic> settings) async {
     try {
-      await NotificationManager().scheduleMorningReminder(
-        title: '내일도 숨 돌리는 중',
-        body: '$goalTitle 목표로 ${focusSeconds ~/ 60}분 몰두를 시작해 보세요.',
-      );
+      await scheduleMorningFocusReminder(settings);
     } on Object catch (error) {
       debugPrint('[MorningReminder] 예약 실패: $error');
     }

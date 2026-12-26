@@ -3,6 +3,7 @@ import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/core/account_service.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
+import 'package:moldo/core/morning_reminder.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -46,14 +47,16 @@ class SettingsViewModel {
     return box.get('morning_reminder_enabled', defaultValue: true) as bool;
   }
 
-  // 끄면 이미 예약된 아침 알림도 취소한다. 켜면 타이머 화면이 다시 예약한다.
+  // 알림을 먼저 예약하거나 취소하고 저장해, 실패하면 저장된 값이 그대로다.
   Future<void> setMorningReminderEnabled(bool enabled) async {
     final box = await Hive.openBox('settings_${_uid()}');
-    await box.put('morning_reminder_enabled', enabled);
-    if (!enabled) {
+    if (enabled) {
+      await scheduleMorningFocusReminder(box);
+    } else {
       await NotificationManager()
           .cancelNotification(NotificationManager.morningReminderId);
     }
+    await box.put('morning_reminder_enabled', enabled);
   }
 
   // 현재 로그아웃 처리

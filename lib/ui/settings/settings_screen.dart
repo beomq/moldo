@@ -196,7 +196,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           inactiveTrackColor: c.neutralPrimaryMedium,
                           onChanged: (bool value) async {
                             setState(() => _isMorningReminderEnabled = value);
-                            await _viewModel.setMorningReminderEnabled(value);
+                            try {
+                              await _viewModel.setMorningReminderEnabled(value);
+                            } on Object catch (error) {
+                              debugPrint('[MorningReminder] 설정 실패: $error');
+                              if (!context.mounted) return;
+                              setState(
+                                  () => _isMorningReminderEnabled = !value);
+                              AppToast.show(
+                                context,
+                                context.tr('settings.morning_reminder_failed'),
+                                type: AppToastType.error,
+                              );
+                            }
                           },
                         ),
                       ],
