@@ -201,7 +201,10 @@ Future<void> followServer(
     if (ledger is Map) {
       updates[RewardLedgerRepository.ledgerKey] = {
         ...ledger,
-        'totalExp': total,
+        // 서버는 최고 레벨 위의 누적은 모른다.
+        'totalExp': progress.level == 5
+            ? max(total, ledger['totalExp'] as int? ?? 0)
+            : total,
       };
     }
   }
@@ -250,6 +253,7 @@ Future<int?> flushPurchases(Box<dynamic> box, ItemCall call) async {
   int? serverGems;
   while (waiting().isNotEmpty) {
     final batch = waiting();
+    var held = gems();
     await upload(
         batch.fold(gems(), (total, entry) => total + _price(entry['itemId']!)));
     final sent = <String?>{};
@@ -272,7 +276,10 @@ Future<int?> flushPurchases(Box<dynamic> box, ItemCall call) async {
       }
       if (result?['status'] == 'insufficient_gems') {
         serverGems = result!['gems'] as int;
-        await box.put(AvatarShopRepository.gemsKey, serverGems);
+        // 보내는 동안 번 젬은 서버가 아직 모른다.
+        final earned = max(0, gems() - held);
+        held = serverGems;
+        await box.put(AvatarShopRepository.gemsKey, serverGems + earned);
         await remove({next['opId']});
       } else {
         sent.add(next['opId']);

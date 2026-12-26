@@ -118,7 +118,7 @@ void main() {
     expect(backend.calls.single.$2['p_updates'], {'nickname': '나'});
   });
 
-  test('서버가 지급한 젬은 서버가 더한 잔액에 밀린 증감을 더해 기기에 보인다', () async {
+  test('밀린 증감을 먼저 보낸 뒤 지급을 더한 서버의 잔액을 따른다', () async {
     final box = await Hive.openBox<dynamic>('settings_u', bytes: Uint8List(0));
     addTearDown(box.close);
     await box.putAll({
@@ -128,13 +128,16 @@ void main() {
         {'opId': 'op', 'gems': '7', 'exp': '0', 'day': '2026-12-26'},
       ],
     });
+    backend.results['apply_progress'] = <String, dynamic>{'gems': 107};
     backend.results['pending_gem_grants'] = [
       {'id': 3, 'amount': 50},
     ];
-    backend.results['ack_and_apply_grants'] = 150;
+    backend.results['ack_and_apply_grants'] = 157;
 
     await service.syncGemGrants('u');
 
+    expect(backend.calls.map((call) => call.$1),
+        ['pending_gem_grants', 'apply_progress', 'ack_and_apply_grants']);
     expect(box.get('moldo_gems'), 157);
     expect(backend.calls.last.$2['p_ids'], [3]);
   });
@@ -154,7 +157,8 @@ void main() {
     await service.syncGemGrants('u');
 
     expect(backend.calls.map((call) => call.$1),
-        ['pending_gem_grants', 'ack_gem_grants']);
+        ['pending_gem_grants', 'ack_gem_grants', 'ack_and_apply_grants']);
+    expect(backend.calls.last.$2['p_ids'], isEmpty);
     expect(box.get('moldo_gems'), 150);
   });
 
@@ -179,6 +183,70 @@ void main() {
     expect(names, contains('ack_and_apply_grants'));
     expect(names, isNot(contains('ack_gem_grants')));
     expect(box.get('moldo_gems'), 150);
+  });
+
+  test('장부를 시작하다 끊긴 뒤의 지급은 기준값을 올린 다음에 더한다', () async {
+    final box = await Hive.openBox<dynamic>('settings_u', bytes: Uint8List(0));
+    addTearDown(box.close);
+    await box.putAll({
+      'moldo_gems': 100,
+      'progress_start_v1': {
+        'counted': <String>[],
+        'values': {'p_op_id': 'start', 'p_gems': 100},
+      },
+    });
+    backend.results['start_progress_ledger'] = <String, dynamic>{
+      'first': true,
+      'gems': 100,
+    };
+    backend.results['pending_gem_grants'] = [
+      {'id': 9, 'amount': 50},
+    ];
+    backend.results['ack_and_apply_grants'] = 150;
+
+    await service.syncGemGrants('u');
+
+    expect(backend.calls.map((call) => call.$1), [
+      'pending_gem_grants',
+      'start_progress_ledger',
+      'ack_and_apply_grants',
+    ]);
+    expect(box.get('moldo_gems'), 150);
+  });
+
+  test('지급의 답을 잃어도 다음에 서버의 잔액을 따른다', () async {
+    final box = await Hive.openBox<dynamic>('settings_u', bytes: Uint8List(0));
+    addTearDown(box.close);
+    await box.putAll({'progress_ledger_v1': true, 'moldo_gems': 100});
+    backend.results['pending_gem_grants'] = <dynamic>[];
+    backend.results['ack_and_apply_grants'] = 150;
+
+    await service.syncGemGrants('u');
+
+    expect(box.get('moldo_gems'), 150);
+  });
+
+  test('보내는 중에 계정이 바뀌면 남은 것은 보내지 않는다', () async {
+    final box = await Hive.openBox<dynamic>('settings_u', bytes: Uint8List(0));
+    addTearDown(box.close);
+    await box.putAll({
+      'progress_ledger_v1': true,
+      'shop_pending_v1': [
+        {'opId': 'a', 'gems': '1', 'exp': '0', 'day': '2026-12-26'},
+        {'opId': 'b', 'gems': '2', 'exp': '0', 'day': '2026-12-26'},
+      ],
+    });
+    final first = Completer<Map<String, dynamic>>();
+    backend.results['apply_progress'] = first.future;
+
+    final sending = service.updateUserProfile('u', gems: 3);
+    await backend.firstCall.future.timeout(const Duration(seconds: 5));
+    backend.currentUid = 'other';
+    first.complete(<String, dynamic>{});
+
+    await expectLater(sending, throwsA(isA<SocialException>()));
+    expect(backend.calls, hasLength(1));
+    expect((box.get('shop_pending_v1') as List).single['opId'], 'b');
   });
 
   test('서버가 모르는 물건은 줄에서 빼고 뒤의 적립을 보낸다', () async {

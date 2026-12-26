@@ -9,6 +9,7 @@ import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:moldo/garden/garden_engine.dart';
+import 'package:moldo/timer/reward_ledger.dart';
 
 void main() {
   late Box<dynamic> box;
@@ -143,6 +144,17 @@ void main() {
       expect(server.items, {'head_beanie'});
     });
 
+    test('최고 레벨에서 더 모은 누적 경험치는 서버 값으로 줄이지 않는다', () async {
+      await box.put(RewardLedgerRepository.ledgerKey, {'totalExp': 9000});
+      server.level = 5;
+      await earn(50);
+
+      await syncProgress(box, server.call);
+
+      final ledger = box.get(RewardLedgerRepository.ledgerKey) as Map;
+      expect(ledger['totalExp'], 9000);
+    });
+
     test('보내는 동안 못 간 것은 기기의 잔액에 남는다', () async {
       await earn(50);
       server.offline = true;
@@ -218,6 +230,17 @@ void main() {
     expect((server.level, server.exp), (2, 672));
   });
 
+  test('젬 부족 답을 받아도 보내는 동안 번 젬은 남는다', () async {
+    final server = _Server(gems: 1000)..spentElsewhere = 20;
+    await buy('head_beanie');
+    server.whileBuying = () => box.put(AvatarShopRepository.gemsKey,
+        (box.get(AvatarShopRepository.gemsKey) as int) + 30);
+
+    await flushPurchases(box, server.call);
+
+    expect(box.get(AvatarShopRepository.gemsKey), 50);
+  });
+
   test('함수가 아직 없는 서버에서 산 것은 다음에 keep_items로 올라간다', () async {
     final server = _Server()..supported = false;
     await buy('head_beanie');
@@ -287,6 +310,7 @@ class _Server {
   final progress = <String>{};
   String? startedBy;
   Future<void> Function()? whileStarting;
+  Future<void> Function()? whileBuying;
 
   Map<String, dynamic> get profile =>
       {'gems': gems, 'exp': exp, 'level': level, 'streak': 0};
@@ -325,6 +349,7 @@ class _Server {
       final opId = params['p_op_id'] as String;
       final itemId = params['p_item_id'] as String;
       attempts.add(opId);
+      await whileBuying?.call();
       if (spentElsewhere case final left?) gems = left;
       var status = 'bought';
       if (!_done.contains(opId) && !items.contains(itemId)) {

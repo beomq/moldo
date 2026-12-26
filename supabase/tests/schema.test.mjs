@@ -470,6 +470,15 @@ test('장부의 기준값은 계정당 한 번만 정하고, 같은 시작을 �
   assert.deepEqual([other.first, other.gems], [false, 800]);
 });
 
+test('옛 값의 기기가 먼저 장부를 시작해도 서버의 더 큰 값은 남는다', async () => {
+  await rpc(A, 'update_my_profile', { p_updates: {
+    gems: 1000, level: 3, exp: 100, streak: 6, lastSuccessDate: await day(0) } });
+  const got = await rpc(A, 'start_progress_ledger', {
+    p_op_id: 'old', p_gems: 200, p_exp: 0, p_level: 1, p_streak: 2, p_last_day: await day(-9) });
+  assert.deepEqual([got.first, got.gems, got.level, got.exp, got.streak, got.lastSuccessDate],
+    [true, 1000, 3, 100, 6, await day(0)]);
+});
+
 test('서버의 레벨 표는 앱의 것과 같다', async () => {
   const sql = readFileSync(new URL('20261226020000_progress_ops.sql', migrations), 'utf8');
   const app = readFileSync(new URL('../../lib/timer/reward_engine.dart', migrations), 'utf8');

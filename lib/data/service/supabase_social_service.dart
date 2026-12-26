@@ -110,6 +110,12 @@ class SupabaseSocialService implements SocialService {
     }
   }
 
+  /// [uid]의 일을 여러 번에 나눠 보낼 때, 그사이 계정이 바뀌면 멈춘다.
+  ItemCall _callAs(String uid) => (function, params) {
+        _checkProfileUser(uid);
+        return _call(function, params);
+      };
+
   Future<dynamic> _call(
     String function, [
     Map<String, dynamic> params = const {},
@@ -291,7 +297,7 @@ class SupabaseSocialService implements SocialService {
           Hive.isBoxOpen('settings_$uid')) {
         final box = Hive.box<dynamic>('settings_$uid');
         final wasLedger = box.get(progressLedgerKey) == true;
-        if (await syncProgress(box, _call)) {
+        if (await syncProgress(box, _callAs(uid))) {
           // 서버가 증감을 받으면 값은 보내지 않는다.
           progress.forEach(updates.remove);
         } else if (!wasLedger && gems != null) {
@@ -318,8 +324,9 @@ class SupabaseSocialService implements SocialService {
     final operation = _profileTail.then((_) async {
       _checkProfileUser(uid);
       final box = await Hive.openBox<dynamic>('settings_$uid');
-      await syncProgress(box, _call);
-      await restoreOwnedItems(box, _call);
+      final call = _callAs(uid);
+      await syncProgress(box, call);
+      await restoreOwnedItems(box, call);
     });
     _profileTail = operation.then<void>((_) {}, onError: (_, __) {});
     return operation;
@@ -342,6 +349,8 @@ class SupabaseSocialService implements SocialService {
     // 차례를 맞춘다.
     final operation = _profileTail.then((_) async {
       _checkProfileUser(uid);
+      // 장부가 서기 전에 기기에서 더하면 서버 값을 따를 때 사라지므로 먼저 맞춘다.
+      await syncProgress(box, _callAs(uid));
       if (box.get(progressLedgerKey) == true) {
         final ids = [for (final item in pending) (item as Map)['id'] as int];
         // 장부 전에 기기에서 더하고 확인만 못 한 지급은 다시 더하지 않는다.
@@ -350,11 +359,10 @@ class SupabaseSocialService implements SocialService {
         final known = ids.where(applied.contains).toList();
         final fresh = ids.where((id) => !applied.contains(id)).toList();
         if (known.isNotEmpty) await _call('ack_gem_grants', {'p_ids': known});
-        if (fresh.isNotEmpty) {
-          final total = await _call('ack_and_apply_grants', {'p_ids': fresh});
-          _checkProfileUser(uid);
-          await followServer(box, {'gems': total});
-        }
+        // 지급의 답을 잃었을 수 있어, 새 지급이 없어도 불러 잔액을 따른다.
+        final total = await _call('ack_and_apply_grants', {'p_ids': fresh});
+        _checkProfileUser(uid);
+        await followServer(box, {'gems': total});
         return;
       }
       final gems = await applyGemGrants(

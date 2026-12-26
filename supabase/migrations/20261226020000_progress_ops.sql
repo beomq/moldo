@@ -87,6 +87,33 @@ language sql stable set search_path = '' as $$
   from public.profiles where id = p_uid;
 $$;
 
+-- 기기가 가져온 누계와 서버의 것 가운데 큰 쪽을 남긴다. 값의 범위는
+-- update_my_profile과 같다.
+create function private.raise_progress(
+  p_uid uuid, p_gems integer, p_exp integer, p_level integer,
+  p_streak integer, p_last_day date
+) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  p public.profiles;
+  v_total integer;
+begin
+  select * into p from public.profiles where id = p_uid;
+  v_total := greatest(
+    private.total_exp(p.level, p.exp),
+    private.total_exp(coalesce(p_level, 1), coalesce(p_exp, 0)));
+  update public.profiles set
+    gems = greatest(gems, least(greatest(coalesce(p_gems, 0), 0), 100000000)),
+    level = private.level_of(v_total),
+    exp = case when private.level_of(v_total) >= 5 then 0
+      else v_total - (private.level_floors())[private.level_of(v_total)] end,
+    streak = case when p_last_day is not null
+        and (last_success_date is null or p_last_day > last_success_date::date)
+      then greatest(coalesce(p_streak, 0), 0) else streak end,
+    last_success_date = greatest(last_success_date::date, p_last_day)
+  where id = p_uid;
+end $$;
+
 create function public.apply_progress(
   p_op_id text, p_gems integer, p_exp integer, p_earned_day date,
   p_focus_day date default null
@@ -135,7 +162,7 @@ begin
   return private.progress_of(v_uid);
 end $$;
 
--- 값의 범위는 update_my_profile과 같다. 같은 시작을 다시 보내면 first가 true다.
+-- 같은 시작을 다시 보내면 first가 true다.
 create function public.start_progress_ledger(
   p_op_id text, p_gems integer, p_exp integer, p_level integer,
   p_streak integer default null, p_last_day date default null
@@ -149,13 +176,8 @@ begin
   perform 1 from public.profiles where id = v_uid for update;
   select op_id into v_op from public.progress_ledgers where uid = v_uid;
   if v_op is null then
-    update public.profiles set
-      gems = least(greatest(coalesce(p_gems, gems), 0), 100000000),
-      exp = greatest(coalesce(p_exp, exp), 0),
-      level = least(greatest(coalesce(p_level, level), 1), 1000),
-      streak = greatest(coalesce(p_streak, streak), 0),
-      last_success_date = coalesce(p_last_day, last_success_date::date)
-    where id = v_uid;
+    perform private.raise_progress(
+      v_uid, p_gems, p_exp, p_level, p_streak, p_last_day);
     insert into public.progress_ledgers (uid, op_id) values (v_uid, p_op_id);
     v_op := p_op_id;
   end if;
@@ -184,8 +206,7 @@ begin
   return v_gems;
 end $$;
 
--- 옛 계정의 기록을 계정당 한 번만 옮긴다. 값의 범위는 update_my_profile과 같고
--- 이미 있는 것보다 낮추지 않는다.
+-- 옛 계정의 기록을 계정당 한 번만 옮긴다.
 create function public.import_legacy_progress(
   p_gems integer, p_exp integer, p_level integer, p_streak integer,
   p_last_day date default null
@@ -193,29 +214,16 @@ create function public.import_legacy_progress(
 language plpgsql security definer set search_path = '' as $$
 declare
   v_uid uuid := private.require_user();
-  p public.profiles;
   v_result jsonb;
-  v_total integer;
 begin
   insert into public.profiles (id) values (v_uid) on conflict (id) do nothing;
-  select * into p from public.profiles where id = v_uid for update;
+  perform 1 from public.profiles where id = v_uid for update;
   select result into v_result from public.legacy_imports where uid = v_uid;
   if v_result is not null then
     return v_result;
   end if;
-  v_total := greatest(
-    private.total_exp(p.level, p.exp),
-    private.total_exp(coalesce(p_level, 1), coalesce(p_exp, 0)));
-  update public.profiles set
-    gems = greatest(gems, least(greatest(coalesce(p_gems, 0), 0), 100000000)),
-    level = private.level_of(v_total),
-    exp = case when private.level_of(v_total) >= 5 then 0
-      else v_total - (private.level_floors())[private.level_of(v_total)] end,
-    streak = case when p_last_day is not null
-        and (last_success_date is null or p_last_day > last_success_date::date)
-      then greatest(coalesce(p_streak, 0), 0) else streak end,
-    last_success_date = greatest(last_success_date::date, p_last_day)
-  where id = v_uid;
+  perform private.raise_progress(
+    v_uid, p_gems, p_exp, p_level, p_streak, p_last_day);
   v_result := private.progress_of(v_uid);
   insert into public.legacy_imports (uid, result) values (v_uid, v_result);
   return v_result;
@@ -230,7 +238,9 @@ revoke all on table public.progress_ops, public.focus_days, public.legacy_import
   from public, anon, authenticated;
 revoke all on function private.level_floors(), private.total_exp(integer, integer),
   private.level_of(integer), private.add_focus_day(uuid, date),
-  private.progress_of(uuid) from public, anon, authenticated;
+  private.progress_of(uuid),
+  private.raise_progress(uuid, integer, integer, integer, integer, date)
+  from public, anon, authenticated;
 revoke all on function
   public.start_progress_ledger(text, integer, integer, integer, integer, date),
   public.apply_progress(text, integer, integer, date, date),
