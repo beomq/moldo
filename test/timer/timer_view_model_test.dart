@@ -243,6 +243,22 @@ void main() {
     void unlock() =>
         timer.didChangeAppLifecycleState(AppLifecycleState.resumed);
 
+    test('실행 중 리셋하고 화면을 껐다 켜도 알림이나 휴식이 되살아나지 않는다', () async {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(seconds: 10));
+        timer.reset();
+      });
+      scheduled.clear();
+      lock();
+      await pumpEventQueue();
+      now = now.add(const Duration(minutes: 1));
+      unlock();
+
+      expect(scheduled, isEmpty);
+      expect(timer.currentPhase, TimerPhase.idle);
+    });
+
     test('집중과 휴식의 종료 알림을 함께 예약한다', () async {
       run((pass) {
         timer.startStudy();

@@ -295,6 +295,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   void reset() {
     ++_timerGeneration;
     _timer?.cancel();
+    _phaseDeadline = null;
     _liveActivityManager.stopLiveActivity();
     _notificationManager.cancelActiveTimerNotifications();
     SentryService.addBreadcrumb(message: 'Timer reset', category: 'timer');
