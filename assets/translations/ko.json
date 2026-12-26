@@ -208,6 +208,7 @@
     "morning_reminder_label": "아침 8시 알림",
     "morning_reminder_desc": "아침마다 오늘의 몰두를 알려드려요",
     "morning_reminder_failed": "아침 알림 설정을 바꾸지 못했어요",
+    "morning_reminder_blocked": "휴대폰의 알림이 꺼져 있어 아침 알림이 오지 않아요. 기기 설정에서 알림을 허용해 주세요.",
     "live_notification_enabled": "실시간 알림이 켜졌습니다.",
     "live_notification_disabled": "실시간 알림이 꺼졌습니다.",
     "biometric_label": "Face ID / 생체인식 로그인",

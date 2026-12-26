@@ -5,6 +5,7 @@ import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/morning_reminder.dart';
 import 'package:moldo/core/notification_manager.dart';
+import 'package:moldo/core/notification_permission_flow.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -48,15 +49,36 @@ class SettingsViewModel {
   }
 
   // 알림을 먼저 예약하거나 취소하고 저장해, 실패하면 저장된 값이 그대로다.
-  Future<void> setMorningReminderEnabled(bool enabled) async {
+  // 켰는데 휴대폰이 알림을 보여 주지 않으면 false를 돌려준다.
+  Future<bool> setMorningReminderEnabled(bool enabled) async {
     final box = await Hive.openBox('settings_${_uid()}');
+    final manager = NotificationManager();
+    var arrives = true;
     if (enabled) {
+      arrives = await _allowNotifications(box, manager);
       await scheduleMorningFocusReminder(box);
+      arrives = arrives && await manager.acceptsScheduledAlarms();
     } else {
-      await NotificationManager()
-          .cancelNotification(NotificationManager.morningReminderId);
+      await manager.cancelNotification(NotificationManager.morningReminderId);
     }
     await box.put('morning_reminder_enabled', enabled);
+    return arrives;
+  }
+
+  Future<bool> _allowNotifications(
+      Box<dynamic> box, NotificationManager manager) async {
+    final action = notificationPermissionAction(
+      hasPrompted: box.get('notification_permission_prompted',
+          defaultValue: false) as bool,
+      isGranted: await manager.areNotificationsEnabled(),
+      isAppEnabled: true,
+      shouldWarnLateAlarm: false,
+    );
+    if (action != NotificationPermissionAction.request) {
+      return action == NotificationPermissionAction.proceed;
+    }
+    await box.put('notification_permission_prompted', true);
+    return manager.requestPermissions();
   }
 
   // 현재 로그아웃 처리

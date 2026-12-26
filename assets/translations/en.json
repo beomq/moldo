@@ -208,6 +208,7 @@
     "morning_reminder_label": "8 AM reminder",
     "morning_reminder_desc": "Reminds you of today's focus every morning",
     "morning_reminder_failed": "Couldn't change the morning reminder",
+    "morning_reminder_blocked": "Notifications are off on this phone, so the morning reminder won't arrive. Allow them in system settings.",
     "live_notification_enabled": "Live notification enabled.",
     "live_notification_disabled": "Live notification disabled.",
     "biometric_label": "Face ID / Biometric Login",

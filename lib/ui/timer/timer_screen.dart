@@ -386,15 +386,13 @@ class _TimerScreenState extends State<TimerScreen> {
         if (recommendedGoal.groupId case final groupId?) groupId,
       },
     );
-    await rememberMorningFocus(
-      settingsBox,
-      goalTitle: recommendedGoal.title,
-      focusSeconds: recommendation.focusSeconds,
+    unawaited(
+      prepareMorningReminder(
+        settingsBox,
+        goalTitle: recommendedGoal.title,
+        focusSeconds: recommendation.focusSeconds,
+      ),
     );
-    if (settingsBox.get('morning_reminder_enabled', defaultValue: true)
-        as bool) {
-      unawaited(_scheduleMorningReminder(settingsBox));
-    }
     if (!mounted) return;
     setState(() {
       _sessionGoals = orderedGoals;
@@ -402,14 +400,6 @@ class _TimerScreenState extends State<TimerScreen> {
       _recommendedGoalId = recommendation.goalId ?? '';
       _recommendedFocusSeconds = recommendation.focusSeconds;
     });
-  }
-
-  Future<void> _scheduleMorningReminder(Box<dynamic> settings) async {
-    try {
-      await scheduleMorningFocusReminder(settings);
-    } on Object catch (error) {
-      debugPrint('[MorningReminder] 예약 실패: $error');
-    }
   }
 
   Future<void> _applyTimerConfig({

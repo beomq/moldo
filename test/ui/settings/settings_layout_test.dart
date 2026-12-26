@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
@@ -169,6 +170,39 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('휴대폰 알림이 꺼져 있으면 고른 값은 두고 오지 않는다고 알려 준다', (tester) async {
+    final box = Hive.box<dynamic>('settings_local_test_user');
+    await box.putAll({
+      'morning_reminder_enabled': false,
+      'notification_permission_prompted': true,
+    });
+    final toggle = await openMorningSwitch(
+        tester, (call) async => call.method != 'areNotificationsEnabled');
+
+    await tapAndFinish(tester, toggle);
+
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    expect(box.get('morning_reminder_enabled'), isTrue);
+    expect(find.text('휴대폰의 알림이 꺼져 있어 아침 알림이 오지 않아요'), findsOneWidget);
+    AppToast.dismiss();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('바꾸는 동안에는 아침 알림 스위치를 다시 누를 수 없다', (tester) async {
+    final box = Hive.box<dynamic>('settings_local_test_user');
+    await box.put('morning_reminder_enabled', false);
+    final held = Completer<bool>();
+    final toggle = await openMorningSwitch(tester,
+        (call) async => call.method == 'zonedSchedule' ? held.future : true);
+
+    await tapAndFinish(tester, toggle);
+    expect(tester.widget<Switch>(toggle).onChanged, isNull);
+
+    held.complete(true);
+    await tapAndFinish(tester, find.text('아침 8시 알림'));
+    expect(tester.widget<Switch>(toggle).onChanged, isNotNull);
+  });
+
   testWidgets('영어 테마 버튼도 좁은 화면에 맞는다', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -249,6 +283,8 @@ class _TestAssetLoader extends AssetLoader {
         'title': isEnglish ? 'Settings' : '설정',
         'general_settings': isEnglish ? 'General Settings' : '일반 설정',
         'morning_reminder_failed': '아침 알림 설정을 바꾸지 못했어요',
+        'morning_reminder_blocked': '휴대폰의 알림이 꺼져 있어 아침 알림이 오지 않아요',
+        'morning_reminder_label': '아침 8시 알림',
         'account_settings': isEnglish ? 'Account Settings' : '계정 설정',
         'theme_label': isEnglish ? 'Theme' : '화면 모드',
         'theme_desc': isEnglish

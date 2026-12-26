@@ -21,6 +21,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _viewModel = SettingsViewModel();
   bool _isRealtimeNotiEnabled = true;
   bool _isMorningReminderEnabled = true;
+  bool _isChangingMorningReminder = false;
   ThemeMode _themeMode = ThemeMode.system;
   String _appVersion = '';
 
@@ -44,6 +45,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final enabled = await _viewModel.isMorningReminderEnabled();
     if (mounted) {
       setState(() => _isMorningReminderEnabled = enabled);
+    }
+  }
+
+  Future<void> _changeMorningReminder(bool value) async {
+    setState(() {
+      _isMorningReminderEnabled = value;
+      _isChangingMorningReminder = true;
+    });
+    String? problem;
+    try {
+      if (!await _viewModel.setMorningReminderEnabled(value)) {
+        problem = 'settings.morning_reminder_blocked';
+      }
+    } on Object catch (error) {
+      debugPrint('[MorningReminder] 설정 실패: $error');
+      problem = 'settings.morning_reminder_failed';
+      _isMorningReminderEnabled = !value;
+    }
+    if (!mounted) return;
+    setState(() => _isChangingMorningReminder = false);
+    if (problem != null) {
+      AppToast.show(context, context.tr(problem), type: AppToastType.error);
     }
   }
 
@@ -194,22 +217,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           activeTrackColor: c.brandSoft,
                           inactiveThumbColor: c.gray,
                           inactiveTrackColor: c.neutralPrimaryMedium,
-                          onChanged: (bool value) async {
-                            setState(() => _isMorningReminderEnabled = value);
-                            try {
-                              await _viewModel.setMorningReminderEnabled(value);
-                            } on Object catch (error) {
-                              debugPrint('[MorningReminder] 설정 실패: $error');
-                              if (!context.mounted) return;
-                              setState(
-                                  () => _isMorningReminderEnabled = !value);
-                              AppToast.show(
-                                context,
-                                context.tr('settings.morning_reminder_failed'),
-                                type: AppToastType.error,
-                              );
-                            }
-                          },
+                          onChanged: _isChangingMorningReminder
+                              ? null
+                              : _changeMorningReminder,
                         ),
                       ],
                     ),
