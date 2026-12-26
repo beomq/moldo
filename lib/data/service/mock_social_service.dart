@@ -444,6 +444,10 @@ class MockSocialService implements SocialService {
   @override
   Future<void> syncGemGrants(String uid) async {}
 
+  // 서버가 없으면 기기의 목록이 전부다.
+  @override
+  Future<void> syncOwnedItems(String uid) async {}
+
   @override
   Future<void> requestJoinGroup(String groupId, String uid) async {
     final index = _mockGroups.indexWhere((g) => g.groupId == groupId);

@@ -109,4 +109,7 @@ abstract class SocialService {
 
   /// 서버가 지급한 젬(출석, 보스 격파, 지각 벌금)을 로컬 잔액에 반영한다.
   Future<void> syncGemGrants(String uid);
+
+  /// 산 장식과 테마를 계정과 맞춘다.
+  Future<void> syncOwnedItems(String uid);
 }

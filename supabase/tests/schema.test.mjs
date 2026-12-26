@@ -63,7 +63,7 @@ test('가입하면 프로필이 생기고 소셜 이름을 닉네임으로 쓴�
 
 test('비로그인 사용자는 어떤 테이블과 RPC도 쓸 수 없다', async () => {
   const tables = await admin("select tablename from pg_tables where schemaname='public'");
-  assert.equal(tables.length, 12);
+  assert.equal(tables.length, 15);
   for (const { tablename } of tables) {
     await rejects(as(null, `select * from public.${tablename}`), /permission denied/);
   }
@@ -327,4 +327,48 @@ test('연결 해제용 토큰은 서버만 다루고 탈퇴하면 함께 지워�
   }
   await rpc(A, 'delete_my_account');
   assert.deepEqual(await admin('select * from private.provider_tokens'), []);
+});
+
+const give = (uid, gems) => rpc(uid, 'update_my_profile', { p_updates: { gems } });
+const buy = (uid, opId, itemId) => rpc(uid, 'buy_item', { p_op_id: opId, p_item_id: itemId });
+const keep = (uid, items) => rpc(uid, 'keep_items', { p_items: items });
+const gemsOf = async (uid) => (await rpc(uid, 'get_my_profile')).gems;
+
+test('물건을 사면 서버의 값만큼 젬이 빠지고 물건이 남는다', async () => {
+  await give(A, 1000);
+  assert.deepEqual(await buy(A, 'op-1', 'head_crown'),
+    { status: 'bought', gems: 400, items: ['head_crown'] });
+  assert.equal(await gemsOf(A), 400);
+});
+
+test('같은 op_id를 다시 보내도 젬은 한 번만 빠진다', async () => {
+  await give(A, 1000);
+  await buy(A, 'op-1', 'cyber'); // 응답을 받지 못했다고 치고 다시 보낸다
+  assert.deepEqual(await buy(A, 'op-1', 'cyber'),
+    { status: 'bought', gems: 700, items: ['cyber'] });
+  assert.equal(await gemsOf(A), 700);
+});
+
+test('두 기기가 같은 물건을 사도 젬은 한 번만 빠진다', async () => {
+  await give(A, 1000);
+  await Promise.all([buy(A, 'phone', 'head_beanie'), buy(A, 'tablet', 'head_beanie')]);
+  assert.equal(await gemsOf(A), 800);
+  assert.deepEqual(await keep(A, []), ['head_beanie']);
+});
+
+test('젬이 모자라면 빼지 않고 서버의 잔액을 알려 준다', async () => {
+  await give(A, 100);
+  assert.deepEqual(await buy(A, 'op-1', 'cosmic'),
+    { status: 'insufficient_gems', gems: 100, items: [] });
+  await rejects(buy(A, 'op-2', 'free_everything'), /unknown_item/);
+});
+
+test('가진 목록은 합치기만 하고 모르는 이름은 버리며 젬을 건드리지 않는다', async () => {
+  await give(A, 50);
+  assert.deepEqual(await keep(A, ['head_crown', 'nope']), ['head_crown']);
+  assert.deepEqual(await keep(A, ['cyber']), ['cyber', 'head_crown']);
+  assert.deepEqual(await keep(A, []), ['cyber', 'head_crown']);
+  assert.deepEqual(await keep(B, []), []);
+  assert.equal(await gemsOf(A), 50);
+  await rejects(as(A, "insert into public.owned_items values ('" + A + "', 'cosmic')"), /permission denied/);
 });

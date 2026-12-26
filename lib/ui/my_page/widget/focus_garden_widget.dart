@@ -7,6 +7,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/admin_access.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
+import 'package:moldo/data/service/item_sync.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
@@ -357,13 +358,14 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                                               itemKey
                                             ];
 
-                                            await _settingsBox.put(
-                                                'moldo_gems', updatedGems);
-                                            await _settingsBox.put(
-                                                'unlocked_themes',
-                                                updatedThemes);
-                                            await _settingsBox.put(
-                                                'current_theme', itemKey);
+                                            await _settingsBox.putAll({
+                                              'moldo_gems': updatedGems,
+                                              'unlocked_themes': updatedThemes,
+                                              'current_theme': itemKey,
+                                              pendingPurchasesKey:
+                                                  queuedPurchases(
+                                                      _settingsBox, itemKey),
+                                            });
 
                                             unawaited(_pushGems());
 
