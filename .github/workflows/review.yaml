@@ -1,0 +1,93 @@
+# 이미 올린 빌드를 심사에 넣는다. 빌드와 업로드는 하지 않고, 그 버전의 코드도 쓰지 않는다.
+# 승인돼도 스스로 공개되지 않는다. 공개는 App Store Connect와 Play Console에서 직접 한다.
+name: Review
+# 스튜디오가 어느 버전의 심사인지 이 이름으로 안다. 실행 목록에는 입력값이 나오지 않는다.
+run-name: Review ${{ inputs.version }}+${{ inputs.build }} ${{ inputs.platform }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 버전 이름. 예 1.0.12
+        type: string
+        required: true
+      build:
+        description: 빌드 번호. 예 18
+        type: string
+        required: true
+      platform:
+        description: 심사에 넣을 플랫폼
+        type: choice
+        options: [ios, android]
+        required: true
+      notes_ko:
+        description: 이번 버전에서 달라진 것 (500자까지)
+        type: string
+        required: true
+      notes_en:
+        description: 같은 내용의 영어 (500자까지)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: review-${{ inputs.platform }}
+  cancel-in-progress: false
+
+env:
+  BUNDLE_FROZEN: 'true'
+
+jobs:
+  ios:
+    if: inputs.platform == 'ios'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: '3.3'
+
+      # 캐시를 쓰면 Gemfile.lock의 체크섬을 다시 보지 않는다. 스토어 키는 다음 단계에만 있다.
+      - name: Install fastlane
+        run: bundle install
+
+      - name: Submit for review
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          NOTES_KO: ${{ inputs.notes_ko }}
+          NOTES_EN: ${{ inputs.notes_en }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: bundle exec fastlane ios submit
+
+  android:
+    if: inputs.platform == 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: '3.3'
+
+      # 캐시를 쓰면 Gemfile.lock의 체크섬을 다시 보지 않는다. 스토어 키는 다음 단계에만 있다.
+      - name: Install fastlane
+        run: bundle install
+
+      - name: Submit for review
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          NOTES_KO: ${{ inputs.notes_ko }}
+          NOTES_EN: ${{ inputs.notes_en }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: bundle exec fastlane android submit

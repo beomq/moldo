@@ -1,0 +1,112 @@
+# review.yaml이 이미 올린 빌드를 심사에 넣는다. 빌드와 업로드는 하지 않는다.
+# 승인돼도 스스로 공개되지 않는다. iOS는 직접 출시, Android는 Play의 관리형 게시를 쓴다.
+
+require "google/apis/androidpublisher_v3"
+require "googleauth"
+require "stringio"
+
+APP_ID = "com.beomseok.moldo"
+NOTES_MAX = 500
+PLAY = Google::Apis::AndroidpublisherV3
+
+def input(name, shape)
+  value = ENV.fetch(name).strip
+  UI.user_error!("#{name}을 읽지 못했어요") unless value.match?(shape)
+  value
+end
+
+def version = input("VERSION", /\A\d+\.\d+\.\d+\z/)
+def build = input("BUILD", /\A[1-9]\d*\z/)
+
+# 스토어 글이 한국어와 영어로 있다. 하나만 보내면 다른 하나에는 지난 버전의 글이 남는다.
+def notes
+  { "ko" => "NOTES_KO", "en-US" => "NOTES_EN" }.transform_values do |name|
+    text = input(name, /\S/)
+    UI.user_error!("달라진 것은 #{NOTES_MAX}자까지 적을 수 있어요") if text.length > NOTES_MAX
+    text
+  end
+end
+
+platform :ios do
+  lane :submit do
+    name, number, texts = version, build, notes
+    app_store_connect_api_key(
+      key_id: ENV.fetch("ASC_KEY_ID"),
+      issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+      key_content: ENV.fetch("ASC_KEY_P8")
+    )
+    app = Spaceship::ConnectAPI::App.find(APP_ID)
+
+    # 방금 올린 빌드는 Apple이 처리하는 동안 심사에 넣을 수 없다.
+    processed = 60.times.any? do |turn|
+      sleep(45) if turn.positive?
+      Spaceship::ConnectAPI::Build
+        .all(app_id: app.id, version: name, build_number: number)
+        .first&.processed?
+    end
+    UI.user_error!("#{name}+#{number} 빌드가 TestFlight에 없어요") unless processed
+
+    shared = {
+      app_identifier: APP_ID,
+      app_version: name,
+      build_number: number,
+      skip_binary_upload: true,
+      skip_screenshots: true,
+      run_precheck_before_submit: false,
+      force: true
+    }
+    upload_to_app_store(
+      **shared, release_notes: texts, automatic_release: false, submit_for_review: false
+    )
+    # 지금까지의 버전은 승인되면 저절로 공개됐다. 직접 공개로 바뀐 것을 다시 읽고서만 넣는다.
+    edited = app.get_edit_app_store_version
+    unless edited&.version_string == name && edited.release_type == "MANUAL"
+      UI.user_error!("#{name}이 직접 공개로 바뀌지 않아서 심사에 넣지 않았어요")
+    end
+    upload_to_app_store(
+      **shared, skip_metadata: true, skip_app_version_update: true, submit_for_review: true
+    )
+  end
+end
+
+platform :android do
+  lane :submit do
+    name, number, texts = version, build, notes
+    play = PLAY::AndroidPublisherService.new
+    play.authorization = Google::Auth::ServiceAccountCredentials.make_creds(
+      json_key_io: StringIO.new(ENV.fetch("PLAY_SERVICE_ACCOUNT_JSON")),
+      scope: PLAY::AUTH_ANDROIDPUBLISHER
+    )
+    edit = play.insert_edit(APP_ID)
+    internal = play.get_edit_track(APP_ID, edit.id, "internal")
+    is_there = (internal.releases || []).any? do |release|
+      (release.version_codes || []).map(&:to_s).include?(number)
+    end
+    UI.user_error!("#{name}+#{number} 빌드가 Play 내부 테스트에 없어요") unless is_there
+
+    # 단계적으로 내는 중이거나 멈춘 출시를 새 버전이 덮어쓰지 않게 한다.
+    production = play.get_edit_track(APP_ID, edit.id, "production")
+    unfinished = (production.releases || []).find { |release| release.status != "completed" }
+    UI.user_error!("프로덕션에 끝나지 않은 출시가 있어요: #{unfinished.status}") if unfinished
+
+    # Play의 한국어는 ko-KR이다. 스토어 글이 있는 언어에만 적을 수 있다.
+    languages = (play.list_edit_listings(APP_ID, edit.id).listings || []).map(&:language)
+    texts = texts.transform_keys("ko" => "ko-KR").slice(*languages)
+    UI.user_error!("Play에 스토어 글이 없어요") if texts.empty?
+    release = PLAY::TrackRelease.new(
+      name: name,
+      version_codes: [number],
+      status: "completed",
+      release_notes: texts.map { |language, text| PLAY::LocalizedText.new(language: language, text: text) }
+    )
+    play.update_edit_track(
+      APP_ID, edit.id, "production",
+      PLAY::Track.new(track: "production", releases: [release])
+    )
+    # 앞서 넣은 심사가 아직 돌고 있으면 그것을 취소하지 않고 멈춘다.
+    play.commit_edit(
+      APP_ID, edit.id, changes_in_review_behavior: "ERROR_IF_IN_REVIEW"
+    )
+    UI.success("#{name}+#{number}을 Play 심사에 넣었어요")
+  end
+end
