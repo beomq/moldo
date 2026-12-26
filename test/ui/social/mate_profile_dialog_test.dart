@@ -1,3 +1,4 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moldo/data/model/mate_status.dart';
@@ -59,6 +60,18 @@ void main() {
     });
 
     expect(find.text('총 105분'), findsOneWidget);
+  });
+
+  testWidgets('집중하지 않은 날의 막대는 0이다', (tester) async {
+    await open(tester, {
+      'weeklyFocusMinutes': [0, 1, 0, 0, 0, 0, 4],
+    });
+
+    final chart = tester.widget<BarChart>(find.byType(BarChart));
+    expect(
+      [for (final group in chart.data.barGroups) group.barRods.single.toY],
+      [0, 1, 0, 0, 0, 0, 4],
+    );
   });
 
   testWidgets('분 값을 보내지 않은 친구는 주간 시간을 숨긴다', (tester) async {

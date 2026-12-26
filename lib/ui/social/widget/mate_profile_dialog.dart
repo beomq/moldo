@@ -250,7 +250,7 @@ class MateProfileDialog extends StatelessWidget {
                         x: index,
                         barRods: [
                           BarChartRodData(
-                            toY: studyMinutes == 0 ? 5 : studyMinutes,
+                            toY: studyMinutes,
                             gradient: LinearGradient(
                               colors: [c.brand, c.tertiaryBrandStrong],
                               begin: Alignment.bottomCenter,
