@@ -202,6 +202,16 @@ void main() {
     expect(settings.get('last_success_date'), day(1));
   });
 
+  test('같은 날의 연속 기록은 같은 연산 ID로 한 번만 남긴다', () async {
+    await timer.updateStreakOnSuccess('2026-12-26');
+    await timer.updateStreakOnSuccess('2026-12-26');
+
+    final queued =
+        Hive.box<dynamic>('settings_$_uid').get('shop_pending_v1') as List;
+    expect([for (final entry in queued) (entry as Map)['opId']],
+        ['streak-2026-12-26']);
+  });
+
   test('매초에는 남은 시간만 알리고 화면 전체는 알리지 않는다', () {
     run((pass) {
       timer.startStudy();

@@ -18,6 +18,9 @@ class GemGrant {
 
 const appliedGemGrantsKey = 'applied_gem_grants_v1';
 
+/// 기기에 더한 것 가운데 그 값이 서버에도 올라간 지급.
+const uploadedGemGrantsKey = 'uploaded_gem_grants_v1';
+
 /// 지급 내역을 로컬 잔액에 정확히 한 번 반영하고 바뀐 잔액을 반환한다.
 ///
 /// 반영한 ID를 잔액과 같은 쓰기로 저장하므로, 서버 확인([ack]) 전에 앱이
