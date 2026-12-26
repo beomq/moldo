@@ -24,6 +24,11 @@ class AppStoreConnect
   def version(id)
     Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: id)
   end
+
+  def items(list)
+    Spaceship::ConnectAPI.get_review_submission_items(review_submission_id: list, includes: 'appStoreVersion')
+      .all_pages.flat_map { |page| page.body.fetch('data') }
+  end
 end
 
 # Play의 "편집" 하나를 열고, 넣지 않으면 버린다.

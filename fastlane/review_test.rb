@@ -42,13 +42,22 @@ class ReviewTest < Minitest::Test
         self.build = owner.builds_there.find { |one| one.id == build_id }
       end
     end
+    # Apple이 주는 모양 그대로다. 목록에서 뺀 것도 REMOVED로 남는다.
+    def self.item(version, state: 'READY_FOR_REVIEW')
+      linked = version && { 'type' => 'appStoreVersions', 'id' => version }
+      { 'attributes' => { 'state' => state }, 'relationships' => { 'appStoreVersion' => { 'data' => linked } } }
+    end
+
     List = Struct.new(:owner, :items, :others) do
+      def id = 'list'
+
       def add_app_store_version_to_review_items(app_store_version_id:)
         owner.did(:collect, app_store_version_id)
+        items << FakeApple.item(app_store_version_id)
+        owner.late&.call(items)
         owner.version(app_store_version_id).app_version_state = 'READY_FOR_REVIEW' unless owner.stays == :uncollected
       end
 
-      def includes_app_store_version? = !items.empty?
       def items_only? = others
 
       def submit_for_review
@@ -58,7 +67,7 @@ class ReviewTest < Minitest::Test
       end
     end
 
-    attr_accessor :versions, :builds_there, :keeps_automatic, :stays, :running, :list, :info, :price, :content_rights_declaration
+    attr_accessor :versions, :builds_there, :keeps_automatic, :stays, :running, :list, :late, :info, :price, :content_rights_declaration
 
     def initialize
       @log = []
@@ -83,7 +92,8 @@ class ReviewTest < Minitest::Test
     def fetch_edit_app_info = info
     def fetch_app_price_schedule = price
     def get_in_progress_review_submissions(platform:) = platform && running
-    def get_ready_review_submission(platform:, includes:) = platform && includes && list
+    def get_ready_review_submission(platform:, **) = platform && list
+    def items(id) = id == 'list' ? list.items : raise('another list')
 
     def create_review_submission(platform:)
       did(:list, platform)
@@ -191,17 +201,17 @@ class ReviewTest < Minitest::Test
 
   def test_a_run_that_broke_off_before_sending_is_finished
     @apple.versions << @apple.page('v2', '1.0.6', 'READY_FOR_REVIEW', build: @apple.builds_there.first, release_type: 'MANUAL')
-    @apple.list = FakeApple::List.new(@apple, [:item], false)
+    @apple.list = FakeApple::List.new(@apple, [FakeApple.item('v2')], false)
     apple
     assert_equal [[:send]], @apple.log
   end
 
   def test_nothing_is_sent_beside_another_submission
-    @apple.running = [FakeApple::List.new(@apple, [:item], false)]
+    @apple.running = [FakeApple::List.new(@apple, [FakeApple.item('v2')], false)]
     assert_match(/다른 심사가 진행 중/, stopped { apple })
     refute(@apple.log.any? { |what,| %i[list collect send].include?(what) })
     @apple.versions.pop
-    @apple.running = [FakeApple::List.new(@apple, [:event], true)]
+    @apple.running = [FakeApple::List.new(@apple, [FakeApple.item(nil)], true)]
     apple
     assert_equal [:send], @apple.log.last
   end
@@ -216,15 +226,45 @@ class ReviewTest < Minitest::Test
     assert_empty @said
   end
 
+  def test_what_was_taken_out_of_the_list_does_not_count
+    @apple.versions << @apple.page('v2', '1.0.6', 'READY_FOR_REVIEW', build: @apple.builds_there.first, release_type: 'MANUAL')
+    gone = [FakeApple.item(nil, state: 'REMOVED'), FakeApple.item('v1', state: 'REMOVED')]
+    @apple.list = FakeApple::List.new(@apple, [FakeApple.item('v2'), *gone], false)
+    apple
+    assert_equal [[:send]], @apple.log
+    setup
+    @apple.list = FakeApple::List.new(@apple, gone, false)
+    apple
+    assert_equal [[:collect, 'v2'], [:send]], @apple.log.last(2)
+  end
+
+  def test_what_is_put_in_while_it_waits_does_not_go_along
+    beside = ->(items) { items << FakeApple.item(nil) }
+    instead = ->(items) { items.replace([FakeApple.item('v9')]) }
+    [beside, instead].each do |change|
+      setup
+      @apple.late = change
+      assert_match(/다른 것이 담겨/, stopped { apple })
+      refute_includes @apple.log, [:send]
+    end
+  end
+
+  def test_another_version_alone_in_the_list_is_not_sent
+    @apple.versions << @apple.page('v2', '1.0.6', 'READY_FOR_REVIEW', build: @apple.builds_there.first, release_type: 'MANUAL')
+    @apple.list = FakeApple::List.new(@apple, [FakeApple.item('v9')], false)
+    assert_match(/다른 것이 담겨/, stopped { apple })
+    changed_nothing
+  end
+
   def test_what_lies_beside_the_version_in_an_unsent_list_does_not_go_along
     @apple.versions << @apple.page('v2', '1.0.6', 'READY_FOR_REVIEW', build: @apple.builds_there.first, release_type: 'MANUAL')
-    @apple.list = FakeApple::List.new(@apple, [:item, :purchase], false)
+    @apple.list = FakeApple::List.new(@apple, [FakeApple.item('v2'), FakeApple.item(nil)], false)
     assert_match(/다른 것이 담겨/, stopped { apple })
     changed_nothing
   end
 
   def test_a_list_with_something_unknown_in_it_is_not_sent
-    @apple.list = FakeApple::List.new(@apple, [:item], true)
+    @apple.list = FakeApple::List.new(@apple, [FakeApple.item(nil)], true)
     assert_match(/다른 것이 담겨/, stopped { apple })
     refute_includes @apple.log, [:send]
   end
@@ -265,7 +305,15 @@ class ReviewTest < Minitest::Test
     # YAML은 on을 참으로 읽는다. 풀 리퀘스트나 푸시로는 시작하지 않는다.
     assert_equal ['workflow_dispatch'], workflow.fetch(true).keys
     refute_match(/\.dev\z/, workflow.fetch('env').fetch('APP_ID'))
-    assert_equal %w[ios android], workflow.fetch('jobs').keys
+    refute_empty workflow.fetch('jobs')
+    assert_empty workflow.fetch('jobs').keys - %w[ios android]
+    if workflow.fetch('jobs').key?('android')
+      # Play는 앱마다 편집을 하나만 살려 둔다. 업로드와 겹치면 한쪽이 실패하므로 그 줄에 선다.
+      others = Dir[File.join(File.dirname(file), '*.y*ml')] - [file]
+      groups = others.map { |one| YAML.load_file(one).dig('concurrency', 'group') }
+      assert_includes groups, workflow.dig('concurrency', 'group')[/inputs\.platform == 'android' && '([^']+)'/, 1]
+    end
+    assert_equal false, workflow.dig('concurrency', 'cancel-in-progress')
     workflow.fetch('jobs').each do |platform, job|
       steps = job.fetch('steps')
       assert_equal "github.ref != 'refs/heads/main'", steps.first.fetch('if')

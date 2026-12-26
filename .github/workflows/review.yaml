@@ -33,7 +33,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: review-${{ inputs.platform }}
+  # Play는 앱마다 편집을 하나만 살려 둔다. Android는 업로드와 같은 줄에 선다.
+  group: ${{ inputs.platform == 'android' && 'release' || 'review-ios' }}
   cancel-in-progress: false
 
 env:
