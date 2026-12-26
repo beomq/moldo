@@ -42,8 +42,11 @@ void main() {
     final service =
         (await tester.runAsync(() async => SocialServiceFactory.create()))!;
     var shared = '';
+    DateTime? startedAt;
     final watch = service.getGroupMembersStatusStream([uid]).listen((mates) {
-      if (mates.isNotEmpty) shared = mates.single.timerState;
+      if (mates.isEmpty) return;
+      shared = mates.single.timerState;
+      startedAt = mates.single.currentSessionStartTime;
     });
     addTearDown(watch.cancel);
 
@@ -89,6 +92,28 @@ void main() {
     await tap('중단');
     await tap('휴식하기');
     expect(shared, 'breaking');
+
+    // 휴식 3분째에 앱이 다시 깨어난 것처럼, 저장된 시각을 앞당겨 다시 연다.
+    final app = tester.widget(find.byType(EasyLocalization));
+    await tester.pumpWidget(const SizedBox());
+    await settle();
+    final box = Hive.box<dynamic>('settings_$uid');
+    final saved =
+        Map<dynamic, dynamic>.from(box.get('active_timer_session_v1') as Map);
+    final timer = Map<dynamic, dynamic>.from(saved['timer'] as Map);
+    for (final key in ['savedAt', 'deadline']) {
+      timer[key] = DateTime.parse(timer[key] as String)
+          .subtract(const Duration(minutes: 3))
+          .toIso8601String();
+    }
+    await box.put('active_timer_session_v1', {...saved, 'timer': timer});
+    startedAt = null;
+    await tester.pumpWidget(app);
+    await settle();
+
+    expect(shared, 'breaking');
+    expect(DateTime.now().difference(startedAt!).inSeconds,
+        greaterThanOrEqualTo(170));
 
     await tap('중단');
     await tap('집중 다시 시작');

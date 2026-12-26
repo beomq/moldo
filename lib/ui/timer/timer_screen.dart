@@ -216,12 +216,13 @@ class _TimerScreenState extends State<TimerScreen> {
     _activeSettlementId = snapshot.settlementId;
     _activeRewardDay = snapshot.rewardDay;
     _snapshotGeneration++;
-    _isLastSocialFocusing = true;
     _viewModel.applyActiveSessionGoal(
       plan.primaryGoal.targetSeconds,
       isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
       day: snapshot.rewardDay,
     );
+    // 목표를 적용할 때의 타이머는 아직 대기 상태라, 그 뒤부터 모임에 알린다.
+    _isLastSocialFocusing = true;
     if (decision.action == RecoveryAction.resume) {
       _viewModel.restore(snapshot.timer);
       await _persistActiveSession(force: true);
@@ -514,7 +515,11 @@ class _TimerScreenState extends State<TimerScreen> {
           targetDurationMinutes: resting
               ? _viewModel.currentBreakDuration.inMinutes
               : _viewModel.targetStudyTime.inMinutes,
-          currentSessionStartTime: DateTime.now(),
+          // 휴식 중간에 앱이 깨어나도 남은 시간이 맞게, 시작한 때를 거꾸로 센다.
+          currentSessionStartTime: resting
+              ? DateTime.now().subtract(
+                  _viewModel.currentBreakDuration - _viewModel.breakTime)
+              : DateTime.now(),
           targetGroupIds: _activeSessionPlan?.targetGroupIds,
         ),
       );
