@@ -25,7 +25,7 @@ void main() {
 
   tearDown(() => Hive.close());
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {ValueNotifier<bool>? active}) async {
     tester.view.physicalSize = const Size(560, 6000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -41,7 +41,12 @@ void main() {
           locale: context.locale,
           supportedLocales: context.supportedLocales,
           localizationsDelegates: context.appLocalizationDelegates,
-          home: const MyPageScreen(),
+          home: active == null
+              ? const MyPageScreen()
+              : ValueListenableBuilder<bool>(
+                  valueListenable: active,
+                  builder: (_, visible, __) => MyPageScreen(isActive: visible),
+                ),
         ),
       ),
     ));
@@ -62,6 +67,34 @@ void main() {
     AppToast.dismiss();
     await tester.pumpAndSettle();
   }
+
+  testWidgets('처음 열기 전에는 루틴만 갱신하고 방문한 기록은 탭을 옮겨도 유지한다', (tester) async {
+    await records.add(record(20, 25));
+    final routines = Hive.box<dynamic>('weekly_routines_$uid');
+    await routines.put(1, {
+      'dayOfWeek': 1,
+      'isCompleted': true,
+      'lastUpdatedDate': '2000-01-01',
+    });
+    final active = ValueNotifier(false);
+    addTearDown(active.dispose);
+    await open(tester, active: active);
+
+    expect(routines.get(1)['isCompleted'], isFalse);
+    expect(find.byType(Dismissible, skipOffstage: false), findsNothing);
+
+    active.value = true;
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2026-12-20'));
+    await tester.pumpAndSettle();
+    expect(find.text('main.detail_target'.tr()), findsOneWidget);
+
+    active.value = false;
+    await tester.pumpAndSettle();
+    active.value = true;
+    await tester.pumpAndSettle();
+    expect(find.text('main.detail_target'.tr()), findsOneWidget);
+  });
 
   testWidgets('같은 날짜가 두 번 있어도 민 행만 사라지고 펼친 행은 그대로다', (tester) async {
     // 이전 계정에서 가져온 기록은 같은 날짜가 두 번 있을 수 있다.

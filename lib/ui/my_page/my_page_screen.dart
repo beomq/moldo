@@ -48,6 +48,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   List<WeeklyRoutine> _weeklyRoutines = [];
   Box<dynamic>? _settingsBox;
   int _refreshGeneration = 0;
+  late bool _hasVisited = widget.isActive;
 
   @override
   void initState() {
@@ -59,6 +60,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   void didUpdateWidget(covariant MyPageScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.isActive && widget.isActive) {
+      _hasVisited = true;
       _initHive();
     }
   }
@@ -482,7 +484,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           ),
                         ),
                       )
-                    else
+                    else if (_hasVisited)
                       ListView.builder(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
