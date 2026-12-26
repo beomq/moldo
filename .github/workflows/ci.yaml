@@ -24,6 +24,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: '3.3'
+      - name: Test the order of a store review
+        run: ruby fastlane/review_test.rb
       - uses: ./.github/actions/setup-flutter
 
       - name: Check formatting

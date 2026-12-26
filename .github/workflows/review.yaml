@@ -37,6 +37,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  APP_ID: com.beomseok.moldo
   BUNDLE_FROZEN: 'true'
 
 jobs:
@@ -45,6 +46,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      - name: Only on main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::main에서 실행해 주세요"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -65,13 +71,18 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: bundle exec fastlane ios submit
+        run: bundle exec ruby fastlane/submit.rb ios
 
   android:
     if: inputs.platform == 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Only on main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::main에서 실행해 주세요"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -90,4 +101,4 @@ jobs:
           NOTES_KO: ${{ inputs.notes_ko }}
           NOTES_EN: ${{ inputs.notes_en }}
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-        run: bundle exec fastlane android submit
+        run: bundle exec ruby fastlane/submit.rb android
