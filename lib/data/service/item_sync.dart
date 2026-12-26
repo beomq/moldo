@@ -33,24 +33,28 @@ List<Map<String, String>> _pending(Box<dynamic> box) => [
 
 bool _isPurchase(Map<String, String> entry) => entry['itemId'] != null;
 
-/// 번 것을 더한 목록. 잔액을 올리는 쓰기와 함께 저장한다.
+/// 번 것을 더한 목록. 잔액을 올리는 쓰기의 맨 앞에 함께 저장해, 쓰기가 끊겨도
+/// 보낼 것이 남게 한다. 다시 할 수 있는 일은 같은 [opId]를 줘서 한 번만 보낸다.
 List<Map<String, String>> queuedProgress(
   Box<dynamic> box, {
   int gems = 0,
   int exp = 0,
   required String day,
   String? focusDay,
-}) =>
-    [
-      ..._pending(box),
-      {
-        'opId': '${DateTime.now().microsecondsSinceEpoch}-$day-$gems-$exp',
-        'gems': '$gems',
-        'exp': '$exp',
-        'day': day,
-        if (focusDay != null) 'focusDay': focusDay,
-      },
-    ];
+  String? opId,
+}) {
+  final id = opId ?? '${DateTime.now().microsecondsSinceEpoch}-$day-$gems-$exp';
+  return [
+    ..._pending(box).where((entry) => entry['opId'] != id),
+    {
+      'opId': id,
+      'gems': '$gems',
+      'exp': '$exp',
+      'day': day,
+      if (focusDay != null) 'focusDay': focusDay,
+    },
+  ];
+}
 
 /// 서버가 증감을 받으면 밀린 것을 순서대로 보내고 서버의 값을 기기에 쓴 뒤
 /// true를 돌려준다. 아니면 구매만 보내고 false를 돌려주며, 그때는 부르는 쪽이
@@ -89,11 +93,12 @@ Future<void> _startLedger(Box<dynamic> box, ItemCall call) async {
   final counted = result['first'] == true
       ? (start['counted'] as List).toSet()
       : const <Object?>{};
+  // 표시만 남고 대기열이 그대로면 이미 센 증감을 다시 보내므로 대기열이 먼저다.
   await box.putAll({
-    progressLedgerKey: true,
     pendingPurchasesKey: _pending(box)
         .where((entry) => !counted.contains(entry['opId']))
         .toList(),
+    progressLedgerKey: true,
   });
   await box.delete(_ledgerStartKey);
   await followServer(box, result);

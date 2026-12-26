@@ -47,19 +47,20 @@ class RewardLedgerRepository {
               0,
     );
     await box.putAll({
-      ledgerKey: outcome.state.toMap(),
-      gemsKey: currentGems + outcome.result.earnedGems,
-      expKey: outcome.result.newExp,
-      levelKey: outcome.result.newLevel,
-      pointsKey: outcome.result.totalFocusPoints,
-      if (defaultGoalEarned) 'is_daily_goal_rewarded_${input.rewardDay}': true,
       if (outcome.result.earnedGems > 0 || outcome.result.earnedExp > 0)
         pendingPurchasesKey: queuedProgress(
           box,
           gems: outcome.result.earnedGems,
           exp: outcome.result.earnedExp,
           day: input.rewardDay,
+          opId: 'reward-${input.settlementId}',
         ),
+      ledgerKey: outcome.state.toMap(),
+      gemsKey: currentGems + outcome.result.earnedGems,
+      expKey: outcome.result.newExp,
+      levelKey: outcome.result.newLevel,
+      pointsKey: outcome.result.totalFocusPoints,
+      if (defaultGoalEarned) 'is_daily_goal_rewarded_${input.rewardDay}': true,
     });
     return outcome.result;
   }

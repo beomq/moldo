@@ -479,6 +479,21 @@ test('옛 값의 기기가 먼저 장부를 시작해도 서버의 더 큰 값�
     [true, 1000, 3, 100, 6, await day(0)]);
 });
 
+test('옮긴 계정의 젬과 경험치는 증분으로만 바뀐다', async () => {
+  await rpc(A, 'start_progress_ledger', { p_op_id: 'new', p_gems: 15, p_exp: 15, p_level: 1 });
+  await apply(B, 'only-op', { gems: 7, exp: 7, earned: await day(0) });
+  for (const uid of [A, B]) {
+    await rpc(uid, 'update_my_profile', {
+      p_updates: { gems: 1, exp: 1, level: 4, nickname: '새이름' } });
+  }
+  const got = async (uid) => {
+    const { gems, exp, level, nickname } = await rpc(uid, 'get_my_profile');
+    return [gems, exp, level, nickname];
+  };
+  assert.deepEqual(await got(A), [15, 15, 1, '새이름']);
+  assert.deepEqual(await got(B), [7, 7, 1, '새이름']);
+});
+
 test('서버의 레벨 표는 앱의 것과 같다', async () => {
   const sql = readFileSync(new URL('20261226020000_progress_ops.sql', migrations), 'utf8');
   const app = readFileSync(new URL('../../lib/timer/reward_engine.dart', migrations), 'utf8');

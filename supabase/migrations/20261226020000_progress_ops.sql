@@ -229,6 +229,43 @@ begin
   return v_result;
 end $$;
 
+create or replace function public.update_my_profile(p_updates jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_uid uuid := private.require_user();
+  v_nickname text := nullif(btrim(p_updates ->> 'nickname'), '');
+  v_updates jsonb := p_updates;
+  p public.profiles;
+begin
+  insert into public.profiles (id) values (v_uid) on conflict (id) do nothing;
+  -- 옮긴 계정은 증분으로만 바뀐다. 장부 시작과 겹치지 않게 행을 먼저 잠근다.
+  perform 1 from public.profiles where id = v_uid for update;
+  if exists (select 1 from public.progress_ledgers where uid = v_uid)
+     or exists (select 1 from public.progress_ops where uid = v_uid) then
+    v_updates := p_updates - 'gems' - 'exp' - 'level';
+  end if;
+  update public.profiles set
+    nickname = coalesce(left(v_nickname, 30), nickname),
+    gems = least(greatest(coalesce((v_updates ->> 'gems')::integer, gems), 0), 100000000),
+    exp = greatest(coalesce((v_updates ->> 'exp')::integer, exp), 0),
+    level = least(greatest(coalesce((v_updates ->> 'level')::integer, level), 1), 1000),
+    streak = greatest(coalesce((v_updates ->> 'streak')::integer, streak), 0),
+    last_success_date = coalesce(left(v_updates ->> 'lastSuccessDate', 40), last_success_date),
+    equipped_avatar_items = coalesce(v_updates -> 'equippedAvatarItems', equipped_avatar_items),
+    updated_at = now()
+  where id = v_uid returning * into p;
+
+  if v_updates ?| array['nickname', 'level', 'equippedAvatarItems'] then
+    insert into public.mates (uid, nickname, avatar_level, equipped_avatar_items)
+    values (v_uid, p.nickname, p.level, p.equipped_avatar_items)
+    on conflict (uid) do update set
+      nickname = excluded.nickname,
+      avatar_level = excluded.avatar_level,
+      equipped_avatar_items = excluded.equipped_avatar_items,
+      updated_at = now();
+  end if;
+end $$;
+
 alter table public.progress_ops enable row level security;
 alter table public.focus_days enable row level security;
 alter table public.legacy_imports enable row level security;

@@ -9,6 +9,7 @@ import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:moldo/garden/garden_engine.dart';
+import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/timer/reward_ledger.dart';
 
 void main() {
@@ -241,6 +242,123 @@ void main() {
     expect(box.get(AvatarShopRepository.gemsKey), 50);
   });
 
+  group('쓰는 도중 앱이 꺼졌다가 다시 켜져도', () {
+    late Directory dir;
+    late File file;
+    late _Server server;
+
+    Future<Box<dynamic>> open() =>
+        Hive.openBox<dynamic>('torn', path: dir.path);
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('torn_');
+      file = File('${dir.path}/torn.hive');
+      server = _Server(gems: 100)..ledger = true;
+    });
+
+    tearDown(() async {
+      await Hive.box<dynamic>('torn').close();
+      await dir.delete(recursive: true);
+    });
+
+    // [act]가 남긴 파일을 [from]부터 모든 길이로 잘라, 다시 켠 뒤를 확인한다.
+    Future<void> everyCut(
+      Future<void> Function(Box<dynamic> box) act,
+      Future<void> Function(Box<dynamic> box, int cut) restart, {
+      int Function()? from,
+    }) async {
+      var box = await open();
+      await box.close();
+      final start = file.lengthSync();
+      final before = server.snapshot();
+      box = await open();
+      await act(box);
+      await box.close();
+      final written = file.readAsBytesSync();
+      final after = server.snapshot();
+      for (var cut = from?.call() ?? start; cut <= written.length; cut++) {
+        // 서버에 닿은 요청이 있었을 수 있는 경우는 그 상태에서 다시 시작한다.
+        server.restore(from == null ? before : after);
+        file.writeAsBytesSync(written.sublist(0, cut));
+        box = await open();
+        await restart(box, cut);
+        await box.close();
+      }
+      await open();
+    }
+
+    test('장부로 처음 넘어가며 쌓인 증감을 두 번 더하지 않는다', () async {
+      final box = await open();
+      await box.put(AvatarShopRepository.gemsKey, 100);
+      await box.putAll({
+        AvatarShopRepository.gemsKey: 102,
+        pendingPurchasesKey:
+            queuedProgress(box, gems: 2, exp: 0, day: '2026-12-26'),
+      });
+      await box.close();
+      var sent = 0;
+      server.whileStarting = () async => sent = file.lengthSync();
+
+      await everyCut(
+        (box) => syncProgress(box, server.call),
+        (box, cut) async {
+          await syncProgress(box, server.call);
+          expect(
+              (server.gems, box.get(AvatarShopRepository.gemsKey)), (102, 102),
+              reason: '$cut바이트');
+        },
+        from: () => sent,
+      );
+    });
+
+    test('정산한 보상은 한 번 보낸다', () async {
+      const input = RewardSettlementInput(
+        rewardDay: '2026-12-26',
+        settlementId: 'session-1',
+        cumulativeUserFocusSeconds: 3600,
+        goals: [
+          GoalRewardInput(
+              identity: 'default', targetSeconds: 3600, focusedSeconds: 3600),
+        ],
+        legacyLevel: 1,
+        legacyExp: 0,
+      );
+      final box = await open();
+      await box
+          .putAll({progressLedgerKey: true, AvatarShopRepository.gemsKey: 100});
+      await box.close();
+      Future<void> settle(Box<dynamic> box) =>
+          RewardLedgerRepository().settle(box: box, input: input);
+
+      await everyCut(settle, (box, cut) async {
+        await settle(box); // 복구한 세션이 같은 정산을 다시 한다.
+        await syncProgress(box, server.call);
+        expect((server.gems, box.get(AvatarShopRepository.gemsKey)), (200, 200),
+            reason: '$cut바이트');
+      });
+    });
+
+    test('산 물건이 기기에 남았다면 서버에서도 젬이 빠진다', () async {
+      final box = await open();
+      await box.putAll(
+          {progressLedgerKey: true, AvatarShopRepository.gemsKey: 1000});
+      await box.close();
+      server.gems = 1000;
+
+      await everyCut(
+        (box) => AvatarShopRepository().purchaseOrEquip(
+            box: box, itemId: 'head_beanie', hasAllAccess: false),
+        (box, cut) async {
+          await syncProgress(box, server.call);
+          final owned = box.get(AvatarShopRepository.ownedItemsKey) as List?;
+          if (owned?.contains('head_beanie') ?? false) {
+            expect(server.gems, 800, reason: '$cut바이트');
+          }
+        },
+      );
+    });
+  });
+
   test('함수가 아직 없는 서버에서 산 것은 다음에 keep_items로 올라간다', () async {
     final server = _Server()..supported = false;
     await buy('head_beanie');
@@ -311,6 +429,32 @@ class _Server {
   String? startedBy;
   Future<void> Function()? whileStarting;
   Future<void> Function()? whileBuying;
+
+  Object snapshot() =>
+      (gems, exp, level, startedBy, {...progress}, {..._done}, {...items});
+
+  void restore(Object saved) {
+    final (g, e, l, started, ops, done, owned) = saved as (
+      int,
+      int,
+      int,
+      String?,
+      Set<String>,
+      Set<String>,
+      Set<String>
+    );
+    gems = g;
+    exp = e;
+    level = l;
+    startedBy = started;
+    progress
+      ..clear()
+      ..addAll(ops);
+    _done
+      ..clear()
+      ..addAll(done);
+    items = {...owned};
+  }
 
   Map<String, dynamic> get profile =>
       {'gems': gems, 'exp': exp, 'level': level, 'streak': 0};

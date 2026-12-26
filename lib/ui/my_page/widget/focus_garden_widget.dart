@@ -175,15 +175,16 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
   void _claimQuestReward(int questNum) {
     int currentGems = _settingsBox.get('moldo_gems', defaultValue: 0) as int;
 
+    // 쓰기가 끊겨도 보낼 것이 남도록 대기열이 먼저다.
     _settingsBox.putAll({
-      'moldo_gems': currentGems + _questRewardGems,
       pendingPurchasesKey: queuedProgress(
         _settingsBox,
         gems: _questRewardGems,
         day: DateTime.now().toIso8601String().substring(0, 10),
       ),
+      'quest_claimed_$questNum': true,
+      'moldo_gems': currentGems + _questRewardGems,
     });
-    _settingsBox.put('quest_claimed_$questNum', true);
 
     unawaited(_pushGems());
 
@@ -366,12 +367,12 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                                             ];
 
                                             await _settingsBox.putAll({
-                                              'moldo_gems': updatedGems,
-                                              'unlocked_themes': updatedThemes,
-                                              'current_theme': itemKey,
                                               pendingPurchasesKey:
                                                   queuedPurchases(
                                                       _settingsBox, itemKey),
+                                              'moldo_gems': updatedGems,
+                                              'unlocked_themes': updatedThemes,
+                                              'current_theme': itemKey,
                                             });
 
                                             unawaited(_pushGems());

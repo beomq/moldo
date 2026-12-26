@@ -249,9 +249,9 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final streak = extendStreak(_readStreak(box), day: day);
     // 두 값은 함께 읽히므로 한 번에 쓴다.
     await box.putAll({
+      pendingPurchasesKey: queuedProgress(box, day: day, focusDay: day),
       'current_streak': streak.count,
       'last_success_date': streak.lastDay,
-      pendingPurchasesKey: queuedProgress(box, day: day, focusDay: day),
     });
   }
 
