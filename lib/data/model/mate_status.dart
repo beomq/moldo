@@ -29,6 +29,10 @@ class MateStatus {
   bool targetsGroup(String groupId) =>
       targetGroupIds?.contains(groupId) ?? true;
 
+  /// 모임 날짜와 오늘 합계는 함께 전송된다. 날짜가 없던 구버전은 그대로 표시한다.
+  int focusMinutesOn(String day) =>
+      groupFocusDate == null || groupFocusDate == day ? todayFocusMinutes : 0;
+
   MateStatus({
     required this.uid,
     required this.nickname,

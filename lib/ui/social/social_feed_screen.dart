@@ -2148,9 +2148,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
         final mates = snapshot.data!;
 
         // 랭킹 산출 (오늘 획득한 포인트 순)
+        final today = DateTime.now().toIso8601String().substring(0, 10);
         final rankedMates = List<MateStatus>.from(mates);
         rankedMates.sort((a, b) {
-          return b.todayFocusMinutes.compareTo(a.todayFocusMinutes);
+          return b.focusMinutesOn(today).compareTo(a.focusMinutesOn(today));
         });
 
         return ListView.builder(
@@ -2159,7 +2160,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
           itemBuilder: (context, index) {
             final mate = rankedMates[index];
             final rank = index + 1;
-            final points = mate.todayFocusMinutes; // 몰두 포인트 = 집중한 분
+            final points = mate.focusMinutesOn(today); // 몰두 포인트 = 집중한 분
 
             return SegaCard(
               backgroundColor: _c.neutralPrimaryMedium,
@@ -2217,7 +2218,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                               color: _c.tertiaryBrandStrong,
                               fontWeight: FontWeight.bold,
                               fontSize: 13)),
-                      Text('${mate.todayFocusMinutes}분 집중',
+                      Text('$points분 집중',
                           style: TextStyle(color: _c.bodySubtle, fontSize: 10)),
                     ],
                   ),
