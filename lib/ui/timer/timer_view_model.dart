@@ -329,7 +329,9 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       breakTime = Duration.zero;
     }
     // 집중을 끝까지 마친 뒤에는 남은 시간이 없으므로 새 인터벌을 시작한다.
-    if (time <= Duration.zero) time = targetStudyTime;
+    if (time <= Duration.zero && currentPhase != TimerPhase.pausedFocus) {
+      time = targetStudyTime;
+    }
 
     currentPhase = TimerPhase.focusing;
     _plannedBreak = getRandomDuration(minBreakTime, maxBreakTime);
@@ -368,8 +370,10 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   void _beginPhase({required Duration elapsed, required Duration remaining}) {
     ++_timerGeneration;
     _phaseBaseElapsed = elapsed;
-    _phaseBaseRemaining = remaining;
+    // 마감은 멈출 때 남은 시간 그대로, 표시와 기록은 기존 정수 초 기준이다.
+    _phaseBaseRemaining = TimerEngine.ceilToWholeSecond(remaining);
     _phaseDeadline = _now().add(remaining);
+    _applyRemaining(_phaseBaseRemaining);
     _showLiveActivity();
     _scheduleTick();
     notifyListeners();
@@ -391,9 +395,11 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  Duration _remaining() {
-    final remaining =
-        TimerEngine.ceilToWholeSecond(_phaseDeadline!.difference(_now()));
+  Duration _remaining() => TimerEngine.ceilToWholeSecond(_exactRemaining());
+
+  Duration _exactRemaining() {
+    final remaining = _phaseDeadline!.difference(_now());
+    if (remaining.isNegative) return Duration.zero;
     // 기기 시계를 뒤로 돌려도 남은 시간이 처음보다 늘지는 않는다.
     return remaining > _phaseBaseRemaining ? _phaseBaseRemaining : remaining;
   }
@@ -424,7 +430,9 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _applyRemaining(Duration remaining) {
-    final elapsed = _phaseBaseElapsed + _phaseBaseRemaining - remaining;
+    final elapsed = _phaseBaseElapsed +
+        _phaseBaseRemaining -
+        TimerEngine.ceilToWholeSecond(remaining);
     if (currentPhase == TimerPhase.focusing) {
       time = remaining;
       elapsedStudyTime = elapsed;
@@ -494,6 +502,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   // 일시정지 (pausedFocus / pausedBreak 진입)
   void pause() {
     ++_timerGeneration;
+    // 마지막 틱부터 멈추기까지의 시간도 다음 마감에 반영한다.
+    if (_phaseDeadline != null) _applyRemaining(_exactRemaining());
     if (currentPhase == TimerPhase.focusing) {
       currentPhase = TimerPhase.pausedFocus;
     } else if (currentPhase == TimerPhase.breaking) {
@@ -856,7 +866,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       currentPhase == TimerPhase.pausedBreak;
 
   /// 지금 단계에서 남은 시간.
-  Duration get phaseRemaining => _isBreak ? breakTime : time;
+  Duration get phaseRemaining =>
+      TimerEngine.ceilToWholeSecond(_isBreak ? breakTime : time);
 
   /// 지금 단계가 지난 비율(0~1). 일시정지하면 멈춘 자리에 머문다.
   double get phaseProgress {

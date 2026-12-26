@@ -45,6 +45,10 @@ void main() {
         const Duration(seconds: 1),
       );
       expect(
+        TimerEngine.ceilToWholeSecond(const Duration(microseconds: 1)),
+        const Duration(seconds: 1),
+      );
+      expect(
         TimerEngine.ceilToWholeSecond(Duration.zero),
         Duration.zero,
       );

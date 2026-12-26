@@ -221,6 +221,60 @@ void main() {
     });
   });
 
+  test('0.9초마다 멈췄다 이어도 30번이면 27초를 집중한 것으로 센다', () {
+    run((pass) {
+      timer.startStudy();
+      for (var i = 0; i < 30; i++) {
+        pass(const Duration(milliseconds: 900));
+        timer.pause();
+        timer.resume();
+      }
+      expect(timer.phaseRemaining, const Duration(minutes: 24, seconds: 33));
+      expect(timer.elapsedStudyTime, const Duration(seconds: 27));
+    });
+  });
+
+  test('표시는 올리고 정지한 10분을 빼고 실행한 시간만 더한다', () {
+    run((pass) {
+      timer.startStudy();
+      pass(const Duration(milliseconds: 600));
+      timer.pause();
+      expect(timer.phaseRemaining, _focus);
+      pass(const Duration(minutes: 10));
+      timer.resume();
+      pass(const Duration(milliseconds: 400));
+      expect(timer.phaseRemaining, const Duration(minutes: 24, seconds: 59));
+      expect(timer.elapsedStudyTime, const Duration(seconds: 1));
+    });
+  });
+
+  test('잠깐 멈춘 휴식도 남은 초의 경계에서 표시가 줄어든다', () {
+    run((pass) {
+      timer.startStudy();
+      pass(const Duration(minutes: 2));
+      timer.startBreakTime();
+      pass(const Duration(milliseconds: 800));
+      timer.pause();
+      timer.resume();
+      pass(const Duration(milliseconds: 200));
+      expect(timer.phaseRemaining, const Duration(minutes: 4, seconds: 59));
+      expect(timer.elapsedBreakTime, const Duration(seconds: 1));
+    });
+  });
+
+  test('마지막 틱보다 먼저 멈춰도 종료 시각을 넘긴 집중은 늘어나지 않는다', () {
+    run((pass) {
+      timer.startStudy();
+      now = now.add(_focus);
+      timer.pause();
+      expect(timer.elapsedStudyTime, _focus);
+      timer.resume();
+      pass(const Duration(milliseconds: 100));
+      expect(timer.currentPhase, TimerPhase.breakReady);
+      expect(timer.getTotalStudyTime(), _focus);
+    });
+  });
+
   test('일시정지해도 게이지는 멈춘 자리에 머문다', () {
     run((pass) {
       timer.startStudy();
@@ -403,6 +457,22 @@ void main() {
           isOneTime: true);
       timer.restore(saved);
     }
+
+    test('멈춘 채 다시 열어도 1초 미만의 집중을 이어간다', () async {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(milliseconds: 900));
+        timer.pause();
+      });
+      await relaunchAt(now.add(const Duration(minutes: 10)));
+      expect(timer.phaseRemaining, _focus);
+      run((pass) {
+        timer.resume();
+        pass(const Duration(milliseconds: 100));
+        expect(timer.phaseRemaining, const Duration(minutes: 24, seconds: 59));
+        expect(timer.elapsedStudyTime, const Duration(seconds: 1));
+      });
+    });
 
     test('집중이 끝나기 전에 돌아오면 남은 시간을 이어서 센다', () async {
       run((_) => timer.startStudy());
