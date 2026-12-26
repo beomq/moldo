@@ -29,6 +29,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final offset in [-1, 1]) {
+    testWidgets('오늘과 하루 차이인 기록($offset)은 오늘 점수에서 뺀다', (tester) async {
+      final now = DateTime.now();
+      final day = DateTime(now.year, now.month, now.day + offset);
+      await open(tester, {
+        'groupFocusDate': day.toIso8601String().substring(0, 10),
+        'todayFocusMinutes': 180,
+      });
+      expect(find.text('오늘 몰두 점수: 0 P'), findsOneWidget);
+      expect(find.text('오늘 몰두 점수: 180 P'), findsNothing);
+    });
+  }
+
   testWidgets('점수는 1분에 1점이고 주간 시간은 실제 분이다', (tester) async {
     await open(tester, {
       'weeklyFocusMinutes': [0, 0, 0, 0, 0, 45, 60],

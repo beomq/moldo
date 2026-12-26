@@ -20,6 +20,7 @@ class MateProfileDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     final weeklyMinutes = mate.weeklyFocusMinutes;
+    final today = DateTime.now().toIso8601String().substring(0, 10);
 
     return SegaDialog(
       title: mate.nickname,
@@ -63,7 +64,7 @@ class MateProfileDialog extends StatelessWidget {
                             color: c.tertiaryBrandStrong, size: 14),
                         const SizedBox(width: 4),
                         Text(
-                          '오늘 몰두 점수: ${mate.todayFocusMinutes} P',
+                          '오늘 몰두 점수: ${mate.focusMinutesOn(today)} P',
                           style: SegaTextStyles.caption.copyWith(
                             color: c.tertiaryBrandStrong,
                             fontWeight: FontWeight.bold,
