@@ -98,6 +98,14 @@ void main() {
     }
   });
 
+  test('기록별로 버리던 소수 초를 모아 온전한 분까지 센다', () {
+    final model = MyPageViewModel();
+    final total = model.stringToDuration('0:14:45.500000') +
+        model.stringToDuration('00:15:14.500');
+
+    expect(total, const Duration(minutes: 30));
+  });
+
   test('집중도 평가가 없는 인터벌 기록도 리듬 분석에 포함한다', () {
     final viewModel = MyPageViewModel();
     final records = [
