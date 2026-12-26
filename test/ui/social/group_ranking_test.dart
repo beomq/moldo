@@ -1,9 +1,15 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive_ce.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:moldo/core/current_user.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/ui/settings/game_zone_screen.dart';
 import 'package:moldo/ui/social/social_feed_screen.dart';
+import 'package:moldo/ui/widget/sega_button.dart';
 
 import '../../support/app_fonts.dart';
 
@@ -42,6 +48,44 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('게임 랭킹에서 게임 존을 열고 돌아와도 같은 모임과 종목이 남는다', (tester) async {
+    await Hive.openBox<dynamic>('settings_$currentUserUid',
+        bytes: Uint8List(0));
+    addTearDown(() => Hive.close());
+    await openRanking(tester, '게임 랭킹');
+    await tester.tap(find.text('스트루프'));
+    await tester.pumpAndSettle();
+    final group = tester.widget<GroupDetailBoardScreen>(
+      find.byType(GroupDetailBoardScreen),
+    );
+    await tester.tap(find.text('게임 존'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GameZoneScreen), findsOneWidget);
+    final zone = tester.widget<GameZoneScreen>(find.byType(GameZoneScreen));
+    expect(zone.groupId, 'study');
+    expect(zone.socialService, same(group.socialService));
+    expect(find.text('시작'), findsWidgets);
+
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(GroupDetailBoardScreen), findsOneWidget);
+    expect(find.text('게임 존'), findsOneWidget);
+    expect(find.textContaining('스트루프 컬러 매처'), findsOneWidget);
+
+    // 같은 버튼 동작이 연달아 들어와도 한 번만 돌아가면 된다.
+    final open = tester
+        .widgetList<SegaButton>(find.byType(SegaButton))
+        .singleWhere((button) => button.label == '게임 존')
+        .onPressed!;
+    open();
+    open();
+    await tester.pumpAndSettle();
+    expect(find.byType(GameZoneScreen), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('게임 존'), findsOneWidget);
+  });
+
   testWidgets('오늘 25분이 어제 180분보다 먼저 나온다', (tester) async {
     await openRanking(tester, '몰두 랭킹');
     expect(tester.getTopLeft(find.text('오늘 공부')).dy,
@@ -78,7 +122,8 @@ class _RankingService implements SocialService {
       );
 
   @override
-  Stream<List<MateStatus>> getGroupMembersStatusStream(List<String> memberUids) {
+  Stream<List<MateStatus>> getGroupMembersStatusStream(
+      List<String> memberUids) {
     final now = DateTime.now();
     final yesterday = DateTime(now.year, now.month, now.day - 1);
     return Stream.value([

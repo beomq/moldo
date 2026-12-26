@@ -50,9 +50,7 @@ Future<bool> runSocialAction(
 }
 
 class SocialFeedScreen extends StatefulWidget {
-  final VoidCallback? onGameTabRequested;
-
-  const SocialFeedScreen({super.key, this.onGameTabRequested});
+  const SocialFeedScreen({super.key});
 
   @override
   State<SocialFeedScreen> createState() => _SocialFeedScreenState();
@@ -275,7 +273,6 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
           groupId: group.groupId,
           socialService: _socialService,
           myUid: _myUid,
-          onGameTabRequested: widget.onGameTabRequested,
         ),
       ),
     );
@@ -559,14 +556,12 @@ class GroupDetailBoardScreen extends StatefulWidget {
   final String groupId;
   final SocialService socialService;
   final String myUid;
-  final VoidCallback? onGameTabRequested;
 
   const GroupDetailBoardScreen({
     super.key,
     required this.groupId,
     required this.socialService,
     required this.myUid,
-    this.onGameTabRequested,
   });
 
   @override
@@ -1746,6 +1741,19 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
     );
   }
 
+  void _openGameZone(MoldoGroup group) {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => GameZoneScreen(
+          groupId: group.groupId,
+          socialService: widget.socialService,
+        ),
+      ),
+    );
+  }
+
   Widget _buildBossRaidTab(MoldoGroup group, bool isCreator) {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -1878,16 +1886,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
               size: SegaButtonSize.sm,
               icon: const Icon(Icons.sports_esports_rounded, size: 16),
               fullWidth: true,
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => GameZoneScreen(
-                            groupId: group.groupId,
-                            socialService: widget.socialService,
-                          )),
-                );
-              },
+              onPressed: () => _openGameZone(group),
             ),
           ],
         ],
@@ -2289,12 +2288,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                       variant: SegaButtonVariant.tertiary,
                       size: SegaButtonSize.xs,
                       icon: const Icon(Icons.sports_esports_rounded, size: 14),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        if (widget.onGameTabRequested != null) {
-                          widget.onGameTabRequested!();
-                        }
-                      },
+                      onPressed: () => _openGameZone(group),
                     ),
                   ],
                 ),
