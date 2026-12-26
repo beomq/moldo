@@ -134,9 +134,35 @@ void main() {
     );
   });
 
-  for (final isOwner in [false, true]) {
-    testWidgets('탈퇴 후 목록 유지 (방장: $isOwner)', (tester) async {
-      final group = MoldoGroup(
+  Future<void> openExit(WidgetTester tester, _GroupService service,
+      {String option = '모임 나가기'}) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) {
+        return Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => GroupDetailBoardScreen(
+                  groupId: service.group.groupId,
+                  socialService: service,
+                  myUid: 'me',
+                ),
+              ),
+            ),
+            child: const Text('모임 열기'),
+          ),
+        );
+      }),
+    ));
+
+    for (final label in ['모임 열기', '메뉴', option]) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  MoldoGroup room({required bool isOwner}) => MoldoGroup(
         groupId: 'group-1',
         groupName: '테스트 모임',
         description: '',
@@ -149,34 +175,48 @@ void main() {
         guestbook: const [],
         createdAt: DateTime(2026, 9, 12),
       );
-      final service = _GroupService(group);
 
-      await tester.pumpWidget(MaterialApp(
-        home: Builder(builder: (context) {
-          return Scaffold(
-            body: TextButton(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => GroupDetailBoardScreen(
-                    groupId: group.groupId,
-                    socialService: service,
-                    myUid: 'me',
-                  ),
-                ),
-              ),
-              child: const Text('모임 열기'),
-            ),
-          );
-        }),
-      ));
+  for (final delete in [false, true]) {
+    final option = delete ? '모임 해체' : '모임 나가기';
+    testWidgets('$option 요청이 뒤늦게 실패하면 상세에 남아 이유를 본다', (tester) async {
+      final service = _DelayedService(room(isOwner: delete));
+      addTearDown(AppToast.dismiss);
+      await openExit(tester, service, option: option);
+      await tester.tap(find.text(delete ? '해체하기' : '나가기').last);
+      await tester.pumpAndSettle();
 
-      await tester.tap(find.text('모임 열기'));
+      service.reply.completeError(const SocialException('network', '연결 끊김'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('메뉴'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('모임 나가기'));
-      await tester.pumpAndSettle();
+
+      expect(find.textContaining('연결 끊김'), findsOneWidget);
+      expect(find.text('메뉴'), findsOneWidget);
+    });
+  }
+
+  testWidgets('탈퇴 응답 전에 연 다음 화면은 닫지 않는다', (tester) async {
+    final service = _DelayedService(room(isOwner: false));
+    addTearDown(AppToast.dismiss);
+    await openExit(tester, service);
+    await tester.tap(find.text('나가기').last);
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.push(MaterialPageRoute<void>(
+      builder: (_) => const Scaffold(body: Text('다음 화면')),
+    ));
+    await tester.pumpAndSettle();
+
+    service.reply.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('다음 화면'), findsOneWidget);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('모임 열기'), findsOneWidget);
+  });
+
+  for (final isOwner in [false, true]) {
+    testWidgets('탈퇴 후 목록 유지 (방장: $isOwner)', (tester) async {
+      final service = _GroupService(room(isOwner: isOwner));
+      await openExit(tester, service);
       if (isOwner) {
         await tester.tap(find.byType(DropdownButtonFormField<String>));
         await tester.pumpAndSettle();
@@ -193,6 +233,18 @@ void main() {
       AppToast.dismiss();
     });
   }
+}
+
+class _DelayedService extends _GroupService {
+  _DelayedService(super.group);
+
+  final reply = Completer<void>();
+
+  @override
+  Future<void> leaveGroup(String groupId, String uid) => reply.future;
+
+  @override
+  Future<void> deleteGroup(String groupId) => reply.future;
 }
 
 class _NamelessGroupService extends _GroupService {
