@@ -129,6 +129,38 @@ void main() {
       });
     }
 
+    test('마지막 틱과 동시에 먼저 멈추면 휴식이나 0초 재개 없이 한 번만 완료한다', () {
+      timer.applyActiveSessionGoal(2400, isOneTime: true);
+      run((pass) {
+        timer.startStudy();
+        pass(cycle + last - const Duration(seconds: 1));
+        final phases = <TimerPhase>[];
+        timer.addListener(() => phases.add(timer.currentPhase));
+        now = now.add(const Duration(seconds: 1));
+        timer.pause();
+        timer.resume();
+        pass(_rest + const Duration(seconds: 1));
+
+        expect(phases, [TimerPhase.completed]);
+        expect(timer.getTotalStudyTime(), const Duration(minutes: 40));
+        expect(timer.getTotalBreakTime(), _rest);
+        expect(timer.phaseProgress, 1);
+      });
+    });
+
+    test('마지막 틱과 동시에 먼저 멈추면 휴식을 골라도 새 휴식이 생기지 않는다', () {
+      timer.applyActiveSessionGoal(2400, isOneTime: true);
+      run((pass) {
+        timer.startStudy();
+        pass(cycle + last - const Duration(seconds: 1));
+        now = now.add(const Duration(seconds: 1));
+        timer.startBreakTime();
+        expect(timer.currentPhase, TimerPhase.completed);
+        expect(timer.getTotalStudyTime(), const Duration(minutes: 40));
+        expect(timer.getTotalBreakTime(), _rest);
+      });
+    });
+
     test('마지막 15분의 중간에 멈췄다 이어도 끝과 게이지가 맞는다', () {
       timer.applyActiveSessionGoal(2400, isOneTime: true);
       run((pass) {

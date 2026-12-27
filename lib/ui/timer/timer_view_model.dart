@@ -371,6 +371,9 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // 휴식 시작 (breaking 진입)
   void startBreakTime() {
+    if (_phaseDeadline != null && _finishGoalBeforeTick(_exactRemaining())) {
+      return;
+    }
     if (currentPhase == TimerPhase.focusing ||
         currentPhase == TimerPhase.pausedFocus) {
       studyAndBreakTime.add(elapsedStudyTime);
@@ -531,11 +534,26 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     _phaseDeadline = null;
   }
 
+  // 마감과 버튼이 겹치면 다음 틱을 기다리지 않고 같은 완료 경로로 보낸다.
+  bool _finishGoalBeforeTick(Duration remaining) {
+    if (currentPhase != TimerPhase.focusing ||
+        remaining > Duration.zero ||
+        !_reachesGoalAtDeadline()) {
+      return false;
+    }
+    _finishFocus();
+    return true;
+  }
+
   // 일시정지 (pausedFocus / pausedBreak 진입)
   void pause() {
     ++_timerGeneration;
     // 마지막 틱부터 멈추기까지의 시간도 다음 마감에 반영한다.
-    if (_phaseDeadline != null) _applyRemaining(_exactRemaining());
+    if (_phaseDeadline != null) {
+      final remaining = _exactRemaining();
+      if (_finishGoalBeforeTick(remaining)) return;
+      _applyRemaining(remaining);
+    }
     if (currentPhase == TimerPhase.focusing) {
       currentPhase = TimerPhase.pausedFocus;
     } else if (currentPhase == TimerPhase.breaking) {
