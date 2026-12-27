@@ -25,16 +25,19 @@ void main() {
 
   tearDown(() => Hive.close());
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(
+    WidgetTester tester, {
+    Locale locale = const Locale('ko'),
+  }) async {
     tester.view.physicalSize = const Size(560, 6000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     addTearDown(AppToast.dismiss);
     await tester.pumpWidget(EasyLocalization(
-      supportedLocales: const [Locale('ko')],
+      supportedLocales: [locale],
       path: 'assets/translations',
-      startLocale: const Locale('ko'),
-      assetLoader: const _KoreanFile(),
+      startLocale: locale,
+      assetLoader: const _TranslationFile(),
       child: Builder(
         builder: (context) => MaterialApp(
           theme: SegaAppTheme.dark(),
@@ -56,9 +59,13 @@ void main() {
         studyAndBreakTime: const [],
       );
 
-  Future<void> swipe(WidgetTester tester, Finder row) async {
+  Future<void> swipeKeepingToast(WidgetTester tester, Finder row) async {
     await tester.drag(row, const Offset(-900, 0));
     await tester.pumpAndSettle();
+  }
+
+  Future<void> swipe(WidgetTester tester, Finder row) async {
+    await swipeKeepingToast(tester, row);
     AppToast.dismiss();
     await tester.pumpAndSettle();
   }
@@ -113,6 +120,108 @@ void main() {
     expect(find.text('정산된 몰두'), findsNothing);
   });
 
+  /// 화면에 보이는 모든 글자. 순서, 합계, 달력, 정산된 몰두를 한꺼번에 견준다.
+  List<String?> shownTexts(WidgetTester tester) => [
+        for (final text in tester.widgetList<Text>(find.byType(Text)))
+          text.data,
+      ];
+
+  testWidgets('가운데 기록을 밀고 되돌리면 순서, 합계, 정산된 몰두가 지우기 전과 같다', (tester) async {
+    for (final (day, minutes) in [(20, 11), (21, 22), (22, 15)]) {
+      await records.add(record(day, minutes));
+    }
+    await Hive.box<dynamic>('settings_$uid').put('session_summary_v1_a', {
+      'version': 1,
+      'rewardDay': '2026-12-21',
+      'focusedSeconds': 1320,
+      'goals': <Map<String, Object?>>[],
+    });
+    await open(tester);
+    final before = shownTexts(tester);
+    expect(find.text('48분'), findsWidgets);
+    expect(find.text('정산된 몰두'), findsOneWidget);
+
+    await swipeKeepingToast(
+      tester,
+      find.ancestor(
+        of: find.textContaining(': 22분'),
+        matching: find.byType(Dismissible),
+      ),
+    );
+    expect(find.text('48분'), findsNothing);
+    expect(find.text('정산된 몰두'), findsNothing);
+    expect(find.text('기록을 지웠어요'), findsOneWidget);
+
+    await tester.tap(find.text('되돌리기'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('기록을 지웠어요'), findsNothing);
+    expect(shownTexts(tester), before);
+  });
+
+  testWidgets('되돌리지 않으면 5초 뒤 버튼이 사라지고 기록은 지워진 채다', (tester) async {
+    await records.add(record(20, 11));
+    await records.add(record(21, 22));
+    await open(tester);
+
+    await swipeKeepingToast(tester, find.text('2026-12-21'));
+    // 미는 움직임에 든 시간을 빼고도 전의 2.5초보다 오래 보인다.
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('되돌리기'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.text('되돌리기'), findsNothing);
+    expect(records.values.map((r) => r.date), ['2026-12-20']);
+    expect(find.text('2026-12-21'), findsNothing);
+  });
+
+  testWidgets('둘을 잇달아 밀고 되돌리면 마지막 기록만 돌아온다', (tester) async {
+    for (final day in [20, 21, 22]) {
+      await records.add(record(day, 25));
+    }
+    await open(tester);
+
+    await swipeKeepingToast(tester, find.text('2026-12-20'));
+    await swipeKeepingToast(tester, find.text('2026-12-21'));
+    expect(find.text('되돌리기'), findsOneWidget);
+    await tester.tap(find.text('되돌리기'));
+    await tester.pumpAndSettle();
+
+    expect(records.values.map((r) => r.date), ['2026-12-21', '2026-12-22']);
+    expect(find.byType(Dismissible), findsNWidgets(2));
+    expect(find.text('되돌리기'), findsNothing);
+  });
+
+  testWidgets('화면이 사라진 뒤에 되돌려도 기록이 돌아온다', (tester) async {
+    await records.add(record(20, 25));
+    await open(tester);
+    await swipeKeepingToast(tester, find.text('2026-12-20'));
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .pushReplacement(MaterialPageRoute<void>(
+          builder: (_) => const SizedBox(),
+        ))
+        .ignore();
+    await tester.pumpAndSettle();
+    expect(find.byType(MyPageScreen), findsNothing);
+
+    await tester.tap(find.text('되돌리기'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(records.values.map((r) => r.date), ['2026-12-20']);
+  });
+
+  testWidgets('영어로 쓰면 안내와 되돌리기 버튼도 영어로 나온다', (tester) async {
+    await records.add(record(20, 25));
+    await open(tester, locale: const Locale('en'));
+
+    await swipeKeepingToast(tester, find.text('2026-12-20'));
+
+    expect(find.text('Session deleted'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Undo'), findsOneWidget);
+  });
+
   testWidgets('지난 기록에서 두 날짜를 연달아 밀면 선택한 이틀만 사라진다', (tester) async {
     for (final day in [20, 21, 22, 23]) {
       await records.add(StudyData(
@@ -136,11 +245,11 @@ void main() {
 }
 
 // 번역 키가 그대로 나오면 길어서 줄이 넘치므로 실제 문구를 읽는다.
-class _KoreanFile extends AssetLoader {
-  const _KoreanFile();
+class _TranslationFile extends AssetLoader {
+  const _TranslationFile();
 
   @override
   Future<Map<String, dynamic>> load(String path, Locale locale) async =>
-      jsonDecode(File('assets/translations/ko.json').readAsStringSync())
-          as Map<String, dynamic>;
+      jsonDecode(File('assets/translations/${locale.languageCode}.json')
+          .readAsStringSync()) as Map<String, dynamic>;
 }

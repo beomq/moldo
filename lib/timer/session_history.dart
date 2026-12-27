@@ -78,13 +78,19 @@ class SessionHistoryStore {
   static const maxEntries = 500;
   Future<void> _tail = Future.value();
 
-  Future<void> removeDay(Box<dynamic> box, String rewardDay) {
-    return box.deleteAll([
+  /// 지운 요약을 상자의 키와 함께 돌려준다. 그대로 다시 넣으면 되살아난다.
+  Future<Map<String, dynamic>> removeDay(
+    Box<dynamic> box,
+    String rewardDay,
+  ) async {
+    final removed = <String, dynamic>{
       for (final key in box.keys.whereType<String>())
         if (key.startsWith(SettledSessionSummary.keyPrefix) &&
             (box.get(key) as Map?)?['rewardDay'] == rewardDay)
-          key,
-    ]);
+          key: box.get(key),
+    };
+    await box.deleteAll(removed.keys);
+    return removed;
   }
 
   Future<SettledSessionSummary> saveIfAbsent(

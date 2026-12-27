@@ -98,6 +98,72 @@ void main() {
     }
   });
 
+  test('지운 기록을 되살리면 키와 모든 값, 정산 요약이 그대로고 같은 날짜의 다른 기록도 남는다', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final directory = await Directory.systemTemp.createTemp('restore_study_');
+    Hive.init(directory.path);
+    if (!Hive.isAdapterRegistered(0)) Hive.registerAdapter(StudyDataAdapter());
+    var records = await Hive.openBox<StudyData>('user-1');
+    var settings = await Hive.openBox<dynamic>('settings_user-1');
+    StudyData record(String date, int minutes) => StudyData(
+          date: date,
+          totalStudyTime: Duration(minutes: minutes).toString(),
+          targetedStudyTime: '1:00:00.000000',
+          totalBreakTime: '0:05:00.000000',
+          studyAndBreakTime: [
+            Duration(minutes: minutes),
+            const Duration(minutes: 5),
+          ],
+          focusScore: 4,
+        );
+    List<Object?> stored() => [
+          for (final MapEntry(:key, :value) in records.toMap().entries)
+            [
+              key,
+              value.date,
+              value.totalStudyTime,
+              value.targetedStudyTime,
+              value.totalBreakTime,
+              value.studyAndBreakTime,
+              value.focusScore,
+            ],
+        ];
+    final first = await records.add(record('2026-12-20', 25));
+    await records.add(record('2026-12-20', 30));
+    await records.add(record('2026-12-21', 35));
+    await settings.putAll({
+      'session_summary_v1_a': {'rewardDay': '2026-12-20', 'focusedSeconds': 1},
+      'session_summary_v1_b': {'rewardDay': '2026-12-21', 'focusedSeconds': 2},
+    });
+    final recordsBefore = stored();
+    final settingsBefore = settings.toMap();
+    var uid = 'user-1';
+    final viewModel = MyPageViewModel(userUid: () => uid);
+
+    try {
+      final deleted = await viewModel.deleteItem(first);
+      expect(records.length, 2);
+      expect(settings.keys, ['session_summary_v1_b']);
+      // 되돌리기 전에 타이머가 같은 날짜의 기록을 새로 만들고 계정이 바뀐 경우.
+      final added = await records.add(record('2026-12-20', 40));
+      uid = 'user-2';
+
+      await viewModel.restoreItem(deleted!);
+      // 저장된 것을 다시 읽어 확인한다.
+      await Hive.close();
+      records = await Hive.openBox<StudyData>('user-1');
+      settings = await Hive.openBox<dynamic>('settings_user-1');
+
+      expect(records.get(added)?.totalStudyTime, '0:40:00.000000');
+      await records.delete(added);
+      expect(stored(), recordsBefore);
+      expect(settings.toMap(), settingsBefore);
+    } finally {
+      await Hive.close();
+      await directory.delete(recursive: true);
+    }
+  });
+
   test('집중도 평가가 없는 인터벌 기록도 리듬 분석에 포함한다', () {
     final viewModel = MyPageViewModel();
     final records = [
