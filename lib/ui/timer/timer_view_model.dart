@@ -107,7 +107,6 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   int targetGoalSeconds = 120 * 60;
   int? activeSessionGoalSeconds;
   bool activeSessionGoalIsOneTime = false;
-  bool _activeSessionGoalIsDefault = false;
   int get effectiveTargetGoalSeconds =>
       activeSessionGoalSeconds ?? targetGoalSeconds;
   int get targetGoalMinutes => effectiveTargetGoalSeconds ~/ 60;
@@ -116,12 +115,11 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   /// 목표를 채운 시간을 세는 날. 자정을 넘겨도 세션을 시작한 날로 센다.
   String get goalDay => _activeSessionDay ?? formatDate(_now());
 
-  /// 달성률에 쓰는 목표. 기본 목표면 [goalDay]에 저장된 내 하루 목표다.
+  /// 달성률에 쓰는 목표. 집중 중에는 자동 종료와 결과처럼 시작할 때 정한 목표를
+  /// 쓰고, 집중하기 전에는 오늘 저장된 내 하루 목표를 쓴다.
   int get progressGoalSeconds {
-    final isDefault =
-        activeSessionGoalSeconds == null || _activeSessionGoalIsDefault;
     final boxName = 'settings_${getUserUid()}';
-    if (!isDefault || !Hive.isBoxOpen(boxName)) {
+    if (activeSessionGoalSeconds != null || !Hive.isBoxOpen(boxName)) {
       return effectiveTargetGoalSeconds;
     }
     return personalGoalStore.readDay(Hive.box<dynamic>(boxName), goalDay) ??
@@ -240,11 +238,9 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   void applyActiveSessionGoal(
     int seconds, {
     required bool isOneTime,
-    bool isDefault = false,
     String? day,
   }) {
     activeSessionGoalSeconds = seconds;
-    _activeSessionGoalIsDefault = isDefault;
     _activeSessionDay = day;
     activeSessionGoalIsOneTime = isOneTime;
     notifyListeners();

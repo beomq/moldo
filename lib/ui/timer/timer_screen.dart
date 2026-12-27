@@ -222,7 +222,6 @@ class _TimerScreenState extends State<TimerScreen> {
     _viewModel.applyActiveSessionGoal(
       plan.primaryGoal.targetSeconds,
       isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
-      isDefault: plan.primaryGoal.type == SessionGoalType.defaultGoal,
       day: snapshot.rewardDay,
     );
     // 목표를 적용할 때의 타이머는 아직 대기 상태라, 그 뒤부터 모임에 알린다.
@@ -1069,7 +1068,6 @@ class _TimerScreenState extends State<TimerScreen> {
       _viewModel.applyActiveSessionGoal(
         plan.primaryGoal.targetSeconds,
         isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
-        isDefault: plan.primaryGoal.type == SessionGoalType.defaultGoal,
         day: startDay,
       );
       _isLastSocialFocusing = true;

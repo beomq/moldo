@@ -17,6 +17,7 @@ import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/ui/my_page/my_page_view_model.dart';
 import 'package:moldo/ui/timer/timer_screen.dart';
 
 void main() {
@@ -298,7 +299,55 @@ void main() {
     await closeTimer(tester);
   }
 
-  /// 자정을 넘긴 집중은 오늘 목표를 바꿔도 시작한 날의 목표로 센다.
+  /// 집중 중에 바꾼 하루 목표는 달성도와 결과에 쓰지 않고 다음 집중부터 쓴다.
+  Future<void> changeGoalWhileFocusing(
+    WidgetTester tester, {
+    required int savedMinutes,
+    required int from,
+    required ({int seconds, String label}) to,
+    required String percent,
+    required String nextPercent,
+  }) async {
+    void expectAchievement(String percent) =>
+        expect(find.textContaining('목표 시간 달성도: $percent.'), findsOneWidget);
+
+    await prepare(tester, {});
+    await settings().put('user_target_goal_seconds', from);
+    await addRecordToday(savedMinutes, from ~/ 60);
+    await openTimer(tester);
+    await tap(tester, '바로 시작');
+    await focusTenMinutes(tester);
+    await MyPageViewModel().setUserTargetGoal(to.seconds);
+
+    // 화면을 다시 열어 이어도 시작할 때의 목표를 지킨다.
+    await closeTimer(tester);
+    await openTimer(tester);
+    expectAchievement(percent);
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    expect(settings().get('user_target_goal_day_v1_$today'), to.seconds);
+
+    await tap(tester, '중단');
+    await tap(tester, '타이머 종료');
+    expect(find.text('$percent%'), findsOneWidget);
+    await tap(tester, '확인');
+    final goalCard = find
+        .ancestor(of: find.text('오늘 총 목표'), matching: find.byType(Column))
+        .first;
+    expect(
+      find.descendant(of: goalCard, matching: find.text(to.label)),
+      findsOneWidget,
+    );
+
+    await tap(tester, '바로 시작');
+    await focusTenMinutes(tester);
+    expectAchievement(nextPercent);
+    await tap(tester, '중단');
+    await tap(tester, '타이머 종료');
+    await tap(tester, '확인');
+    await closeTimer(tester);
+  }
+
+  /// 자정을 넘긴 집중은 그날이나 오늘의 목표가 바뀌어도 시작할 때의 목표로 센다.
   Future<void> recoverAfterMidnight(WidgetTester tester) async {
     await prepare(tester, {});
     await settings().put('user_target_goal_seconds', 3600);
@@ -319,9 +368,10 @@ void main() {
     });
     await focusTenMinutes(tester);
 
-    expect(find.textContaining('목표 시간 달성도: 50.'), findsOneWidget);
+    expect(find.textContaining('목표 시간 달성도: 16.'), findsOneWidget);
     await tap(tester, '중단');
     await tap(tester, '타이머 종료');
+    expect(find.text('17%'), findsOneWidget);
     expect(Hive.box<StudyData>(uid).values.single.date, yesterday);
     expect(settings().get('user_target_goal_day_v1_$yesterday'), 1200);
 
@@ -337,6 +387,22 @@ void main() {
     await quickStartAfterShortGroup(tester);
     await freeFocusAfterGoal(tester);
     await goalFocusAfterFree(tester);
+    await changeGoalWhileFocusing(
+      tester,
+      savedMinutes: 50,
+      from: 7200,
+      to: (seconds: 3600, label: '1시간'),
+      percent: '50',
+      nextPercent: '116',
+    );
+    await changeGoalWhileFocusing(
+      tester,
+      savedMinutes: 40,
+      from: 3600,
+      to: (seconds: 7200, label: '2시간'),
+      percent: '83',
+      nextPercent: '50',
+    );
     await recoverAfterMidnight(tester);
   });
 }

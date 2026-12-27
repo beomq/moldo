@@ -220,6 +220,23 @@ void main() {
     expect(timer.goalAchievement, 100);
   });
 
+  test('집중 중에 하루 목표를 바꿔도 달성률과 자동 종료는 시작한 목표를 쓴다', () async {
+    timer.applyActiveSessionGoal(3600, isOneTime: false, day: '2026-12-22');
+    await timer.setUserTargetGoal(_focus.inSeconds);
+
+    run((pass) {
+      timer.startStudy();
+      pass(_focus + const Duration(minutes: 1));
+    });
+
+    expect(timer.currentPhase, TimerPhase.breaking);
+    expect(timer.progressGoalSeconds, 3600);
+    expect(timer.goalAchievement, closeTo(41.7, 0.1));
+
+    timer.clearActiveSessionGoal();
+    expect(timer.progressGoalSeconds, _focus.inSeconds);
+  });
+
   test('끝낼 때 오늘의 목표가 없으면 남기고 지난 날은 채우지 않는다', () async {
     final settings = Hive.box<dynamic>('settings_$_uid');
     String day(int daysAgo) =>
