@@ -63,6 +63,7 @@ void main() {
     for (final box in boxes) {
       await box.clear();
     }
+    await UserSession.open(uid);
     await settings().put('notification_permission_prompted', true);
     // 모의 모임 서비스는 만들 때 반복 타이머를 걸어서, 가짜 시간 밖에서 만든다.
     final service =
@@ -251,7 +252,6 @@ void main() {
   /// 목표가 있는 집중을 한 날에도 목표 없는 집중은 따로 남고 모임방 시간에는 더해진다.
   Future<void> freeFocusAfterGoal(WidgetTester tester) async {
     final service = await prepare(tester, {'free': 0});
-    await UserSession.open(uid);
     await addRecordToday(50, 60);
     var mates = <MateStatus>[];
     final watch = service
