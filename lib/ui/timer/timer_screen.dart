@@ -1248,6 +1248,7 @@ class _TimerScreenState extends State<TimerScreen> {
 
   // 집중/휴식 중 '중단' → 휴식(또는 집중 재개) vs 저장 후 종료를 선택받는다.
   void _showInterruptDialog(BuildContext context, TimerPhase phase) {
+    if (_viewModel.currentPhase != phase || _isCompletingSession) return;
     final bool isBreakPhase =
         phase == TimerPhase.breaking || phase == TimerPhase.pausedBreak;
     final String title = isBreakPhase ? '휴식을 중단할까요?' : '집중을 중단할까요?';
@@ -1255,7 +1256,16 @@ class _TimerScreenState extends State<TimerScreen> {
     final SegaButtonVariant continueVariant =
         isBreakPhase ? SegaButtonVariant.warning : SegaButtonVariant.secondary;
 
-    showDialog(
+    final navigator = Navigator.of(context, rootNavigator: true);
+    late final DialogRoute<void> dialog;
+    // 끝나는 순간과 겹쳐 늦게 온 누름은 버린다.
+    bool dismiss() {
+      if (!dialog.isCurrent) return false;
+      navigator.pop();
+      return true;
+    }
+
+    dialog = DialogRoute<void>(
       context: context,
       barrierColor: _c.black.withValues(alpha: 0.8),
       builder: (ctx) => SegaDialog(
@@ -1282,7 +1292,7 @@ class _TimerScreenState extends State<TimerScreen> {
               variant: continueVariant,
               fullWidth: true,
               onPressed: () {
-                Navigator.pop(ctx);
+                if (!dismiss()) return;
                 if (isBreakPhase) {
                   _viewModel.startStudy();
                 } else {
@@ -1296,9 +1306,7 @@ class _TimerScreenState extends State<TimerScreen> {
               variant: SegaButtonVariant.danger,
               fullWidth: true,
               onPressed: () {
-                Navigator.pop(ctx);
-                _viewModel.pause();
-                _completeSession();
+                if (dismiss()) _completeSession();
               },
             ),
             const SizedBox(height: 4),
@@ -1307,12 +1315,24 @@ class _TimerScreenState extends State<TimerScreen> {
               variant: SegaButtonVariant.ghost,
               size: SegaButtonSize.sm,
               fullWidth: true,
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: dismiss,
             ),
           ],
         ),
       ),
     );
+
+    // 창을 열어 둔 사이 집중이나 휴식이 끝나면, 지난 단계를 묻는 창을 닫는다.
+    void closeExpired() {
+      if (dialog.isActive && _viewModel.currentPhase != phase) {
+        navigator.removeRoute(dialog);
+      }
+    }
+
+    _viewModel.addListener(closeExpired);
+    navigator
+        .push(dialog)
+        .whenComplete(() => _viewModel.removeListener(closeExpired));
   }
 
   void _showTherapyBottomSheet(BuildContext context) {
