@@ -44,6 +44,8 @@ internal data class HomeWidgetDay(
 internal data class HomeWidgetDaySnapshot(val recentDays: List<HomeWidgetDay>) {
     val todayFocusedSeconds: Int get() = recentDays.last().focusedSeconds
     val todayGoalFocusedSeconds: Int get() = recentDays.last().goalFocusedSeconds
+    val todayFreeFocusedSeconds: Int
+        get() = (todayFocusedSeconds - todayGoalFocusedSeconds).coerceAtLeast(0)
 }
 
 internal object HomeWidgetDayResolver {
@@ -170,9 +172,11 @@ class MoldoHomeWidgetProvider : HomeWidgetProvider() {
                     val percent = if (goal > 0) ((daySnapshot.todayGoalFocusedSeconds.toDouble() / goal) * 100)
                         .toInt().coerceIn(0, 100) else 0
                     views.setProgressBar(R.id.widget_goal_progress, 100, percent, false)
+                    val goalText = if (goal > 0) "목표 진행 $percent%" else "목표 없음"
+                    val free = daySnapshot.todayFreeFocusedSeconds
                     views.setTextViewText(
                         R.id.widget_goal_text,
-                        if (goal > 0) "목표 진행 $percent%" else "목표 없음",
+                        if (free > 0) "$goalText · 자유 집중 ${formatFocus(free)}" else goalText,
                     )
                     views.setTextViewText(
                         R.id.widget_week_summary,

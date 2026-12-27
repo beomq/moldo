@@ -51,5 +51,25 @@ void main() {
         throwsRangeError,
       );
     });
+
+    test('목표를 바꾸면 그날의 목표만 바뀌고 다른 날은 그대로다', () async {
+      await personalGoalStore.write(box, 3600, day: '2026-12-26');
+      await personalGoalStore.write(box, 5400, day: '2026-12-27');
+      await personalGoalStore.write(box, 1800, day: '2026-12-27');
+
+      expect(personalGoalStore.readDay(box, '2026-12-25'), isNull);
+      expect(personalGoalStore.readDay(box, '2026-12-26'), 3600);
+      expect(personalGoalStore.readDay(box, '2026-12-27'), 1800);
+      expect(await personalGoalStore.read(box), 1800);
+    });
+
+    test('집중을 시작한 날에 이미 목표가 있으면 덮어쓰지 않는다', () async {
+      await box.put(PersonalGoalStore.secondsKey, 3600);
+      await personalGoalStore.saveDayIfAbsent(box, '2026-12-26');
+      await personalGoalStore.write(box, 7200, day: '2026-12-27');
+      await personalGoalStore.saveDayIfAbsent(box, '2026-12-26');
+
+      expect(personalGoalStore.readDay(box, '2026-12-26'), 3600);
+    });
   });
 }

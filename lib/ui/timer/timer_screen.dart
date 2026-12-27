@@ -1063,16 +1063,18 @@ class _TimerScreenState extends State<TimerScreen> {
       _snapshotGeneration++;
       _activeSettlementId =
           '${currentUserUid}_${DateTime.now().microsecondsSinceEpoch}';
-      _activeRewardDay = DateTime.now().toIso8601String().substring(0, 10);
+      final startDay = DateTime.now().toIso8601String().substring(0, 10);
+      _activeRewardDay = startDay;
       _viewModel.applyActiveSessionGoal(
         plan.primaryGoal.targetSeconds,
         isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
-        day: _activeRewardDay,
+        day: startDay,
       );
       _isLastSocialFocusing = true;
       _isLastSocialResting = false;
       _viewModel.startStudy();
       await _persistActiveSession(force: true);
+      await _viewModel.rememberGoalForDay(startDay);
       unawaited(
         _uploadSocialState(
           isFocusing: true,
@@ -1661,7 +1663,7 @@ class _TimerScreenState extends State<TimerScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        goalTargetLabel(_viewModel.effectiveTargetGoalSeconds),
+                        goalTargetLabel(_viewModel.progressGoalSeconds),
                         style: SegaTextStyles.h6.copyWith(
                           color: _c.heading,
                         ),
