@@ -187,18 +187,14 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // SessionConfig 저장 및 반영
-  Future<void> saveSessionConfig(
-    SessionConfig config, {
-    int? rhythmFocusSeconds,
-  }) async {
-    // 직접 입력한 시간은 이번 회차에만 쓰고 다음 시작에는 리듬을 쓴다.
-    lastSessionConfig = config.copyWith(focusSeconds: rhythmFocusSeconds);
+  Future<void> saveSessionConfig(SessionConfig config) async {
+    lastSessionConfig = config;
     final box = await Hive.openBox('settings_${getUserUid()}');
-    await box.put('last_session_config', lastSessionConfig!.toMap());
+    await box.put('last_session_config', config.toMap());
 
     targetStudyTime = Duration(seconds: config.focusSeconds);
-    minBreakTime = Duration(minutes: lastSessionConfig!.breakMin);
-    maxBreakTime = Duration(minutes: lastSessionConfig!.breakMax);
+    minBreakTime = Duration(minutes: config.breakMin);
+    maxBreakTime = Duration(minutes: config.breakMax);
     if (currentPhase == TimerPhase.idle) time = targetStudyTime;
     notifyListeners();
   }
@@ -331,6 +327,17 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  // 새 구간을 준비할 때만 이번 목표까지 남은 만큼 줄인다. 일시정지를
+  // 풀 때는 이미 정해 둔 구간과 정확한 잔여 시간을 그대로 이어 간다.
+  void _prepareFocusInterval() {
+    if (activeSessionGoalIsOneTime) {
+      final left = effectiveTargetGoalSeconds - getTotalStudyTime().inSeconds;
+      targetStudyTime =
+          Duration(seconds: left.clamp(0, targetStudyTime.inSeconds));
+    }
+    time = targetStudyTime;
+  }
+
   // 공부 시작 (focusing 진입)
   void startStudy() {
     _notificationManager.cancelNotification(301);
@@ -344,9 +351,9 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       elapsedBreakTime = Duration.zero;
       breakTime = Duration.zero;
     }
-    // 집중을 끝까지 마친 뒤에는 남은 시간이 없으므로 새 인터벌을 시작한다.
-    if (time <= Duration.zero && currentPhase != TimerPhase.pausedFocus) {
-      time = targetStudyTime;
+    if (currentPhase == TimerPhase.idle ||
+        (time <= Duration.zero && currentPhase != TimerPhase.pausedFocus)) {
+      _prepareFocusInterval();
     }
 
     currentPhase = TimerPhase.focusing;
@@ -503,7 +510,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       title: _breakEndTitle,
       body: "휴식 시간이 완료되었습니다. 다시 한번 몰입해봅시다!",
     );
-    time = targetStudyTime;
+    time = Duration.zero;
     startStudy();
   }
 
@@ -1085,7 +1092,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     studyAndBreakTime.add(_phaseBaseElapsed + _phaseBaseRemaining);
     breakTime = Duration.zero;
     elapsedBreakTime = Duration.zero;
-    time = targetStudyTime;
+    _prepareFocusInterval();
   }
 
   /// 예약과 취소가 겹쳐 지난 알림이 남지 않도록 순서대로 처리한다.
