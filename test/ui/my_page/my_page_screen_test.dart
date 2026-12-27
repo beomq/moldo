@@ -121,6 +121,84 @@ void main() {
     expect(find.text('자유 집중'), findsOneWidget);
   });
 
+  /// 화면에 보이는 모든 글자. 순서, 합계, 달력, 정산된 몰두를 한꺼번에 견준다.
+  List<String?> shownTexts(WidgetTester tester) => [
+        for (final text in tester.widgetList<Text>(find.byType(Text)))
+          text.data,
+      ];
+
+  Future<void> saveGoal(int day, int minutes) => Hive.box<dynamic>(
+        'settings_$uid',
+      ).put('user_target_goal_day_v1_2026-12-$day', minutes * 60);
+
+  Finder rowOf(String summary) => find.ancestor(
+        of: find.text(summary),
+        matching: find.byType(Dismissible),
+      );
+
+  testWidgets('목표가 저장된 날은 마지막에 고른 목표와 상관없이 그날의 목표로 센다', (tester) async {
+    await saveGoal(20, 60);
+    await saveGoal(21, 60);
+    await records.add(record(20, 60, targetMinutes: 10));
+    await records.add(record(21, 60));
+    await open(tester);
+
+    expect(find.text('목표 달성률: 100.0% | 집중: 1시간'), findsNWidgets(2));
+    expect(find.text('100.0%'), findsWidgets);
+
+    await tester.tap(find.text('2026-12-20'));
+    await tester.pumpAndSettle();
+    expect(find.text('10분'), findsNothing);
+  });
+
+  testWidgets('저장된 목표가 없는 지난 날은 600%도 그대로다', (tester) async {
+    await saveGoal(21, 60);
+    await records.add(record(20, 60, targetMinutes: 10));
+    await records.add(record(21, 45));
+    await open(tester);
+
+    expect(find.text('목표 달성률: 600.0% | 집중: 1시간'), findsOneWidget);
+    expect(find.text('목표 달성률: 75.0% | 집중: 45분'), findsOneWidget);
+    // (60분 + 45분) ÷ (기록의 목표 10분 + 그날의 목표 60분)
+    expect(find.text('150.0%'), findsWidgets);
+  });
+
+  testWidgets('하루에 목표 있는 기록이 둘이면 진행률은 함께, 목표는 한 번만 센다', (tester) async {
+    await saveGoal(20, 60);
+    await records.add(record(20, 20));
+    await records.add(record(20, 10));
+    await open(tester);
+
+    expect(find.text('목표 달성률: 50.0% | 집중: 20분'), findsOneWidget);
+    expect(find.text('목표 달성률: 50.0% | 집중: 10분'), findsOneWidget);
+    expect(find.text('50.0%'), findsWidgets);
+  });
+
+  testWidgets('자유 집중을 따로 보이고 어느 기록을 지워도 남은 기록으로 센다', (tester) async {
+    await saveGoal(20, 60);
+    await records.add(record(20, 50));
+    await records.add(record(20, 40, targetMinutes: 0));
+    await open(tester);
+    const goalRow = '목표 달성률: 83.3% | 집중: 50분 | 자유 집중 40분';
+    expect(find.text(goalRow), findsOneWidget);
+    expect(find.text('자유 집중 40분'), findsOneWidget);
+    expect(find.text('83.3%'), findsWidgets);
+    final before = shownTexts(tester);
+
+    await swipeKeepingToast(tester, rowOf('자유 집중 40분'));
+    expect(find.text('목표 달성률: 83.3% | 집중: 50분'), findsOneWidget);
+    await tester.tap(find.text('되돌리기'));
+    await tester.pumpAndSettle();
+    expect(shownTexts(tester), before);
+
+    await swipeKeepingToast(tester, rowOf(goalRow));
+    expect(find.text('목표 달성률: 0.0% | 자유 집중 40분'), findsOneWidget);
+    expect(find.text('0.0%'), findsWidgets);
+    await tester.tap(find.text('되돌리기'));
+    await tester.pumpAndSettle();
+    expect(shownTexts(tester), before);
+  });
+
   testWidgets('기록을 밀어 지우면 정산된 몰두에서도 사라진다', (tester) async {
     await records.add(record(20, 25));
     await Hive.box<dynamic>('settings_$uid').put('session_summary_v1_a', {
@@ -136,12 +214,6 @@ void main() {
 
     expect(find.text('정산된 몰두'), findsNothing);
   });
-
-  /// 화면에 보이는 모든 글자. 순서, 합계, 달력, 정산된 몰두를 한꺼번에 견준다.
-  List<String?> shownTexts(WidgetTester tester) => [
-        for (final text in tester.widgetList<Text>(find.byType(Text)))
-          text.data,
-      ];
 
   testWidgets('가운데 기록을 밀고 되돌리면 순서, 합계, 정산된 몰두가 지우기 전과 같다', (tester) async {
     for (final (day, minutes) in [(20, 11), (21, 22), (22, 15)]) {

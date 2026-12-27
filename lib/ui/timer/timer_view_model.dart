@@ -18,6 +18,7 @@ import 'package:moldo/timer/timer_catch_up.dart';
 import 'package:moldo/timer/timer_engine.dart';
 import 'package:moldo/timer/timer_snapshot.dart';
 import 'package:moldo/timer/session_choice.dart';
+import 'package:moldo/timer/daily_progress.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/timer/reward_ledger.dart';
@@ -106,6 +107,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   int targetGoalSeconds = 120 * 60;
   int? activeSessionGoalSeconds;
   bool activeSessionGoalIsOneTime = false;
+  bool _activeSessionGoalIsDefault = false;
   int get effectiveTargetGoalSeconds =>
       activeSessionGoalSeconds ?? targetGoalSeconds;
   int get targetGoalMinutes => effectiveTargetGoalSeconds ~/ 60;
@@ -113,6 +115,19 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 목표를 채운 시간을 세는 날. 자정을 넘겨도 세션을 시작한 날로 센다.
   String get goalDay => _activeSessionDay ?? formatDate(_now());
+
+  /// 달성률에 쓰는 목표. 기본 목표면 [goalDay]에 저장된 내 하루 목표다.
+  int get progressGoalSeconds {
+    final isDefault =
+        activeSessionGoalSeconds == null || _activeSessionGoalIsDefault;
+    final boxName = 'settings_${getUserUid()}';
+    if (!isDefault || !Hive.isBoxOpen(boxName)) {
+      return effectiveTargetGoalSeconds;
+    }
+    return personalGoalStore.readDay(Hive.box<dynamic>(boxName), goalDay) ??
+        effectiveTargetGoalSeconds;
+  }
+
   int currentStreak = 0;
   String currentTheme = 'default';
 
@@ -208,7 +223,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   // 최종 목표 설정하기 (초 단위)
   Future<void> setUserTargetGoal(int seconds) async {
     final box = await Hive.openBox('settings_${getUserUid()}');
-    await personalGoalStore.write(box, seconds);
+    await personalGoalStore.write(box, seconds, day: formatDate(_now()));
     await loadSettings();
     IosHomeWidgetService.requestSyncForUser(
       uid: getUserUid(),
@@ -216,12 +231,20 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
+  /// 집중을 시작한 날의 목표를 남긴다. 이미 있으면 그대로 둔다.
+  Future<void> rememberGoalForDay(String day) async {
+    final box = await Hive.openBox('settings_${getUserUid()}');
+    await personalGoalStore.saveDayIfAbsent(box, day);
+  }
+
   void applyActiveSessionGoal(
     int seconds, {
     required bool isOneTime,
+    bool isDefault = false,
     String? day,
   }) {
     activeSessionGoalSeconds = seconds;
+    _activeSessionGoalIsDefault = isDefault;
     _activeSessionDay = day;
     activeSessionGoalIsOneTime = isOneTime;
     notifyListeners();
@@ -585,6 +608,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final isCurrentDay = rewardDay == formatDate(DateTime.now());
     if (isCurrentDay) {
       await _checkDailyQuestReset(box);
+      await personalGoalStore.saveDayIfAbsent(box, rewardDay);
     }
 
     final int focusMinutes = getTotalStudyTime().inMinutes;
@@ -881,13 +905,15 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 이번 세션까지 더한 목표 달성률(%).
   double get goalAchievement {
-    if (effectiveTargetGoalSeconds <= 0) return 0;
     final focused = accumulatedFocusSecondsForGoal(
       isOneTime: activeSessionGoalIsOneTime,
       todaySavedSeconds: _savedGoalFocus(goalDay).inSeconds,
       currentSessionSeconds: (getTotalStudyTime() + elapsedStudyTime).inSeconds,
     );
-    return focused / effectiveTargetGoalSeconds * 100;
+    return goalProgressPercent(
+      focusedSeconds: focused,
+      goalSeconds: progressGoalSeconds,
+    );
   }
 
   /// 앱이 종료돼도 이어갈 수 있도록 현재 상태를 옮겨 담는다.

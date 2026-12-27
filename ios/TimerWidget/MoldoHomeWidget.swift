@@ -237,15 +237,7 @@ private struct MoldoHomeWidgetView: View {
             .frame(width: 105, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("목표 진행")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundColor(MoldoPalette.heading)
-                    Spacer()
-                    Text(progressText)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundColor(MoldoPalette.coral)
-                }
+                goalHeader
                 ProgressView(value: progress)
                     .tint(MoldoPalette.coral)
                     .scaleEffect(x: 1, y: 1.6, anchor: .center)
@@ -253,6 +245,27 @@ private struct MoldoHomeWidgetView: View {
             }
         }
         .padding(16)
+    }
+
+    // 자유 집중까지 적으면 길어서, 좁은 위젯에서도 잘리지 않게 두 줄로 넘긴다.
+    @ViewBuilder
+    private var goalHeader: some View {
+        let title = Text("목표 진행")
+            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .foregroundColor(MoldoPalette.heading)
+        let progress = Text(progressText)
+            .font(.system(size: 11, weight: .bold, design: .rounded))
+            .foregroundColor(MoldoPalette.coral)
+        if freeFocusedSeconds > 0 {
+            (title + Text(" ") + progress)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            HStack(alignment: .firstTextBaseline) {
+                title
+                Spacer()
+                progress
+            }
+        }
     }
 
     private var sevenDayChart: some View {
@@ -327,9 +340,14 @@ private struct MoldoHomeWidgetView: View {
         return min(Double(entry.todayGoalFocusedSeconds) / Double(entry.goalSeconds), 1)
     }
 
+    private var freeFocusedSeconds: Int {
+        max(entry.todayFocusedSeconds - entry.todayGoalFocusedSeconds, 0)
+    }
+
     private var progressText: String {
-        guard entry.goalSeconds > 0 else { return "목표 없음" }
-        return "\(Int(progress * 100))%"
+        let goal = entry.goalSeconds > 0 ? "\(Int(progress * 100))%" : "목표 없음"
+        guard freeFocusedSeconds > 0 else { return goal }
+        return "\(goal) · 자유 집중 \(formatFocus(freeFocusedSeconds))"
     }
 
     private func formatFocus(_ seconds: Int) -> String {

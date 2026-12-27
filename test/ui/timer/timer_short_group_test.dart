@@ -261,6 +261,9 @@ void main() {
     await tap(tester, '목표 선택');
     await tap(tester, '모임 free');
     await tap(tester, '집중 시작');
+    // 자유 집중만 시작해도 그날의 목표가 남는다.
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    expect(settings().get('user_target_goal_day_v1_$today'), 7200);
     await focusTenMinutes(tester);
     await tap(tester, '중단');
     await tap(tester, '타이머 종료');
@@ -295,6 +298,37 @@ void main() {
     await closeTimer(tester);
   }
 
+  /// 자정을 넘긴 집중은 오늘 목표를 바꿔도 시작한 날의 목표로 센다.
+  Future<void> recoverAfterMidnight(WidgetTester tester) async {
+    await prepare(tester, {});
+    await settings().put('user_target_goal_seconds', 3600);
+    await openTimer(tester);
+    await tap(tester, '바로 시작');
+
+    final yesterday = DateTime.now()
+        .subtract(const Duration(days: 1))
+        .toIso8601String()
+        .substring(0, 10);
+    await settings().putAll({
+      'active_timer_session_v1': {
+        ...settings().get('active_timer_session_v1') as Map,
+        'rewardDay': yesterday,
+      },
+      'user_target_goal_day_v1_$yesterday': 1200,
+      'user_target_goal_seconds': 10800,
+    });
+    await focusTenMinutes(tester);
+
+    expect(find.textContaining('목표 시간 달성도: 50.'), findsOneWidget);
+    await tap(tester, '중단');
+    await tap(tester, '타이머 종료');
+    expect(Hive.box<StudyData>(uid).values.single.date, yesterday);
+    expect(settings().get('user_target_goal_day_v1_$yesterday'), 1200);
+
+    await tap(tester, '확인');
+    await closeTimer(tester);
+  }
+
   // 세션 저장소의 대기열이 전역이라, 가짜 시간을 나누지 않게 한 테스트에서 잇는다.
   testWidgets('짧은 모임은 골라서 집중하면 시간과 출석만 남고 젬은 없다', (tester) async {
     await focusWithShortGroup(tester, id: 'free', seconds: 0);
@@ -303,6 +337,7 @@ void main() {
     await quickStartAfterShortGroup(tester);
     await freeFocusAfterGoal(tester);
     await goalFocusAfterFree(tester);
+    await recoverAfterMidnight(tester);
   });
 }
 
