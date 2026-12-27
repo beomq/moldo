@@ -115,6 +115,8 @@ class HomeWidgetMoodResolverTest {
         assertEquals(3600, current.todayFocusedSeconds)
         assertEquals(3000, current.todayGoalFocusedSeconds)
         assertEquals(3600, older.todayGoalFocusedSeconds)
+        assertEquals(600, current.todayFreeFocusedSeconds)
+        assertEquals(0, older.todayFreeFocusedSeconds)
     }
 
     private fun mood(elapsed: Long) =

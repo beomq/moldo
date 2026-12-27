@@ -32,8 +32,9 @@ module Review
     # 심사 목록에 담겼지만 아직 보내지 않았다.
     COLLECTED = 'READY_FOR_REVIEW'.freeze
     IOS = 'IOS'.freeze
+    OTHERS = '보내지 않은 심사 목록에 다른 것이 담겨 있어요. App Store Connect에서 비워 주세요'.freeze
 
-    # store: app, builds(version, build), version(id)
+    # store: app, builds(version, build), version(id), items(list)
     def initialize(store:, pause: ->(seconds) { sleep(seconds) }, say: ->(line) { puts line })
       @store = store
       @pause = pause
@@ -171,6 +172,7 @@ module Review
       list = collect(page)
       # 담는 동안 바뀌지 않았는지 보내기 바로 전에 한 번 더 본다.
       check_manual(page, build)
+      Review.stop!(OTHERS) unless versions_in(list) == [page.id]
       list.submit_for_review
       Review.stop!('보냈지만 심사 대기로 바뀐 것을 확인하지 못했어요. App Store Connect에서 확인해 주세요') unless reaches?(page, WAITING)
     end
@@ -181,15 +183,23 @@ module Review
       Review.stop!("#{page.version_string}에 다른 빌드가 골라져 있어서 심사에 넣지 않았어요") unless build_of(now) == build
     end
 
+    # 이 버전 하나만 담겨 있을 때만 보낸다. 적다 만 앱 내 구입이 함께 나가지 않게 한다.
     def collect(page)
-      list = @app.get_ready_review_submission(platform: IOS, includes: 'items')
-      # 이 버전 하나만 담겨 있을 때만 이어서 보낸다. 적다 만 앱 내 구입이 함께 나가지 않게 한다.
-      return list if list && page.app_version_state == COLLECTED && (list.items || []).length == 1 && list.includes_app_store_version?
-      Review.stop!('보내지 않은 심사 목록에 다른 것이 담겨 있어요. App Store Connect에서 비워 주세요') if list && !(list.items || []).empty?
+      list = @app.get_ready_review_submission(platform: IOS)
+      inside = list ? versions_in(list) : []
+      return list if inside == [page.id] && page.app_version_state == COLLECTED
+      Review.stop!(OTHERS) unless inside.empty?
       list ||= @app.create_review_submission(platform: IOS)
       list.add_app_store_version_to_review_items(app_store_version_id: page.id)
       Review.stop!('심사 목록에 담았지만 준비되지 않았어요. App Store Connect에서 확인해 주세요') unless reaches?(page, [COLLECTED])
       list
+    end
+
+    # 목록에 담긴 것마다 어느 버전인지, 버전이 아니면 nil. 뺀 것도 REMOVED로 남아 있어서 세지 않는다.
+    def versions_in(list)
+      @store.items(list.id)
+        .reject { |item| item.dig('attributes', 'state') == 'REMOVED' }
+        .map { |item| item.dig('relationships', 'appStoreVersion', 'data', 'id') }
     end
 
     def reaches?(page, states)

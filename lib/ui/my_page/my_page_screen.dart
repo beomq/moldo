@@ -20,6 +20,7 @@ import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
 import 'package:moldo/ui/widget/sega_text_field.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
+import 'package:moldo/timer/daily_progress.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/session_history.dart';
 
@@ -69,12 +70,11 @@ class _MyPageScreenState extends State<MyPageScreen> {
   Future<void> _initHive() async {
     final generation = ++_refreshGeneration;
     var box = await Hive.openBox<StudyData>(model.getUserUid());
-    if (!mounted || generation != _refreshGeneration) return;
-    studyDataNotifier.value = box;
-
     final settingsBox = await Hive.openBox('settings_${model.getUserUid()}');
     if (!mounted || generation != _refreshGeneration) return;
+    // 기록을 그릴 때 그날의 목표도 읽으므로 두 상자를 함께 넘긴다.
     _settingsBox = settingsBox;
+    studyDataNotifier.value = box;
     gardenExp = settingsBox.get('garden_exp', defaultValue: 0) as int;
     gardenLevel = settingsBox.get('garden_level', defaultValue: 1) as int;
     _nickname = settingsBox.get(
@@ -152,12 +152,75 @@ class _MyPageScreenState extends State<MyPageScreen> {
     return total;
   }
 
-  Duration _getTotalTargetedStudyTime(List<StudyData> list) {
+  /// 그날의 목표가 저장된 날의 진행률. 저장된 목표가 없는 날은 빠진다.
+  Map<String, DailyProgress> _getProgressByDay(List<StudyData> list) {
+    final settings = _settingsBox;
+    if (settings == null) return const {};
+    final recordsByDay = <String, List<DayFocus>>{};
+    for (final item in list) {
+      (recordsByDay[item.date] ??= []).add((
+        focused: model.stringToDuration(item.totalStudyTime),
+        hasGoal: item.hasGoal,
+      ));
+    }
+    return {
+      for (final MapEntry(key: day, value: records) in recordsByDay.entries)
+        if (DailyProgress.of(
+          records,
+          goalSeconds: personalGoalStore.readDay(settings, day),
+        )
+            case final progress?)
+          day: progress,
+    };
+  }
+
+  /// 목표가 저장된 날은 그날의 목표를 한 번, 그전의 날은 기록마다 남은 목표를 더한다.
+  Duration _getTotalTarget(
+    List<StudyData> list,
+    Map<String, DailyProgress> progressByDay,
+  ) {
     Duration total = Duration.zero;
-    for (var item in list) {
+    for (final item in list) {
+      if (progressByDay.containsKey(item.date)) continue;
       total += model.stringToDuration(item.targetedStudyTime);
     }
+    for (final progress in progressByDay.values) {
+      if (progress.hasGoalFocus) {
+        total += Duration(seconds: progress.goalSeconds);
+      }
+    }
     return total;
+  }
+
+  /// 지난 기록 한 줄. [progress]가 없는 날은 기록에 남은 목표로 센다.
+  String _recordSummary(StudyData data, DailyProgress? progress) {
+    String rate(double percent) =>
+        '${'main.achievement_rate'.tr()}: ${percent.toStringAsFixed(1)}%';
+    String free(String time) =>
+        '${'session_start.free_focus'.tr()} ${model.formatTime(time)}';
+    final focus =
+        '${'main.focus_title'.tr()}: ${model.formatTime(data.totalStudyTime)}';
+
+    if (progress == null) {
+      if (!data.hasGoal) return focus;
+      final percent = goalProgressPercent(
+        focusedSeconds: model.stringToDuration(data.totalStudyTime).inSeconds,
+        goalSeconds: model.stringToDuration(data.targetedStudyTime).inSeconds,
+      );
+      return '${rate(percent)} | $focus';
+    }
+    if (!data.hasGoal) {
+      return [
+        if (!progress.hasGoalFocus) rate(progress.percent),
+        free(data.totalStudyTime),
+      ].join(' | ');
+    }
+    return [
+      rate(progress.percent),
+      focus,
+      if (progress.freeFocused > Duration.zero)
+        free(progress.freeFocused.toString()),
+    ].join(' | ');
   }
 
   List<SettledSessionSummary> _getSettledSessions() {
@@ -217,7 +280,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
 
         final allData = box.values.toList();
         final totalStudy = _getTotalStudyTime(allData);
-        final totalTarget = _getTotalTargetedStudyTime(allData);
+        final progressByDay = _getProgressByDay(allData);
+        final totalTarget = _getTotalTarget(allData, progressByDay);
         final goalStudy =
             _getTotalStudyTime(allData.where((item) => item.hasGoal).toList());
         final totalAchievement = totalTarget.inSeconds > 0
@@ -506,16 +570,11 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           final reversedIndex = allData.length - 1 - index;
                           final studyData = allData[reversedIndex];
 
-                          final targetedDuration = model
-                              .stringToDuration(studyData.targetedStudyTime);
-                          final totalDuration =
-                              model.stringToDuration(studyData.totalStudyTime);
-                          final double achievementRate =
-                              targetedDuration.inSeconds > 0
-                                  ? totalDuration.inSeconds /
-                                      targetedDuration.inSeconds *
-                                      100
-                                  : 0.0;
+                          final dayProgress = progressByDay[studyData.date];
+                          final dayTarget = dayProgress == null
+                              ? studyData.targetedStudyTime
+                              : Duration(seconds: dayProgress.goalSeconds)
+                                  .toString();
 
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 12),
@@ -597,7 +656,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                         ],
                                       ),
                                       subtitle: Text(
-                                        '${studyData.hasGoal ? '${'main.achievement_rate'.tr()}: ${achievementRate.toStringAsFixed(1)}% | ' : ''}${'main.focus_title'.tr()}: ${model.formatTime(studyData.totalStudyTime)}',
+                                        _recordSummary(studyData, dayProgress),
                                         style: SegaTextStyles.caption
                                             .copyWith(color: c.bodySubtle),
                                       ),
@@ -616,9 +675,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                               _buildDetailRow(
                                                   'main.detail_target'.tr(),
                                                   studyData.hasGoal
-                                                      ? model.formatTime(
-                                                          studyData
-                                                              .targetedStudyTime)
+                                                      ? model
+                                                          .formatTime(dayTarget)
                                                       : goalTargetLabel(0),
                                                   c),
                                               _buildDetailRow(

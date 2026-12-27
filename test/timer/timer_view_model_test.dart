@@ -404,6 +404,58 @@ void main() {
     expect(settings.get('last_success_date'), day(1));
   });
 
+  test('기본 목표의 달성률은 그날의 목표로 세고 고른 목표는 그대로 센다', () async {
+    await timer.setUserTargetGoal(3600);
+    expect(
+      Hive.box<dynamic>('settings_$_uid')
+          .get('user_target_goal_day_v1_2026-12-22'),
+      3600,
+    );
+    timer.studyAndBreakTime = [const Duration(minutes: 30)];
+
+    timer.applyActiveSessionGoal(600, isOneTime: false, day: '2026-12-22');
+    expect(timer.goalAchievement, 300);
+
+    timer.clearActiveSessionGoal();
+    expect(timer.goalAchievement, 50);
+    await timer.setUserTargetGoal(1800);
+    expect(timer.goalAchievement, 100);
+  });
+
+  test('집중 중에 하루 목표를 바꿔도 달성률과 자동 종료는 시작한 목표를 쓴다', () async {
+    timer.applyActiveSessionGoal(3600, isOneTime: false, day: '2026-12-22');
+    await timer.setUserTargetGoal(_focus.inSeconds);
+
+    run((pass) {
+      timer.startStudy();
+      pass(_focus + const Duration(minutes: 1));
+    });
+
+    expect(timer.currentPhase, TimerPhase.breaking);
+    expect(timer.progressGoalSeconds, 3600);
+    expect(timer.goalAchievement, closeTo(41.7, 0.1));
+
+    timer.clearActiveSessionGoal();
+    expect(timer.progressGoalSeconds, _focus.inSeconds);
+  });
+
+  test('끝낼 때 오늘의 목표가 없으면 남기고 지난 날은 채우지 않는다', () async {
+    final settings = Hive.box<dynamic>('settings_$_uid');
+    String day(int daysAgo) =>
+        timer.formatDate(DateTime.now().subtract(Duration(days: daysAgo)));
+    for (final daysAgo in [1, 0]) {
+      timer.studyAndBreakTime = [const Duration(minutes: 40)];
+      await timer.finishSession(
+        settlementId: 'day-$daysAgo',
+        rewardDay: day(daysAgo),
+        goals: const [],
+      );
+    }
+
+    expect(settings.get('user_target_goal_day_v1_${day(1)}'), isNull);
+    expect(settings.get('user_target_goal_day_v1_${day(0)}'), 7200);
+  });
+
   test('같은 날의 연속 기록은 같은 연산 ID로 한 번만 남긴다', () async {
     await timer.updateStreakOnSuccess('2026-12-26');
     await timer.updateStreakOnSuccess('2026-12-26');

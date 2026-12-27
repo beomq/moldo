@@ -157,6 +157,26 @@ void main() {
       expect(snapshot.todayFocusedSeconds, 1800);
     });
 
+    test('daily goal progress does not depend on the order of goals', () {
+      final sessions = [
+        _study('2026-09-12', const Duration(minutes: 50))
+          ..targetedStudyTime = const Duration(hours: 1).toString(),
+        _study('2026-09-12', const Duration(minutes: 10))
+          ..targetedStudyTime = const Duration(minutes: 10).toString(),
+      ];
+      for (final studies in [sessions, sessions.reversed]) {
+        final snapshot = IosHomeWidgetSnapshot.build(
+          now: DateTime(2026, 9, 12, 18),
+          nickname: '몰두러',
+          goalSeconds: 3600,
+          studies: studies,
+        );
+        expect(snapshot.goalSeconds, 3600);
+        expect(snapshot.recentDays.last.goalFocusedSeconds, 3600);
+        expect(snapshot.recentDays.last.focusedSeconds, 3600);
+      }
+    });
+
     test('normalizes private and malformed values to safe widget defaults', () {
       final snapshot = IosHomeWidgetSnapshot.build(
         now: DateTime(2026, 9, 12),
