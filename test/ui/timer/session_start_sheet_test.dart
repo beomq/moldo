@@ -96,6 +96,40 @@ void main() {
     expect(find.byType(RangeSlider), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('목표가 없거나 짧은 모임도 목표를 알려 주고 고를 수 있다', (tester) async {
+    await _pumpSheet(tester, [
+      goals.first,
+      for (final (id, title, seconds) in const [
+        ('free', '자유 모임', 0),
+        ('ten', '짧은 모임', 600),
+        ('half', '아주 짧은 모임', 30),
+      ])
+        SessionGoal(
+          id: 'group:$id',
+          type: SessionGoalType.group,
+          title: title,
+          targetSeconds: seconds,
+          groupId: id,
+        ),
+    ]);
+
+    expect(find.text('자유 집중'), findsOneWidget);
+    expect(find.text('10분'), findsOneWidget);
+    expect(find.text('30초'), findsOneWidget);
+    expect(find.text('0분'), findsNothing);
+    expect(find.text('가입한 모임이 없습니다.'), findsNothing);
+    expect(find.byType(CheckboxListTile), findsNWidgets(3));
+
+    await tester.tap(find.text('자유 모임').first);
+    await tester.pump();
+
+    final freeTile =
+        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile).first);
+    expect(freeTile.value, isTrue);
+    expect(freeTile.onChanged, isNull);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _pumpSheet(
@@ -144,6 +178,7 @@ class _SheetAssetLoader extends AssetLoader {
         'title': '오늘의 목표를 선택하세요',
         'goal_question': '어떤 목표를 따라갈까요?',
         'group_question': '어느 모임에 반영할까요?',
+        'free_focus': '자유 집중',
         'direct_minutes': '이번만 집중할 시간(분)',
         'direct_minimum': '15분 이상 입력해 주세요.',
         'no_groups': '가입한 모임이 없습니다.',

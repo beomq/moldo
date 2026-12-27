@@ -8,6 +8,7 @@ import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
+import 'package:moldo/timer/reward_engine.dart';
 
 /// 서버 없이 모임, 승인, 게임을 시뮬레이션하는 개발·테스트용 구현체.
 class MockSocialService implements SocialService {
@@ -663,11 +664,15 @@ class MockSocialService implements SocialService {
           'time': DateTime.now().toIso8601String(),
         });
       } else {
-        await box.put('moldo_gems', currentGems + 5);
+        // 서버의 check_in_group과 같은 기준이다.
+        final hasReward =
+            group.targetStudySeconds >= RewardEngine.minimumTargetSeconds;
+        if (hasReward) await box.put('moldo_gems', currentGems + 5);
         updatedGuestbook.add({
           'uid': 'system',
           'nickname': '🚨 몰두 시스템',
-          'message': '$nickname 님이 오늘 모임방에 출석 완료! 🌱 (출석 보상 💎5 지급)',
+          'message': '$nickname 님이 오늘 모임방에 출석 완료! 🌱'
+              '${hasReward ? ' (출석 보상 💎5 지급)' : ''}',
           'time': DateTime.now().toIso8601String(),
         });
       }

@@ -6,6 +6,7 @@ import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/data/model/session_config.dart';
+import 'package:moldo/ui/timer/goal_target_label.dart';
 import 'package:moldo/ui/timer/timer_view_model.dart';
 import 'package:moldo/ui/timer/widget/meditation_therapy_widget.dart';
 import 'package:moldo/ui/widget/sega_badge.dart';
@@ -259,14 +260,14 @@ class _TimerScreenState extends State<TimerScreen> {
       final box = await Hive.openBox('settings_$uid');
       final isChanged = await groupGoalStore.write(
         box,
-        groups.where((group) => group.targetStudySeconds >= 900).map(
-              (group) => GroupGoal(
-                groupId: group.groupId,
-                title: group.groupName,
-                targetSeconds: group.targetStudySeconds,
-                meetDays: group.meetDays,
-              ),
-            ),
+        groups.map(
+          (group) => GroupGoal(
+            groupId: group.groupId,
+            title: group.groupName,
+            targetSeconds: group.targetStudySeconds,
+            meetDays: group.meetDays,
+          ),
+        ),
       );
       if (isChanged) await _loadSessionChoices();
     } on Object catch (error) {
@@ -374,8 +375,13 @@ class _TimerScreenState extends State<TimerScreen> {
     );
     final recommendedGoal = goals.firstWhere(
       (goal) => goal.id == recommendation.goalId,
-      orElse: () =>
-          goals.firstWhere((goal) => goal.id == resolved.selectedGoalId),
+      // 추천할 것이 없어도 지난번에 고른 짧은 모임으로 바로 시작하지는 않는다.
+      orElse: () => goals.firstWhere(
+        (goal) =>
+            goal.id == resolved.selectedGoalId &&
+            goal.targetSeconds >= RewardEngine.minimumTargetSeconds,
+        orElse: () => goals.first,
+      ),
     );
     final orderedGoals = recommendation.goalId == null
         ? goals
@@ -384,7 +390,7 @@ class _TimerScreenState extends State<TimerScreen> {
             ...goals.where((goal) => goal.id != recommendedGoal.id),
           ];
     final recommendedChoice = SessionStartChoice(
-      selectedGoalId: recommendation.goalId ?? resolved.selectedGoalId,
+      selectedGoalId: recommendedGoal.id,
       targetGroupIds: {
         ...resolved.targetGroupIds,
         if (recommendedGoal.groupId case final groupId?) groupId,
@@ -1089,8 +1095,9 @@ class _TimerScreenState extends State<TimerScreen> {
           isFocusing: true,
           category: '기타',
           focusSubject: plan.primaryGoal.title,
-          statusMessage:
-              '${formatDurationShort(plan.primaryGoal.targetSeconds)} 목표로 집중 중',
+          statusMessage: plan.primaryGoal.targetSeconds > 0
+              ? '${formatDurationShort(plan.primaryGoal.targetSeconds)} 목표로 집중 중'
+              : null,
           timerState: 'focusing',
           targetDurationMinutes: _viewModel.targetStudyTime.inMinutes,
           currentSessionStartTime: DateTime.now(),
@@ -1396,7 +1403,13 @@ class _TimerScreenState extends State<TimerScreen> {
       await _queueBossAttacks(
         box: settingsBox,
         settlementId: settlementId,
-        groupIds: activePlan?.targetGroupIds ?? const {},
+        // 격파하면 젬이 나오므로 젬이 없는 모임은 공격하지 않는다.
+        groupIds: (activePlan?.targetGroups ?? const <SessionGoal>[])
+            .where(
+              (goal) => goal.targetSeconds >= RewardEngine.minimumTargetSeconds,
+            )
+            .map((goal) => goal.groupId)
+            .whereType<String>(),
         damage: sessionFocused.inMinutes,
       );
       await activeSessionStore.clear(
@@ -1587,7 +1600,7 @@ class _TimerScreenState extends State<TimerScreen> {
     }
     final ruleLabel = selectedGoal == null
         ? '$presetName · 성장 코칭'
-        : '${selectedGoal.title} · ${formatDurationShort(selectedGoal.targetSeconds)}';
+        : '${selectedGoal.title} · ${goalTargetLabel(selectedGoal.targetSeconds)}';
     final targetGroupNames = _sessionGoals
         .where((goal) =>
             goal.groupId != null &&
@@ -1665,8 +1678,7 @@ class _TimerScreenState extends State<TimerScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        formatDurationShort(
-                            _viewModel.effectiveTargetGoalSeconds),
+                        goalTargetLabel(_viewModel.effectiveTargetGoalSeconds),
                         style: SegaTextStyles.h6.copyWith(
                           color: _c.heading,
                         ),
@@ -1984,14 +1996,18 @@ class _SessionOutcomeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
-    final detail = outcome.overtime > Duration.zero
-        ? '+${formatDurationShort(outcome.overtime.inSeconds)}'
-        : outcome.isAchieved
-            ? context.tr('session_result.achieved')
-            : context.tr(
-                'session_result.remaining',
-                args: [formatDurationShort(outcome.remaining.inSeconds)],
-              );
+    final hasTarget = outcome.goal.targetSeconds > 0;
+    // 목표가 없으면 집중한 시간이 모두 overtime이다.
+    final detail = !hasTarget
+        ? formatDurationShort(outcome.overtime.inSeconds)
+        : outcome.overtime > Duration.zero
+            ? '+${formatDurationShort(outcome.overtime.inSeconds)}'
+            : outcome.isAchieved
+                ? context.tr('session_result.achieved')
+                : context.tr(
+                    'session_result.remaining',
+                    args: [formatDurationShort(outcome.remaining.inSeconds)],
+                  );
     return SegaCard(
       backgroundColor: c.neutralPrimaryMedium,
       padding: const EdgeInsets.all(SegaSpacing.sm),
@@ -2009,22 +2025,25 @@ class _SessionOutcomeRow extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                '${outcome.progressPercent}%',
-                style: SegaTextStyles.caption.copyWith(color: c.brand),
-              ),
+              if (hasTarget)
+                Text(
+                  '${outcome.progressPercent}%',
+                  style: SegaTextStyles.caption.copyWith(color: c.brand),
+                ),
             ],
           ),
-          const SizedBox(height: SegaSpacing.xs),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(SegaSpacing.radiusFull),
-            child: LinearProgressIndicator(
-              value: outcome.progress,
-              minHeight: 8,
-              backgroundColor: c.neutralPrimarySoft,
-              valueColor: AlwaysStoppedAnimation(c.brand),
+          if (hasTarget) ...[
+            const SizedBox(height: SegaSpacing.xs),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(SegaSpacing.radiusFull),
+              child: LinearProgressIndicator(
+                value: outcome.progress,
+                minHeight: 8,
+                backgroundColor: c.neutralPrimarySoft,
+                valueColor: AlwaysStoppedAnimation(c.brand),
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: SegaSpacing.xs),
           Text(
             detail,

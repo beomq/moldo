@@ -186,11 +186,14 @@ class RewardEngine {
   RewardEngine._();
 
   static const dailyExpCap = 120;
+
+  /// 이보다 짧은 목표는 출석만 되고 젬은 없다.
+  static const minimumTargetSeconds = 900;
   static const maxSettlementReceipts = 500;
   static const maxRewardDays = 400;
 
   static GoalRewardBand bandForTarget(int targetSeconds) {
-    if (targetSeconds < 900) {
+    if (targetSeconds < minimumTargetSeconds) {
       throw ArgumentError.value(targetSeconds, 'targetSeconds');
     }
     if (targetSeconds < 1800) return const GoalRewardBand('m15_30', 20);
@@ -281,16 +284,18 @@ class RewardEngine {
     final nextAttendanceClaims = Set<String>.from(state.attendanceClaims);
     final newAttendanceGroups = <String>[];
     for (final goal in input.goals) {
-      final band = bandForTarget(goal.targetSeconds);
-      final claimKey = '${input.rewardDay}|${goal.identity}|${band.id}';
-      final entitlement = gemEntitlement(
-        targetSeconds: goal.targetSeconds,
-        focusedSeconds: goal.focusedSeconds,
-      );
-      calculatedEntitlements[claimKey] = max(
-        calculatedEntitlements[claimKey] ?? 0,
-        entitlement,
-      );
+      if (goal.targetSeconds >= minimumTargetSeconds) {
+        final band = bandForTarget(goal.targetSeconds);
+        final claimKey = '${input.rewardDay}|${goal.identity}|${band.id}';
+        final entitlement = gemEntitlement(
+          targetSeconds: goal.targetSeconds,
+          focusedSeconds: goal.focusedSeconds,
+        );
+        calculatedEntitlements[claimKey] = max(
+          calculatedEntitlements[claimKey] ?? 0,
+          entitlement,
+        );
+      }
       final groupId = goal.attendanceGroupId;
       final attendanceKey = '${input.rewardDay}|attendance|$groupId';
       if (groupId != null &&
