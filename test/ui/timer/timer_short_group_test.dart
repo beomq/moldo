@@ -379,6 +379,68 @@ void main() {
     await closeTimer(tester);
   }
 
+  /// 모임으로 집중할 때의 달성도는 모임 목표가 아니라 시작할 때의 내 하루 목표로 센다.
+  Future<void> groupFocusByDailyGoal(WidgetTester tester) async {
+    void expectAchievement(String percent) =>
+        expect(find.textContaining('목표 시간 달성도: $percent.'), findsOneWidget);
+    Future<void> focusWithGroup() async {
+      await tap(tester, '목표 선택');
+      await tap(tester, '모임 ten');
+      await tap(tester, '집중 시작');
+      await focusTenMinutes(tester);
+    }
+
+    Future<void> finish() async {
+      await tap(tester, '중단');
+      await tap(tester, '타이머 종료');
+    }
+
+    final service = await prepare(tester, {'ten': 600});
+    await settings().put('user_target_goal_seconds', 3600);
+    await openTimer(tester);
+    await focusWithGroup();
+    expectAchievement('16');
+    await finish();
+    // 완료 창과 출석은 모임 목표를 따른다.
+    expect(find.text('100%'), findsOneWidget);
+    expect((await groupOf(service, 'ten')).checkedInMembers, [uid]);
+    await tap(tester, '확인');
+
+    await addRecordToday(40, 60);
+    await focusWithGroup();
+    expectAchievement('100');
+    // 집중 중에 바꾼 하루 목표는 닫았다 열어도 다음 집중부터 쓴다.
+    await MyPageViewModel().setUserTargetGoal(7200);
+    await closeTimer(tester);
+    await openTimer(tester);
+    expectAchievement('100');
+    await finish();
+    await tap(tester, '확인');
+    await focusWithGroup();
+    expectAchievement('58');
+
+    // 자정을 넘기면 시작한 날의 집중만 세고, 목표는 시작할 때의 것이다.
+    final yesterday = DateTime.now()
+        .subtract(const Duration(days: 1))
+        .toIso8601String()
+        .substring(0, 10);
+    await closeTimer(tester);
+    await settings().putAll({
+      'active_timer_session_v1': {
+        ...settings().get('active_timer_session_v1') as Map,
+        'rewardDay': yesterday,
+      },
+      'user_target_goal_day_v1_$yesterday': 1200,
+      'user_target_goal_seconds': 10800,
+    });
+    await openTimer(tester);
+    expectAchievement('8');
+    await finish();
+    await tap(tester, '확인');
+    await closeTimer(tester);
+    await service.deleteGroup('ten');
+  }
+
   // 세션 저장소의 대기열이 전역이라, 가짜 시간을 나누지 않게 한 테스트에서 잇는다.
   testWidgets('짧은 모임은 골라서 집중하면 시간과 출석만 남고 젬은 없다', (tester) async {
     await focusWithShortGroup(tester, id: 'free', seconds: 0);
@@ -404,6 +466,7 @@ void main() {
       nextPercent: '50',
     );
     await recoverAfterMidnight(tester);
+    await groupFocusByDailyGoal(tester);
   });
 }
 

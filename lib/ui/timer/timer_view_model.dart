@@ -108,6 +108,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   int targetGoalSeconds = 120 * 60;
   int? activeSessionGoalSeconds;
   bool activeSessionGoalIsOneTime = false;
+  int? activeSessionDailyGoalSeconds;
   int get effectiveTargetGoalSeconds =>
       activeSessionGoalSeconds ?? targetGoalSeconds;
   int get targetGoalMinutes => effectiveTargetGoalSeconds ~/ 60;
@@ -116,12 +117,13 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   /// 목표를 채운 시간을 세는 날. 자정을 넘겨도 세션을 시작한 날로 센다.
   String get goalDay => _activeSessionDay ?? formatDate(_now());
 
-  /// 달성률에 쓰는 목표. 집중 중에는 자동 종료와 결과처럼 시작할 때 정한 목표를
-  /// 쓰고, 집중하기 전에는 오늘 저장된 내 하루 목표를 쓴다.
+  /// 달성률에 쓰는 목표. 집중 중에는 시작할 때 정한 목표를 쓰고, 모임으로 집중할
+  /// 때는 자동 종료와 달리 시작할 때의 내 하루 목표를 쓴다. 집중하기 전에는 오늘
+  /// 저장된 내 하루 목표다.
   int get progressGoalSeconds {
     final boxName = 'settings_${getUserUid()}';
     if (activeSessionGoalSeconds != null || !Hive.isBoxOpen(boxName)) {
-      return effectiveTargetGoalSeconds;
+      return activeSessionDailyGoalSeconds ?? effectiveTargetGoalSeconds;
     }
     return personalGoalStore.readDay(Hive.box<dynamic>(boxName), goalDay) ??
         effectiveTargetGoalSeconds;
@@ -236,12 +238,15 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     await personalGoalStore.saveDayIfAbsent(box, day);
   }
 
+  /// [dailyGoalSeconds]는 [seconds] 대신 달성률에만 쓰는 내 하루 목표다.
   void applyActiveSessionGoal(
     int seconds, {
     required bool isOneTime,
     String? day,
+    int? dailyGoalSeconds,
   }) {
     activeSessionGoalSeconds = seconds;
+    activeSessionDailyGoalSeconds = dailyGoalSeconds;
     _activeSessionDay = day;
     activeSessionGoalIsOneTime = isOneTime;
     notifyListeners();
@@ -251,6 +256,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     activeSessionGoalSeconds = null;
     _activeSessionDay = null;
     activeSessionGoalIsOneTime = false;
+    activeSessionDailyGoalSeconds = null;
     notifyListeners();
   }
 
@@ -311,6 +317,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     activeSessionGoalSeconds = null;
     _activeSessionDay = null;
     activeSessionGoalIsOneTime = false;
+    activeSessionDailyGoalSeconds = null;
     loadSettings();
   }
 
@@ -343,6 +350,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     activeSessionGoalSeconds = null;
     _activeSessionDay = null;
     activeSessionGoalIsOneTime = false;
+    activeSessionDailyGoalSeconds = null;
 
     notifyListeners();
   }
@@ -1048,6 +1056,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     activeSessionGoalSeconds = null;
     _activeSessionDay = null;
     activeSessionGoalIsOneTime = false;
+    activeSessionDailyGoalSeconds = null;
     notifyListeners();
   }
 

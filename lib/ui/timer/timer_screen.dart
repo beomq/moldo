@@ -152,6 +152,12 @@ class _TimerScreenState extends State<TimerScreen> {
     }
   }
 
+  /// 모임으로 집중할 때 달성률에 쓸 내 하루 목표. 자유 집중에는 달성률이 없다.
+  int? _dailyGoalFor(SessionGoal goal) =>
+      goal.type == SessionGoalType.group && goal.targetSeconds > 0
+          ? _viewModel.targetGoalSeconds
+          : null;
+
   Future<void> _persistActiveSession({bool force = false}) async {
     final plan = _activeSessionPlan;
     final settlementId = _activeSettlementId;
@@ -180,6 +186,7 @@ class _TimerScreenState extends State<TimerScreen> {
       timer: _viewModel.snapshot(),
       primaryGoal: plan.primaryGoal,
       targetGroups: plan.targetGroups,
+      dailyGoalSeconds: _viewModel.activeSessionDailyGoalSeconds,
     );
     final box = await Hive.openBox('settings_$userId');
     if (_snapshotGeneration != generation ||
@@ -225,6 +232,9 @@ class _TimerScreenState extends State<TimerScreen> {
       plan.primaryGoal.targetSeconds,
       isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
       day: snapshot.rewardDay,
+      // 이 값을 저장하기 전의 앱에서 시작한 집중은 지금의 하루 목표로 센다.
+      dailyGoalSeconds:
+          snapshot.dailyGoalSeconds ?? _dailyGoalFor(plan.primaryGoal),
     );
     // 목표를 적용할 때의 타이머는 아직 대기 상태라, 그 뒤부터 모임에 알린다.
     _isLastSocialFocusing = true;
@@ -1075,6 +1085,7 @@ class _TimerScreenState extends State<TimerScreen> {
         plan.primaryGoal.targetSeconds,
         isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
         day: startDay,
+        dailyGoalSeconds: _dailyGoalFor(plan.primaryGoal),
       );
       _isLastSocialFocusing = true;
       _lastSocialPhase = TimerPhase.focusing;
