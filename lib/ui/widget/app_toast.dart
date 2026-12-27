@@ -7,6 +7,9 @@ import 'package:moldo/core/theme/app_text_styles.dart';
 
 enum AppToastType { success, error, info }
 
+/// 토스트 안의 버튼. 누르면 토스트가 먼저 사라지고 [onPressed]를 부른다.
+typedef AppToastAction = ({String label, VoidCallback onPressed});
+
 /// Overlay 기반 토스트. 모달/다이얼로그 위에도 보인다.
 class AppToast {
   AppToast._();
@@ -14,18 +17,23 @@ class AppToast {
   static OverlayEntry? _current;
   static Timer? _dismissTimer;
 
+  /// [action]이 있으면 누를 시간을 주려고 더 오래 보인다.
   static void show(BuildContext context, String message,
-      {AppToastType type = AppToastType.info}) {
+      {AppToastType type = AppToastType.info, AppToastAction? action}) {
     final overlay = Overlay.of(context, rootOverlay: true);
     dismiss();
 
     final entry = OverlayEntry(
-      builder: (ctx) => _ToastWidget(message: message, type: type),
+      builder: (ctx) =>
+          _ToastWidget(message: message, type: type, action: action),
     );
     _current = entry;
     overlay.insert(entry);
 
-    _dismissTimer = Timer(const Duration(milliseconds: 2500), () {
+    final duration = action == null
+        ? const Duration(milliseconds: 2500)
+        : const Duration(seconds: 5);
+    _dismissTimer = Timer(duration, () {
       if (_current == entry) {
         entry.remove();
         _current = null;
@@ -58,7 +66,8 @@ class AppToast {
 class _ToastWidget extends StatefulWidget {
   final String message;
   final AppToastType type;
-  const _ToastWidget({required this.message, required this.type});
+  final AppToastAction? action;
+  const _ToastWidget({required this.message, required this.type, this.action});
 
   @override
   State<_ToastWidget> createState() => _ToastWidgetState();
@@ -81,41 +90,71 @@ class _ToastWidgetState extends State<_ToastWidget> {
     final color = AppToast.colorFor(widget.type, brightness);
     final c = SegaColorTokens.forBrightness(brightness);
     final insets = MediaQuery.paddingOf(context);
+    final action = widget.action;
+    final message = Text(
+      widget.message,
+      textAlign: action == null ? TextAlign.center : TextAlign.start,
+      style: SegaTextStyles.caption.copyWith(
+        color: color,
+        fontWeight: FontWeight.bold,
+      ),
+    );
     return Positioned(
       bottom: MediaQuery.of(context).viewInsets.bottom + 60,
       left: 24 + insets.left,
       right: 24 + insets.right,
-      child: IgnorePointer(
-        child: AnimatedOpacity(
-          opacity: _opacity,
-          duration: const Duration(milliseconds: 250),
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: c.neutralPrimaryStrong,
-                borderRadius: BorderRadius.zero,
-                border: Border.all(
-                  color: color.withValues(alpha: 0.5),
-                  width: SegaSpacing.borderDefault,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: c.black.withValues(alpha: 0.4),
-                    blurRadius: 12,
+      child: AnimatedOpacity(
+        opacity: _opacity,
+        duration: const Duration(milliseconds: 250),
+        // 버튼만 눌리고, 나머지는 뒤 화면으로 누름을 넘긴다.
+        child: Material(
+          type: MaterialType.transparency,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.neutralPrimaryStrong,
+                      borderRadius: BorderRadius.zero,
+                      border: Border.all(
+                        color: color.withValues(alpha: 0.5),
+                        width: SegaSpacing.borderDefault,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: c.black.withValues(alpha: 0.4),
+                          blurRadius: 12,
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
-              child: Text(
-                widget.message,
-                textAlign: TextAlign.center,
-                style: SegaTextStyles.caption.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.bold,
                 ),
               ),
-            ),
+              Padding(
+                padding: (action == null
+                        ? const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12)
+                        : const EdgeInsets.fromLTRB(16, 4, 4, 4)) +
+                    const EdgeInsets.all(SegaSpacing.borderDefault),
+                child: Row(
+                  children: [
+                    Expanded(child: IgnorePointer(child: message)),
+                    if (action != null)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(64, 48),
+                        ),
+                        onPressed: () {
+                          AppToast.dismiss();
+                          action.onPressed();
+                        },
+                        child: Text(action.label),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),

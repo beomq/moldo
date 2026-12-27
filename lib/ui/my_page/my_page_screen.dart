@@ -133,6 +133,14 @@ class _MyPageScreenState extends State<MyPageScreen> {
     super.dispose();
   }
 
+  /// 안내는 화면보다 오래 남을 수 있어, 화면이 없어져도 기록은 되살린다.
+  Future<void> _undoDelete(Future<DeletedStudy?> deletion) async {
+    final deleted = await deletion;
+    if (deleted == null) return;
+    await model.restoreItem(deleted);
+    if (mounted) setState(() {});
+  }
+
   Duration _getTotalStudyTime(List<StudyData> list) {
     Duration total = Duration.zero;
     for (var item in list) {
@@ -515,12 +523,19 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                   // 순번은 삭제할 때마다 바뀌므로, 바뀌지 않는 상자의 키를 쓴다.
                                   key: ValueKey(studyData.key),
                                   onDismissed: (direction) {
-                                    model.deleteItem(studyData.key);
+                                    final deletion =
+                                        model.deleteItem(studyData.key);
                                     // 밀린 행을 목록에서 뺀다.
                                     setState(() {});
                                     AppToast.show(
-                                        context, 'main.delete_success'.tr(),
-                                        type: AppToastType.success);
+                                      context,
+                                      'main.delete_success'.tr(),
+                                      type: AppToastType.success,
+                                      action: (
+                                        label: 'main.delete_undo'.tr(),
+                                        onPressed: () => _undoDelete(deletion),
+                                      ),
+                                    );
                                   },
                                   background: Container(
                                     alignment: Alignment.centerRight,
