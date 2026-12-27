@@ -46,14 +46,18 @@ class MyPageViewModel {
     final record = box.get(key);
     if (record == null) return null;
     // 타이머는 그날의 첫 기록에 세션을 합치므로, 정산 요약은 그 기록의 것이다.
+    // 목표가 없는 집중은 목표가 없는 기록끼리 합친다.
     final ownsSummaries = identical(
-        box.values.firstWhere((item) => item.date == record.date), record);
+        box.values.firstWhere((item) =>
+            item.date == record.date && item.hasGoal == record.hasGoal),
+        record);
     // 화면이 바로 다시 그려지도록 두 삭제를 기다림 없이 함께 시작한다.
     final (_, summaries) = await (
       box.delete(key),
       ownsSummaries && Hive.isBoxOpen('settings_$uid')
           ? sessionHistoryStore.removeDay(
-              Hive.box<dynamic>('settings_$uid'), record.date)
+              Hive.box<dynamic>('settings_$uid'), record.date,
+              hasGoal: record.hasGoal)
           : Future.value(const <String, dynamic>{}),
     ).wait;
     IosHomeWidgetService.requestSyncForUser(

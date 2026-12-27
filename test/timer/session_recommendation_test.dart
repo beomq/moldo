@@ -71,6 +71,23 @@ void main() {
     expect(recommendation.focusSeconds, 25 * 60);
   });
 
+  test('15분보다 짧은 모임은 모이는 날에도 추천하지 않는다', () {
+    for (final seconds in const [0, 600, 899]) {
+      final shortGroup = groupGoal.copyWith(targetSeconds: seconds);
+      SessionRecommendation recommend(List<SessionGoal> goals) =>
+          recommendSession(
+            goals: goals,
+            savedGoalId: shortGroup.id,
+            focusedSecondsByGoal: const {},
+            scheduledGroupIds: const {'g1'},
+            recentSessionSeconds: const [],
+          );
+
+      expect(recommend([defaultGoal, shortGroup]).goalId, 'default');
+      expect(recommend([shortGroup]).goalId, isNull);
+    }
+  });
+
   test('모든 저장 목표를 완료했으면 목표를 추천하지 않는다', () {
     final recommendation = recommendSession(
       goals: const [defaultGoal, weeklyGoal, groupGoal],

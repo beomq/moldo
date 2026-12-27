@@ -489,6 +489,30 @@ void main() {
       expect(platform.values['nickname'], '새 이름');
     });
 
+    test('goal progress excludes focus without a goal but totals keep it',
+        () async {
+      final studies = await _createUser('user-1', nickname: '사용자');
+      await studies.add(_study('2026-09-12', const Duration(minutes: 50)));
+      await studies.add(
+        _study('2026-09-12', const Duration(minutes: 10))
+          ..targetedStudyTime = Duration.zero.toString(),
+      );
+
+      await IosHomeWidgetService.setActiveUser(
+        uid: 'user-1',
+        fallbackNickname: '사용자',
+        renderAvatar: false,
+      );
+
+      final days =
+          jsonDecode(platform.values['recent_days']! as String) as List;
+      expect(days.last, {
+        'date': '2026-09-12',
+        'focusedSeconds': 3600,
+        'goalFocusedSeconds': 3000,
+      });
+    });
+
     test('single study deletion requests a refreshed snapshot', () async {
       final studies = await _createUser('user-1', nickname: '사용자');
       await studies.add(_study(

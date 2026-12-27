@@ -723,7 +723,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
         final routine =
             WeeklyRoutine.fromMap(Map<String, dynamic>.from(routineMap));
         if (hasReachedGoal(
-          focused: todayAccumulated,
+          focused: await getGoalFocusForDay(rewardDay),
           targetSeconds: routine.targetMinutes * 60,
         )) {
           final updatedRoutine = routine.copyWith(
@@ -830,13 +830,22 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<Duration> getStudyDurationForDay(String day) async {
     await Hive.openBox<StudyData>(getUserUid());
-    return _savedFocus(day);
+    return _savedFocus((item) => item.date == day);
   }
 
-  Duration _savedFocus(String day) {
+  /// 그날 목표를 두고 집중한 시간. 목표가 없는 집중은 달성률에 넣지 않는다.
+  Future<Duration> getGoalFocusForDay(String day) async {
+    await Hive.openBox<StudyData>(getUserUid());
+    return _savedGoalFocus(day);
+  }
+
+  Duration _savedGoalFocus(String day) =>
+      _savedFocus((item) => item.date == day && item.hasGoal);
+
+  Duration _savedFocus(bool Function(StudyData item) test) {
     final uid = getUserUid();
     if (!Hive.isBoxOpen(uid)) return Duration.zero;
-    return Hive.box<StudyData>(uid).values.where((it) => it.date == day).fold(
+    return Hive.box<StudyData>(uid).values.where(test).fold(
           Duration.zero,
           (sum, item) => sum + stringToDuration(item.totalStudyTime),
         );
@@ -849,7 +858,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     if (effectiveTargetGoalSeconds <= 0) return false;
     final accumulatedSeconds = accumulatedFocusSecondsForGoal(
       isOneTime: activeSessionGoalIsOneTime,
-      todaySavedSeconds: _savedFocus(goalDay).inSeconds,
+      todaySavedSeconds: _savedGoalFocus(goalDay).inSeconds,
       currentSessionSeconds: sessionFocus.inSeconds,
     );
     return accumulatedSeconds >= effectiveTargetGoalSeconds;
@@ -915,7 +924,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     if (effectiveTargetGoalSeconds <= 0) return 0;
     final focused = accumulatedFocusSecondsForGoal(
       isOneTime: activeSessionGoalIsOneTime,
-      todaySavedSeconds: _savedFocus(goalDay).inSeconds,
+      todaySavedSeconds: _savedGoalFocus(goalDay).inSeconds,
       currentSessionSeconds: (getTotalStudyTime() + elapsedStudyTime).inSeconds,
     );
     return focused / effectiveTargetGoalSeconds * 100;
@@ -1130,14 +1139,16 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     required String settlementId,
   }) async {
     final settingsBox = await Hive.openBox('settings_${getUserUid()}');
-    final projectionKey = 'study_projection_v1_$settlementId';
+    final projectionKey = '$studyProjectionKeyPrefix$settlementId';
     final storedProjection = settingsBox.get(projectionKey);
     if (storedProjection is Map && storedProjection['committed'] == true) {
       return;
     }
     final box = await Hive.openBox<StudyData>(getUserUid());
-    final existingData = box.values.where((item) => item.date == data.date);
-    final oldData = existingData.firstOrNull;
+    // 목표가 없는 집중을 섞으면 그날의 목표나 달성률이 틀어지므로 따로 합친다.
+    final oldData = box.values
+        .where((item) => item.date == data.date && item.hasGoal == data.hasGoal)
+        .firstOrNull;
     final oldDataKey = oldData == null
         ? null
         : box.keyAt(box.values.toList().indexOf(oldData));
@@ -1194,7 +1205,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     });
     final projectionKeys = settingsBox.keys
         .whereType<String>()
-        .where((key) => key.startsWith('study_projection_v1_'))
+        .where((key) => key.startsWith(studyProjectionKeyPrefix))
         .toList()
       ..sort();
     final expiredProjectionCount =

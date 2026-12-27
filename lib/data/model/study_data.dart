@@ -1,4 +1,6 @@
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
+import 'package:moldo/timer/timer_engine.dart';
+
 part 'study_data.g.dart';
 
 @HiveType(typeId: 0)
@@ -29,4 +31,7 @@ class StudyData extends HiveObject {
     required this.studyAndBreakTime,
     this.focusScore,
   });
+
+  /// 목표가 없는 집중은 시간으로만 세고 달성률에는 넣지 않는다.
+  bool get hasGoal => TimerEngine.hasTarget(targetedStudyTime);
 }

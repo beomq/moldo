@@ -78,14 +78,22 @@ String homeWidgetExpressionAsset(int level, HomeWidgetMood mood) {
 
 @immutable
 class IosHomeWidgetDay {
-  const IosHomeWidgetDay({required this.date, required this.focusedSeconds});
+  const IosHomeWidgetDay({
+    required this.date,
+    required this.focusedSeconds,
+    required this.goalFocusedSeconds,
+  });
 
   final String date;
   final int focusedSeconds;
 
+  /// 목표 진행에 쓰는 시간. 목표가 없는 집중은 빠진다.
+  final int goalFocusedSeconds;
+
   Map<String, Object> toJson() => {
         'date': date,
         'focusedSeconds': focusedSeconds,
+        'goalFocusedSeconds': goalFocusedSeconds,
       };
 }
 
@@ -112,6 +120,7 @@ class IosHomeWidgetSnapshot {
     final today = DateTime(now.year, now.month, now.day);
     final firstDay = DateTime(now.year, now.month, now.day - 6);
     final focusByDay = <String, Duration>{};
+    final goalFocusByDay = <String, Duration>{};
     for (final study in studies) {
       final day = DateTime.tryParse(study.date);
       final focused = tryParseStudyDuration(study.totalStudyTime);
@@ -121,7 +130,11 @@ class IosHomeWidgetSnapshot {
         continue;
       }
       final key = _dayKey(normalizedDay);
+      // 자유 집중은 전체 시간에만 더한다. 두 합계 모두 하루치씩 초로 바꾼다.
       focusByDay[key] = (focusByDay[key] ?? Duration.zero) + focused;
+      if (study.hasGoal) {
+        goalFocusByDay[key] = (goalFocusByDay[key] ?? Duration.zero) + focused;
+      }
     }
     final days = List<IosHomeWidgetDay>.generate(7, (index) {
       final date = DateTime(now.year, now.month, now.day - 6 + index);
@@ -129,6 +142,7 @@ class IosHomeWidgetSnapshot {
       return IosHomeWidgetDay(
         date: key,
         focusedSeconds: focusByDay[key]?.inSeconds ?? 0,
+        goalFocusedSeconds: goalFocusByDay[key]?.inSeconds ?? 0,
       );
     }, growable: false);
     final normalizedNickname = nickname.trim();

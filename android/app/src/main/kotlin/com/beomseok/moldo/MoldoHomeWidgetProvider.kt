@@ -35,16 +35,22 @@ internal object HomeWidgetMoodResolver {
     }
 }
 
-internal data class HomeWidgetDay(val date: LocalDate, val focusedSeconds: Int)
+internal data class HomeWidgetDay(
+    val date: LocalDate,
+    val focusedSeconds: Int,
+    val goalFocusedSeconds: Int,
+)
 
 internal data class HomeWidgetDaySnapshot(val recentDays: List<HomeWidgetDay>) {
     val todayFocusedSeconds: Int get() = recentDays.last().focusedSeconds
+    val todayGoalFocusedSeconds: Int get() = recentDays.last().goalFocusedSeconds
 }
 
 internal object HomeWidgetDayResolver {
     fun resolve(json: String, today: LocalDate = LocalDate.now()): HomeWidgetDaySnapshot {
         val firstDay = today.minusDays(6)
         val focusedByDay = mutableMapOf<LocalDate, Int>()
+        val goalFocusedByDay = mutableMapOf<LocalDate, Int>()
         runCatching { JSONArray(json) }.getOrNull()?.let { records ->
             for (index in 0 until records.length()) {
                 val record = records.optJSONObject(index) ?: continue
@@ -53,12 +59,15 @@ internal object HomeWidgetDayResolver {
                 val focused = record.optInt("focusedSeconds", -1)
                 if (date.isBefore(firstDay) || date.isAfter(today) || focused < 0) continue
                 focusedByDay[date] = (focusedByDay[date] ?: 0) + focused
+                // 앱을 갱신하기 전에 저장된 값에는 goalFocusedSeconds가 없다.
+                goalFocusedByDay[date] = (goalFocusedByDay[date] ?: 0) +
+                    record.optInt("goalFocusedSeconds", focused)
             }
         }
         return HomeWidgetDaySnapshot(
             List(7) { offset ->
                 val date = firstDay.plusDays(offset.toLong())
-                HomeWidgetDay(date, focusedByDay[date] ?: 0)
+                HomeWidgetDay(date, focusedByDay[date] ?: 0, goalFocusedByDay[date] ?: 0)
             },
         )
     }
@@ -158,7 +167,7 @@ class MoldoHomeWidgetProvider : HomeWidgetProvider() {
                             ?: "몰두 사용자",
                     )
                     val goal = data.getInt("goal_seconds", 0)
-                    val percent = if (goal > 0) ((focused.toDouble() / goal) * 100)
+                    val percent = if (goal > 0) ((daySnapshot.todayGoalFocusedSeconds.toDouble() / goal) * 100)
                         .toInt().coerceIn(0, 100) else 0
                     views.setProgressBar(R.id.widget_goal_progress, 100, percent, false)
                     views.setTextViewText(

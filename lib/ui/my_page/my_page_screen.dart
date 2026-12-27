@@ -5,6 +5,7 @@ import 'package:moldo/data/model/weekly_routine.dart';
 import 'package:moldo/ui/my_page/my_page_view_model.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/ui/settings/settings_screen.dart';
+import 'package:moldo/ui/timer/goal_target_label.dart';
 import 'package:moldo/ui/widget/app_scaffold.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/garden/garden_engine.dart';
@@ -217,9 +218,13 @@ class _MyPageScreenState extends State<MyPageScreen> {
         final allData = box.values.toList();
         final totalStudy = _getTotalStudyTime(allData);
         final totalTarget = _getTotalTargetedStudyTime(allData);
+        final goalStudy =
+            _getTotalStudyTime(allData.where((item) => item.hasGoal).toList());
         final totalAchievement = totalTarget.inSeconds > 0
-            ? (totalStudy.inSeconds / totalTarget.inSeconds * 100)
+            ? (goalStudy.inSeconds / totalTarget.inSeconds * 100)
             : 0.0;
+        // 목표가 없는 집중은 따로 남아 하루에 기록이 둘일 수 있다.
+        final focusDays = allData.map((item) => item.date).toSet().length;
 
         final settledSessions = _getSettledSessions();
         final analysis = model.getGoldilocksAnalysis(allData);
@@ -327,12 +332,12 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     totalAchievement.isNaN
                         ? '0%'
                         : '${totalAchievement.toStringAsFixed(1)}%',
-                    '${allData.length}${'main.days_unit'.tr()}',
+                    '$focusDays${'main.days_unit'.tr()}',
                   ],
                   c,
                 ),
               ),
-              _buildRoadmapSection(allData, roadmap, c),
+              _buildRoadmapSection(focusDays, roadmap, c),
               _buildStampBoard(allData, roadmap, c),
             ],
             secondary: [
@@ -592,7 +597,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                         ],
                                       ),
                                       subtitle: Text(
-                                        '${'main.achievement_rate'.tr()}: ${achievementRate.toStringAsFixed(1)}% | ${'main.focus_title'.tr()}: ${model.formatTime(studyData.totalStudyTime)}',
+                                        '${studyData.hasGoal ? '${'main.achievement_rate'.tr()}: ${achievementRate.toStringAsFixed(1)}% | ' : ''}${'main.focus_title'.tr()}: ${model.formatTime(studyData.totalStudyTime)}',
                                         style: SegaTextStyles.caption
                                             .copyWith(color: c.bodySubtle),
                                       ),
@@ -610,8 +615,11 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                             children: [
                                               _buildDetailRow(
                                                   'main.detail_target'.tr(),
-                                                  model.formatTime(studyData
-                                                      .targetedStudyTime),
+                                                  studyData.hasGoal
+                                                      ? model.formatTime(
+                                                          studyData
+                                                              .targetedStudyTime)
+                                                      : goalTargetLabel(0),
                                                   c),
                                               _buildDetailRow(
                                                   'main.detail_actual'.tr(),
@@ -927,8 +935,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
     );
   }
 
-  Widget _buildRoadmapSection(List<StudyData> allData,
-      Map<String, dynamic> roadmap, SegaColorTokens c) {
+  Widget _buildRoadmapSection(
+      int focusDays, Map<String, dynamic> roadmap, SegaColorTokens c) {
     final int level = roadmap['level'] as int;
     final String levelName = roadmap['levelName'] as String;
     final int currentExp = roadmap['currentExp'] as int;
@@ -1012,7 +1020,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 ),
               ),
               Text(
-                '${'main.accumulated_focus_days'.tr()}${allData.length}${'main.days_unit'.tr()}',
+                '${'main.accumulated_focus_days'.tr()}$focusDays${'main.days_unit'.tr()}',
                 style: SegaTextStyles.caption.copyWith(
                   color: c.bodySubtle,
                 ),

@@ -173,6 +173,49 @@ void main() {
       expect(second.result.totalFocusPoints, 150);
     });
 
+    test('15분보다 짧은 모임은 젬 없이 출석과 EXP만 남긴다', () {
+      RewardSettlementOutcome settle(
+        List<GoalRewardInput> goals, {
+        RewardLedgerState state = const RewardLedgerState(),
+        String id = 'short',
+      }) =>
+          RewardEngine.settle(
+            input: RewardSettlementInput(
+              rewardDay: '2026-09-03',
+              settlementId: id,
+              cumulativeUserFocusSeconds: 1800,
+              goals: goals,
+              legacyLevel: 1,
+              legacyExp: 0,
+            ),
+            state: state,
+          );
+      GoalRewardInput group(int target, int focused) => GoalRewardInput(
+            identity: 'group:g1',
+            targetSeconds: target,
+            focusedSeconds: focused,
+            attendanceGroupId: 'g1',
+          );
+
+      for (final target in const [0, 600]) {
+        final first = settle([group(target, 600)]);
+        expect(first.result.earnedGems, 0);
+        expect(first.state.gemEntitlements, isEmpty);
+        expect(first.result.newAttendanceGroupIds, ['g1']);
+        expect(first.result.earnedExp, 30);
+        expect(first.result.earnedFocusPoints, 30);
+
+        final again =
+            settle([group(target, 1200)], state: first.state, id: 'again');
+        expect(again.result.newAttendanceGroupIds, isEmpty);
+
+        final together = settle([defaultGoal, group(target, 600)]);
+        expect(together.result.earnedGems, 30);
+        expect(together.result.newAttendanceGroupIds, ['g1']);
+      }
+      expect(settle([group(600, 599)]).result.newAttendanceGroupIds, isEmpty);
+    });
+
     test('같은 정산 ID는 원장과 잔액을 다시 증가시키지 않는다', () {
       const input = RewardSettlementInput(
         rewardDay: '2026-09-03',
