@@ -33,6 +33,15 @@ void main() {
       expect(TimerEngine.durationToString(duration), input);
     });
 
+    test('여섯 자리 소수 초를 그대로 읽고 짧은 옛 형식도 지원한다', () {
+      expect(TimerEngine.stringToDuration('0:00:00.000001'),
+          const Duration(microseconds: 1));
+      for (final input in ['0:14:59.500000', '14:59.500', '899.500']) {
+        expect(TimerEngine.stringToDuration(input),
+            const Duration(minutes: 14, seconds: 59, milliseconds: 500));
+      }
+    });
+
     test('ceilToWholeSecond는 첫 틱에서 2초가 빠져 보이지 않게 올림한다', () {
       expect(
         TimerEngine.ceilToWholeSecond(

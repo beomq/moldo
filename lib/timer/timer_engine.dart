@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:moldo/core/utils/duration_formatter.dart';
+
 /// 순수 Dart 타이머 엔진.
 /// Flutter 의존성 없이 타이머 상태 전이 및 보상 계산을 담당합니다.
 class TimerEngine {
@@ -53,30 +55,17 @@ class TimerEngine {
     return '${twoDigits(duration.inHours)}:$twoDigitMinutes:$twoDigitSeconds.$threeDigitMs';
   }
 
-  /// HH:MM:SS.mmm 문자열 → Duration
+  /// 저장된 기록은 위젯·모임과 같은 단위로 읽고, 예전의 분:초와 초도 받는다.
   static Duration stringToDuration(String input) {
-    final parts = input.split('.');
-    var milliseconds = 0;
-    if (parts.length > 1) milliseconds = int.parse(parts[1]);
-    final timeParts = parts[0].split(':');
-    var hours = 0, minutes = 0, seconds = 0;
+    final duration = tryParseStudyDuration(input);
+    if (duration != null) return duration;
 
-    if (timeParts.length == 3) {
-      hours = int.parse(timeParts[0]);
-      minutes = int.parse(timeParts[1]);
-      seconds = int.parse(timeParts[2]);
-    } else if (timeParts.length == 2) {
-      minutes = int.parse(timeParts[0]);
-      seconds = int.parse(timeParts[1]);
-    } else if (timeParts.length == 1) {
-      seconds = int.parse(timeParts[0]);
-    }
-
+    final parts = input.split(':');
+    final seconds = double.parse(parts.last);
     return Duration(
-      hours: hours,
-      minutes: minutes,
-      seconds: seconds,
-      milliseconds: milliseconds,
+      hours: parts.length == 3 ? int.parse(parts.first) : 0,
+      minutes: parts.length >= 2 ? int.parse(parts[parts.length - 2]) : 0,
+      microseconds: (seconds * Duration.microsecondsPerSecond).round(),
     );
   }
 }

@@ -141,6 +141,31 @@ void main() {
     });
   });
 
+  test('여섯 자리 소수 초가 있는 기록에 1분을 정산해도 15분만 인정한다', () async {
+    final studies = Hive.box<StudyData>(_uid);
+    await studies.add(StudyData(
+      date: '2026-12-22',
+      totalStudyTime: '0:14:59.500000',
+      targetedStudyTime: '0:15:00.000000',
+      totalBreakTime: '0:00:10.250000',
+      studyAndBreakTime: const [],
+    ));
+    run((pass) {
+      timer.startStudy();
+      pass(const Duration(minutes: 1));
+      timer.pause();
+    });
+    final result = await timer.finishSession(
+      settlementId: 'fraction',
+      rewardDay: '2026-12-22',
+      goals: const [],
+    );
+    expect(studies.values.single.totalStudyTime, '00:15:59.500');
+    expect(studies.values.single.totalBreakTime, '00:00:10.250');
+    expect(result.earnedFocusPoints, 15);
+    expect(result.earnedExp, 15);
+  });
+
   test('목표를 채워 두 번 끝내도 하루 상세에 집중과 휴식이 두 쌍 남는다', () async {
     for (var i = 0; i < 2; i++) {
       timer.initialize(targetStudy: _focus, minBreak: _rest, maxBreak: _rest);

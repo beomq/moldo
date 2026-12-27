@@ -3,12 +3,12 @@ import 'package:moldo/data/model/study_data.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
-import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/session_history.dart';
 import 'package:moldo/timer/streak.dart';
+import 'package:moldo/timer/timer_engine.dart';
 
 /// 지운 기록을 그대로 되살리는 데 필요한 것.
 typedef DeletedStudy = ({
@@ -150,16 +150,8 @@ class MyPageViewModel {
     return '$hours$minutes$seconds'.trim();
   }
 
-  Duration stringToDuration(String durationString) {
-    final duration = tryParseStudyDuration(durationString);
-    if (duration != null) return duration;
-
-    List<String> parts = durationString.split(':');
-    int hours = int.parse(parts[0]);
-    int minutes = int.parse(parts[1]);
-    int seconds = int.parse(parts[2].split('.')[0]);
-    return Duration(hours: hours, minutes: minutes, seconds: seconds);
-  }
+  Duration stringToDuration(String durationString) =>
+      TimerEngine.stringToDuration(durationString);
 
   Map<String, dynamic> getGoldilocksAnalysis(List<StudyData> list) {
     if (list.isEmpty) {
