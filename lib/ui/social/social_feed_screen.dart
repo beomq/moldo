@@ -1903,6 +1903,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
         children: [
           Text(group.description,
               style: TextStyle(color: _c.bodySubtle, fontSize: 11.5)),
+          if (group.focusSchedules.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              '고정 집중 시간대 '
+              '${group.meetDays.isEmpty ? '매일' : _weekdayBadge(group.meetDays)} '
+              '${group.focusSchedules.join(', ')}',
+              style: TextStyle(color: _c.body, fontSize: 11.5),
+            ),
+          ],
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
