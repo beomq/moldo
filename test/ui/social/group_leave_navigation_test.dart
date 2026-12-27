@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
@@ -132,6 +133,87 @@ void main() {
       find.descendant(of: dialog, matching: find.text('함께하는 사람')),
       findsOneWidget,
     );
+  });
+
+  group('모임 요약의 고정 집중 시간대', () {
+    Future<void> openGroup(
+      WidgetTester tester, {
+      required List<int> meetDays,
+      required List<String> focusSchedules,
+    }) async {
+      final group = MoldoGroup(
+        groupId: 'group-1',
+        groupName: '테스트 모임',
+        description: '함께 집중해요',
+        category: '기타',
+        isApprovalRequired: false,
+        inviteCode: 'ABC123',
+        creatorUid: 'owner',
+        members: const ['owner', 'me'],
+        waitingMembers: const [],
+        guestbook: const [],
+        createdAt: DateTime(2026, 9, 12),
+        meetDays: meetDays,
+        focusSchedules: focusSchedules,
+      );
+      await tester.pumpWidget(MaterialApp(
+        home: GroupDetailBoardScreen(
+          groupId: group.groupId,
+          socialService: _GroupService(group),
+          myUid: 'me',
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('방장이 아닌 멤버도 정한 요일과 시각을 본다', (tester) async {
+      await openGroup(tester,
+          meetDays: [1, 3, 5], focusSchedules: ['07:00', '21:00']);
+
+      expect(find.text('고정 집중 시간대 월·수·금 07:00, 21:00'), findsOneWidget);
+    });
+
+    testWidgets('모이는 날이 아니어도 보인다', (tester) async {
+      // 이틀 뒤 요일이라 테스트 중에 자정을 넘겨도 모이는 날이 되지 않는다.
+      final otherDay = (DateTime.now().weekday + 1) % 7 + 1;
+      await openGroup(tester, meetDays: [otherDay], focusSchedules: ['07:00']);
+
+      expect(find.text('오늘 출석'), findsNothing);
+      expect(find.textContaining('고정 집중 시간대'), findsOneWidget);
+    });
+
+    testWidgets('요일을 고르지 않은 모임은 매일로 보인다', (tester) async {
+      await openGroup(tester, meetDays: [], focusSchedules: ['07:00']);
+
+      expect(find.text('고정 집중 시간대 매일 07:00'), findsOneWidget);
+    });
+
+    testWidgets('시간대를 정하지 않은 모임에는 보이지 않는다', (tester) async {
+      await openGroup(tester, meetDays: [1, 3, 5], focusSchedules: []);
+
+      expect(find.text('함께 집중해요'), findsOneWidget);
+      expect(find.textContaining('고정 집중 시간대'), findsNothing);
+    });
+
+    testWidgets('좁은 화면에서도 시각 24개가 잘리지 않고 모두 보인다', (tester) async {
+      tester.view.physicalSize = const Size(320, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final times = [
+        for (var hour = 0; hour < 24; hour++)
+          '${hour.toString().padLeft(2, '0')}:00',
+      ];
+      await openGroup(tester, meetDays: [1, 3, 5], focusSchedules: times);
+
+      final line = find.text('고정 집중 시간대 월·수·금 ${times.join(', ')}');
+      expect(line, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: line, matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(tester.getRect(line).right, lessThanOrEqualTo(320));
+      expect(tester.takeException(), isNull);
+    });
   });
 
   for (final isOwner in [false, true]) {
