@@ -83,9 +83,10 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   List<Duration> studyAndBreakTime = [];
 
-  // 벽시계 기준 타이머. 진행 중인 페이즈의 종료 시각만 기억하고 남은 시간은
-  // 매번 (종료 시각 - 지금)으로 계산해, 앱이 멈춰 있던 시간도 정확히 반영한다.
+  // 마감과 현재 시각의 차이로 앱이 멈춰 있던 시간까지 반영한다.
   DateTime? _phaseDeadline;
+  DateTime? get phaseDeadline => _phaseDeadline;
+  late DateTime _lastCountedAt;
   Duration _phaseBaseElapsed = Duration.zero;
   Duration _phaseBaseRemaining = Duration.zero;
   // 집중이 끝나면 이어질 휴식. 화면이 꺼져 있어도 휴식 종료를 예약할 수 있도록
@@ -376,7 +377,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     _phaseBaseElapsed = elapsed;
     // 마감은 멈출 때 남은 시간 그대로, 표시와 기록은 기존 정수 초 기준이다.
     _phaseBaseRemaining = TimerEngine.ceilToWholeSecond(remaining);
-    _phaseDeadline = _now().add(remaining);
+    _lastCountedAt = _now();
+    _phaseDeadline = _lastCountedAt.add(remaining);
     _applyRemaining(_phaseBaseRemaining);
     _showLiveActivity();
     _scheduleTick();
@@ -402,10 +404,15 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   Duration _remaining() => TimerEngine.ceilToWholeSecond(_exactRemaining());
 
   Duration _exactRemaining() {
-    final remaining = _phaseDeadline!.difference(_now());
-    if (remaining.isNegative) return Duration.zero;
-    // 기기 시계를 뒤로 돌려도 남은 시간이 처음보다 늘지는 않는다.
-    return remaining > _phaseBaseRemaining ? _phaseBaseRemaining : remaining;
+    final now = _now();
+    // 기기 시계가 마지막으로 센 때보다 이르면 마감도 그만큼 앞당긴다.
+    // 남은 시간만 제한하면 시계가 따라잡기 전까지 타이머가 멎는다.
+    if (now.isBefore(_lastCountedAt)) {
+      _phaseDeadline = _phaseDeadline!.subtract(_lastCountedAt.difference(now));
+    }
+    _lastCountedAt = now;
+    final remaining = _phaseDeadline!.difference(now);
+    return remaining.isNegative ? Duration.zero : remaining;
   }
 
   /// 남은 시간이 정수 초가 되는 순간에 깨어나 표시와 종료가 늦지 않게 한다.
@@ -421,9 +428,11 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _onTick() {
+    final deadline = _phaseDeadline;
     final remaining = _remaining();
     if (remaining > Duration.zero) {
       _applyRemaining(remaining);
+      if (_phaseDeadline != deadline) _showLiveActivity();
       _scheduleTick();
       secondTicks.value++;
     } else if (currentPhase == TimerPhase.focusing) {
@@ -928,6 +937,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final isFocusing = currentPhase == TimerPhase.focusing;
     _phaseBaseElapsed = isFocusing ? elapsedStudyTime : elapsedBreakTime;
     _phaseBaseRemaining = isFocusing ? time : breakTime;
+    _lastCountedAt = snapshot.savedAt;
     _phaseDeadline = deadline;
     _catchUp(isRestoring: true);
     notifyListeners();
@@ -1062,7 +1072,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     if (next.deadline != null) {
       _applyRemaining(_remaining());
       _scheduleTick();
-      if (focusEnded || isRestoring) _showLiveActivity();
+      if (_phaseDeadline != deadline || isRestoring) _showLiveActivity();
       return;
     }
     _timer?.cancel();

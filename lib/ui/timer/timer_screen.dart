@@ -86,6 +86,7 @@ class _TimerScreenState extends State<TimerScreen> {
   bool _isRecoveringSession = true;
   String? _lastSnapshotPhase;
   int _lastSnapshotMinute = -1;
+  DateTime? _lastSnapshotDeadline;
   int _snapshotGeneration = 0;
   String _recommendedGoalId = 'default';
   int _recommendedFocusSeconds = 25 * 60;
@@ -164,10 +165,12 @@ class _TimerScreenState extends State<TimerScreen> {
     final minute = _viewModel.elapsedStudyTime.inMinutes;
     if (!force &&
         _lastSnapshotPhase == phase &&
+        _lastSnapshotDeadline == _viewModel.phaseDeadline &&
         _lastSnapshotMinute == minute) {
       return;
     }
     _lastSnapshotPhase = phase;
+    _lastSnapshotDeadline = _viewModel.phaseDeadline;
     _lastSnapshotMinute = minute;
     final userId = currentUserUid;
     final snapshot = ActiveSessionSnapshot(

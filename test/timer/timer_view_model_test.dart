@@ -323,6 +323,90 @@ void main() {
       expect(timer.currentPhase, TimerPhase.idle);
     });
 
+    test('시간대가 바뀌어도 같은 순간이면 남은 시간과 마감은 그대로다', () {
+      timer.startStudy();
+      lock();
+      now = now.add(const Duration(minutes: 10));
+      unlock();
+      final end = timer.snapshot().deadline!;
+      lock();
+      now = now.toUtc();
+      unlock();
+      expect(timer.elapsedStudyTime, const Duration(minutes: 10));
+      expect(timer.phaseRemaining, const Duration(minutes: 15));
+      expect(timer.snapshot().deadline!.isAtSameMomentAs(end), isTrue);
+    });
+
+    test('잠금 중 시계가 뒤로 가면 직전 집중부터 남은 만큼 이어 간다', () {
+      run((pass) {
+        timer.startStudy();
+        lock();
+        now = now.add(const Duration(minutes: 10));
+        unlock();
+        expect(timer.elapsedStudyTime, const Duration(minutes: 10));
+        lock();
+        now = now.subtract(const Duration(hours: 1));
+        unlock();
+        expect(timer.elapsedStudyTime, const Duration(minutes: 10));
+        expect(timer.phaseRemaining, const Duration(minutes: 15));
+        expect(timer.snapshot().deadline, now.add(const Duration(minutes: 15)));
+        pass(const Duration(minutes: 15));
+        expect(timer.currentPhase, TimerPhase.breakReady);
+        expect(timer.getTotalStudyTime(), _focus);
+      });
+    });
+
+    test('잠금 중 시작된 휴식에서도 시계가 뒤로 가면 진행한 만큼 지킨다', () {
+      run((pass) {
+        timer.startStudy();
+        lock();
+        now = now.add(_focus + const Duration(minutes: 2));
+        unlock();
+        expect(timer.currentPhase, TimerPhase.breaking);
+        lock();
+        now = now.subtract(const Duration(hours: 1));
+        unlock();
+        expect(timer.elapsedBreakTime, const Duration(minutes: 2));
+        expect(timer.phaseRemaining, const Duration(minutes: 3));
+        pass(const Duration(minutes: 3));
+        expect(timer.getTotalBreakTime(), _rest);
+        expect(timer.getTotalStudyTime(), _focus);
+      });
+    });
+
+    test('잠금 직전의 소수 초도 시계 역행과 재개를 거쳐 유지한다', () {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(seconds: 65, milliseconds: 900));
+        lock();
+        now = now.subtract(const Duration(minutes: 3));
+        unlock();
+        timer.pause();
+        expect(timer.elapsedStudyTime, const Duration(seconds: 65));
+        timer.resume();
+        pass(const Duration(milliseconds: 100));
+        expect(timer.elapsedStudyTime, const Duration(seconds: 66));
+      });
+    });
+
+    test('화면이 켜진 채 시계가 뒤로 가도 정산할 집중은 줄지 않는다', () async {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(minutes: 10));
+        now = now.subtract(const Duration(hours: 1));
+        pass(const Duration(seconds: 1));
+        timer.pause();
+        expect(timer.elapsedStudyTime, const Duration(minutes: 10));
+      });
+      await timer.finishSession(
+        settlementId: 'clock-back',
+        rewardDay: '2026-12-22',
+        goals: const [],
+      );
+      expect(Hive.box<StudyData>(_uid).values.single.totalStudyTime,
+          const Duration(minutes: 10).toString());
+    });
+
     test('집중과 휴식의 종료 알림을 함께 예약한다', () async {
       run((pass) {
         timer.startStudy();
@@ -460,6 +544,26 @@ void main() {
       timer.startStudy();
 
       expect(shown.single, isNot(contains('breakEndTimeStamp')));
+    });
+
+    test('시계가 뒤로 간 뒤 잠금화면과 재실행도 새 마감을 쓴다', () async {
+      timer.startStudy();
+      timer.didChangeAppLifecycleState(AppLifecycleState.paused);
+      now = now.add(const Duration(minutes: 10));
+      timer.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      timer.didChangeAppLifecycleState(AppLifecycleState.paused);
+      now = now.subtract(const Duration(hours: 1));
+      timer.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      expect(shown.last['remainingSeconds'], 15 * 60);
+
+      final saved = TimerSnapshot.fromMap(timer.snapshot().toMap());
+      timer.dispose();
+      now = now.add(const Duration(minutes: 1));
+      timer = TimerViewModel(now: () => now);
+      await timer.ready;
+      timer.restore(saved);
+      expect(timer.elapsedStudyTime, const Duration(minutes: 11));
+      expect(timer.phaseRemaining, const Duration(minutes: 14));
     });
 
     test('실시간 알림을 끄면 띄우지 않는다', () async {
