@@ -15,13 +15,11 @@ class SessionStartResult {
     required this.choice,
     required this.goals,
     required this.config,
-    required this.rhythmFocusSeconds,
   });
 
   final SessionStartChoice choice;
   final List<SessionGoal> goals;
   final SessionConfig config;
-  final int rhythmFocusSeconds;
 }
 
 class SessionStartSheet extends StatefulWidget {
@@ -315,7 +313,6 @@ class _SessionStartSheetState extends State<SessionStartSheet> {
 
   void _submit() {
     var goals = widget.goals;
-    var focusSeconds = _focusSeconds;
     final selected = _selectedGoal;
     if (selected.type == SessionGoalType.direct) {
       final minutes = int.tryParse(_directMinutesController.text);
@@ -325,10 +322,9 @@ class _SessionStartSheetState extends State<SessionStartSheet> {
         });
         return;
       }
-      focusSeconds = minutes * 60;
       goals = widget.goals
           .map((goal) => goal.id == selected.id
-              ? goal.copyWith(targetSeconds: focusSeconds)
+              ? goal.copyWith(targetSeconds: minutes * 60)
               : goal)
           .toList(growable: false);
     }
@@ -342,9 +338,8 @@ class _SessionStartSheetState extends State<SessionStartSheet> {
           isOneTimeDirect: selected.type == SessionGoalType.direct,
         ),
         goals: goals,
-        rhythmFocusSeconds: _focusSeconds,
         config: widget.initialConfig.copyWith(
-          focusSeconds: focusSeconds,
+          focusSeconds: _focusSeconds,
           breakMin: _breakRange.start.round(),
           breakMax: _breakRange.end.round(),
           preset: 'custom',

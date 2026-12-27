@@ -74,8 +74,7 @@ class TimerScreen extends StatefulWidget {
 class _TimerScreenState extends State<TimerScreen> {
   late final TimerViewModel _viewModel;
   bool _isLastSocialFocusing = false;
-  // 마지막으로 알린 것이 휴식인지. 복구한 직후에는 알 수 없어 null이다.
-  bool? _isLastSocialResting = false;
+  TimerPhase? _lastSocialPhase;
   List<SessionGoal> _sessionGoals = const [];
   SessionStartChoice? _sessionChoice;
   SessionStartPlan? _activeSessionPlan;
@@ -228,7 +227,7 @@ class _TimerScreenState extends State<TimerScreen> {
     );
     // 목표를 적용할 때의 타이머는 아직 대기 상태라, 그 뒤부터 모임에 알린다.
     _isLastSocialFocusing = true;
-    _isLastSocialResting = null;
+    _lastSocialPhase = null;
     if (decision.action == RecoveryAction.resume) {
       _viewModel.restore(snapshot.timer);
       await _persistActiveSession(force: true);
@@ -495,25 +494,42 @@ class _TimerScreenState extends State<TimerScreen> {
     // 모임에는 집중과 휴식을 나눠 알린다. 잠금 중에 저절로 넘어간 휴식은 앱이
     // 깨어날 때 반영된다.
     final resting = _viewModel.currentStatus == StudyStatus.breakTime;
-    if (_isLastSocialFocusing && resting != _isLastSocialResting) {
-      _isLastSocialResting = resting;
+    // 직접 목표는 잠금 중 휴식을 통째로 지나 다음 집중을 기다리거나,
+    // 멈췄다 재개하면 집중/휴식 구분이 같아도 구간이나 시작 시각이 바뀐다.
+    final phase = _viewModel.activeSessionGoalIsOneTime && _viewModel.isPause
+        ? _viewModel.currentPhase
+        : resting
+            ? TimerPhase.breaking
+            : TimerPhase.focusing;
+    if (_isLastSocialFocusing && phase != _lastSocialPhase) {
+      _lastSocialPhase = phase;
+      final clock = _socialClock(resting: resting);
       unawaited(
         _uploadSocialState(
           isFocusing: !resting,
           category: '기타',
           timerState: resting ? 'breaking' : 'focusing',
-          targetDurationMinutes: resting
-              ? _viewModel.currentBreakDuration.inMinutes
-              : _viewModel.targetStudyTime.inMinutes,
-          // 이어 가는 타이머도 남은 시간이 맞게, 지난 만큼 앞선 때를 시작으로
-          // 보낸다.
-          currentSessionStartTime: DateTime.now().subtract(resting
-              ? _viewModel.currentBreakDuration - _viewModel.breakTime
-              : _viewModel.targetStudyTime - _viewModel.time),
+          targetDurationMinutes: clock.minutes,
+          currentSessionStartTime: clock.start,
           targetGroupIds: _activeSessionPlan?.targetGroupIds,
         ),
       );
     }
+  }
+
+  // 모임은 정수 분만 받는다. 직접 목표에서 먼저 쉬어 초가 남으면 분은
+  // 올리고 그 차이만큼 시작을 앞당겨 화면과 같은 시각에 끝나게 한다.
+  ({int minutes, DateTime start}) _socialClock({required bool resting}) {
+    final total =
+        resting ? _viewModel.currentBreakDuration : _viewModel.targetStudyTime;
+    final remaining = resting ? _viewModel.breakTime : _viewModel.time;
+    final shared = !resting && _viewModel.activeSessionGoalIsOneTime
+        ? Duration(minutes: (total.inSeconds + 59) ~/ 60)
+        : total;
+    return (
+      minutes: shared.inMinutes,
+      start: DateTime.now().subtract(shared - remaining),
+    );
   }
 
   Future<void> _uploadSocialState({
@@ -881,10 +897,7 @@ class _TimerScreenState extends State<TimerScreen> {
         goals: result.goals,
         choice: choice,
       );
-      await _viewModel.saveSessionConfig(
-        result.config,
-        rhythmFocusSeconds: result.rhythmFocusSeconds,
-      );
+      await _viewModel.saveSessionConfig(result.config);
       if (choice.shouldPersist) {
         final box = await Hive.openBox('settings_$currentUserUid');
         await box.put('last_session_start_choice_v1', choice.toMap());
@@ -1057,8 +1070,9 @@ class _TimerScreenState extends State<TimerScreen> {
         day: _activeRewardDay,
       );
       _isLastSocialFocusing = true;
-      _isLastSocialResting = false;
+      _lastSocialPhase = TimerPhase.focusing;
       _viewModel.startStudy();
+      final clock = _socialClock(resting: false);
       await _persistActiveSession(force: true);
       unawaited(
         _uploadSocialState(
@@ -1068,8 +1082,8 @@ class _TimerScreenState extends State<TimerScreen> {
           statusMessage:
               '${formatDurationShort(plan.primaryGoal.targetSeconds)} 목표로 집중 중',
           timerState: 'focusing',
-          targetDurationMinutes: _viewModel.targetStudyTime.inMinutes,
-          currentSessionStartTime: DateTime.now(),
+          targetDurationMinutes: clock.minutes,
+          currentSessionStartTime: clock.start,
           targetGroupIds: plan.targetGroupIds,
         ).onError((error, stackTrace) {
           debugPrint('[SessionStart] 소셜 상태 동기화 실패: $error');
