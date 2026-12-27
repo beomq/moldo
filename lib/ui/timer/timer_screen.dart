@@ -341,7 +341,7 @@ class _TimerScreenState extends State<TimerScreen> {
     );
     final today = DateTime.now();
     final dayKey = today.toIso8601String().substring(0, 10);
-    final todayFocus = await _viewModel.getStudyDurationForDay(dayKey);
+    final todayFocus = await _viewModel.getGoalFocusForDay(dayKey);
     final groupFocus = Map<String, int>.from(
       settingsBox.get('group_focus_seconds_$dayKey') as Map? ?? const {},
     );
@@ -563,24 +563,20 @@ class _TimerScreenState extends State<TimerScreen> {
         : context.tr('session_start.resting');
     final uid = currentUserUid;
 
+    // 목표가 없는 집중은 따로 남으므로 그날의 기록을 모두 더한다.
+    int focusMinutesOn(String day) => UserSession.studies.values
+        .where((item) => item.date == day)
+        .fold(
+          Duration.zero,
+          (sum, item) => sum + _viewModel.stringToDuration(item.totalStudyTime),
+        )
+        .inMinutes;
+
     // 오늘 누적 공부 분 구하기
     int todayFocusMinutes = 0;
     try {
       final todayStr = DateTime.now().toIso8601String().substring(0, 10);
-      final todayData = UserSession.studies.values.firstWhere(
-        (d) => d.date == todayStr,
-        orElse: () => StudyData(
-          date: todayStr,
-          totalStudyTime: '00:00:00',
-          targetedStudyTime: '00:00:00',
-          totalBreakTime: '00:00:00',
-          studyAndBreakTime: [],
-        ),
-      );
-      final parts = todayData.totalStudyTime.split(':');
-      final hours = int.tryParse(parts[0]) ?? 0;
-      final minutes = int.tryParse(parts[1]) ?? 0;
-      todayFocusMinutes = hours * 60 + minutes;
+      todayFocusMinutes = focusMinutesOn(todayStr);
     } catch (_) {}
 
     // 최근 7일 잔디 구하기
@@ -592,20 +588,7 @@ class _TimerScreenState extends State<TimerScreen> {
             .subtract(Duration(days: 6 - i))
             .toIso8601String()
             .substring(0, 10);
-        final dayData = UserSession.studies.values.firstWhere(
-          (d) => d.date == dateStr,
-          orElse: () => StudyData(
-            date: dateStr,
-            totalStudyTime: '00:00:00',
-            targetedStudyTime: '00:00:00',
-            totalBreakTime: '00:00:00',
-            studyAndBreakTime: [],
-          ),
-        );
-        final parts = dayData.totalStudyTime.split(':');
-        final hours = int.tryParse(parts[0]) ?? 0;
-        final minutes = int.tryParse(parts[1]) ?? 0;
-        final totalMin = hours * 60 + minutes;
+        final totalMin = focusMinutesOn(dateStr);
 
         int intensity = (totalMin / 30).floor();
         if (intensity > 4) intensity = 4;
@@ -1352,7 +1335,7 @@ class _TimerScreenState extends State<TimerScreen> {
           _snapshotGeneration != completionGeneration) {
         return;
       }
-      final savedToday = await _viewModel.getStudyDurationForDay(rewardDay);
+      final savedToday = await _viewModel.getGoalFocusForDay(rewardDay);
       if (_activeSettlementId != settlementId ||
           _snapshotGeneration != completionGeneration) {
         return;

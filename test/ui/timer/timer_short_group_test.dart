@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/app_localizations.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/theme/app_theme.dart';
+import 'package:moldo/core/user_session.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/moldo_group.dart';
@@ -238,12 +239,70 @@ void main() {
     await service.deleteGroup('free');
   }
 
+  Future<void> addRecordToday(int minutes, int targetMinutes) =>
+      Hive.box<StudyData>(uid).add(StudyData(
+        date: DateTime.now().toIso8601String().substring(0, 10),
+        totalStudyTime: Duration(minutes: minutes).toString(),
+        targetedStudyTime: Duration(minutes: targetMinutes).toString(),
+        totalBreakTime: Duration.zero.toString(),
+        studyAndBreakTime: const [],
+      ));
+
+  /// 목표가 있는 집중을 한 날에도 목표 없는 집중은 따로 남고 모임방 시간에는 더해진다.
+  Future<void> freeFocusAfterGoal(WidgetTester tester) async {
+    final service = await prepare(tester, {'free': 0});
+    await UserSession.open(uid);
+    await addRecordToday(50, 60);
+    var mates = <MateStatus>[];
+    final watch = service
+        .getGroupMembersStatusStream([uid]).listen((value) => mates = value);
+    await openTimer(tester);
+
+    await tap(tester, '목표 선택');
+    await tap(tester, '모임 free');
+    await tap(tester, '집중 시작');
+    await focusTenMinutes(tester);
+    await tap(tester, '중단');
+    await tap(tester, '타이머 종료');
+
+    expect(
+      Hive.box<StudyData>(uid).values.map((item) => item.targetedStudyTime),
+      ['1:00:00.000000', '0:00:00.000000'],
+    );
+    expect(mates.single.todayFocusMinutes, 60);
+    expect(mates.single.weeklyFocusMinutes?.last, 60);
+
+    await tap(tester, '확인');
+    await closeTimer(tester);
+    unawaited(watch.cancel());
+    await service.deleteGroup('free');
+  }
+
+  /// 먼저 한 목표 없는 60분은 기본 목표 2시간의 달성률에 들어가지 않는다.
+  Future<void> goalFocusAfterFree(WidgetTester tester) async {
+    await prepare(tester, {});
+    await addRecordToday(60, 0);
+    await openTimer(tester);
+
+    await tap(tester, '바로 시작');
+    await focusTenMinutes(tester);
+    expect(find.textContaining('목표 시간 달성도: 8.'), findsOneWidget);
+    await tap(tester, '중단');
+    await tap(tester, '타이머 종료');
+    expect(find.text('8%'), findsOneWidget);
+
+    await tap(tester, '확인');
+    await closeTimer(tester);
+  }
+
   // 세션 저장소의 대기열이 전역이라, 가짜 시간을 나누지 않게 한 테스트에서 잇는다.
   testWidgets('짧은 모임은 골라서 집중하면 시간과 출석만 남고 젬은 없다', (tester) async {
     await focusWithShortGroup(tester, id: 'free', seconds: 0);
     await focusWithShortGroup(tester, id: 'ten', seconds: 600);
     await resendAttendance(tester);
     await quickStartAfterShortGroup(tester);
+    await freeFocusAfterGoal(tester);
+    await goalFocusAfterFree(tester);
   });
 }
 

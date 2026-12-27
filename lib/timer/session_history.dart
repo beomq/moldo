@@ -1,7 +1,11 @@
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/timer/timer_engine.dart';
 
 bool isRecordableSession(Duration focused) =>
     focused >= const Duration(minutes: 1);
+
+/// 정산마다 공부 기록에 반영한 값을 남기는 키의 앞부분.
+const studyProjectionKeyPrefix = 'study_projection_v1_';
 
 class SettledSessionSummary {
   const SettledSessionSummary({
@@ -79,18 +83,32 @@ class SessionHistoryStore {
   Future<void> _tail = Future.value();
 
   /// 지운 요약을 상자의 키와 함께 돌려준다. 그대로 다시 넣으면 되살아난다.
+  ///
+  /// 목표가 있는 집중과 없는 집중은 기록이 따로라 [hasGoal]이 같은 요약만 지운다.
   Future<Map<String, dynamic>> removeDay(
     Box<dynamic> box,
-    String rewardDay,
-  ) async {
+    String rewardDay, {
+    required bool hasGoal,
+  }) async {
     final removed = <String, dynamic>{
       for (final key in box.keys.whereType<String>())
         if (key.startsWith(SettledSessionSummary.keyPrefix) &&
-            (box.get(key) as Map?)?['rewardDay'] == rewardDay)
+            (box.get(key) as Map?)?['rewardDay'] == rewardDay &&
+            _hasGoal(box, key) == hasGoal)
           key: box.get(key),
     };
     await box.deleteAll(removed.keys);
     return removed;
+  }
+
+  /// 요약에는 목표 시간이 없어, 같은 정산이 남긴 공부 기록에서 읽는다.
+  bool _hasGoal(Box<dynamic> box, String summaryKey) {
+    final id = summaryKey.substring(SettledSessionSummary.keyPrefix.length);
+    final projection = box.get('$studyProjectionKeyPrefix$id');
+    if (projection is! Map) return true;
+    return TimerEngine.hasTarget(
+      (projection['after'] as Map)['targetedStudyTime'] as String,
+    );
   }
 
   Future<SettledSessionSummary> saveIfAbsent(

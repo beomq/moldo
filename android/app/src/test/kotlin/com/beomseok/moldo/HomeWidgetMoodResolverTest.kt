@@ -100,6 +100,23 @@ class HomeWidgetMoodResolverTest {
             snapshot.recentDays.map { it.focusedSeconds })
     }
 
+    @Test
+    fun goalProgressUsesGoalFocusAndFallsBackToTotalForOlderSnapshots() {
+        val day = LocalDate.of(2026, 9, 13)
+        val current = HomeWidgetDayResolver.resolve(
+            """[{"date":"2026-09-13","focusedSeconds":3600,"goalFocusedSeconds":3000}]""",
+            day,
+        )
+        val older = HomeWidgetDayResolver.resolve(
+            """[{"date":"2026-09-13","focusedSeconds":3600}]""",
+            day,
+        )
+
+        assertEquals(3600, current.todayFocusedSeconds)
+        assertEquals(3000, current.todayGoalFocusedSeconds)
+        assertEquals(3600, older.todayGoalFocusedSeconds)
+    }
+
     private fun mood(elapsed: Long) =
         HomeWidgetMoodResolver.resolve(start + elapsed, start, null)
 }
