@@ -5,6 +5,7 @@ import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/data/model/session_config.dart';
 import 'package:moldo/timer/session_choice.dart';
+import 'package:moldo/ui/timer/goal_target_label.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
 import 'package:moldo/ui/widget/sega_card.dart';
 import 'package:moldo/ui/widget/sega_dialog.dart';
@@ -269,7 +270,7 @@ class _SessionStartSheetState extends State<SessionStartSheet> {
               ),
             ),
             Text(
-              _formatDuration(goal.target),
+              goalTargetLabel(goal.targetSeconds),
               style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
             ),
           ],
@@ -384,14 +385,6 @@ class _RhythmChip extends StatelessWidget {
       ),
     );
   }
-}
-
-String _formatDuration(Duration duration) {
-  final hours = duration.inHours;
-  final minutes = duration.inMinutes.remainder(60);
-  if (hours == 0) return '$minutes분';
-  if (minutes == 0) return '$hours시간';
-  return '$hours시간 $minutes분';
 }
 
 extension<T> on Iterable<T> {

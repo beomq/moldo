@@ -1,3 +1,4 @@
+import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/timer/session_choice.dart';
 
 class SessionRecommendation {
@@ -17,8 +18,11 @@ SessionRecommendation recommendSession({
   required Set<String> scheduledGroupIds,
   required List<int> recentSessionSeconds,
 }) {
+  // 젬이 없는 짧은 모임은 직접 고를 때만 따라간다.
   final nonDirectGoals = goals
-      .where((goal) => goal.type != SessionGoalType.direct)
+      .where((goal) =>
+          goal.type != SessionGoalType.direct &&
+          goal.targetSeconds >= RewardEngine.minimumTargetSeconds)
       .toList(growable: false);
   final incompleteGoals = nonDirectGoals
       .where(

@@ -51,10 +51,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  StudyData record(int day, int minutes) => StudyData(
+  StudyData record(int day, int minutes, {int targetMinutes = 60}) => StudyData(
         date: '2026-12-$day',
         totalStudyTime: Duration(minutes: minutes).toString(),
-        targetedStudyTime: '1:00:00.000000',
+        targetedStudyTime: Duration(minutes: targetMinutes).toString(),
         totalBreakTime: '0:00:00.000000',
         studyAndBreakTime: const [],
       );
@@ -102,6 +102,23 @@ void main() {
     expect(find.textContaining(': 22분'), findsOneWidget);
     expect(find.byType(Dismissible), findsNWidgets(3));
     expect(find.text('main.detail_target'.tr()), findsOneWidget);
+  });
+
+  testWidgets('목표 없는 집중은 시간과 날짜로만 세고 달성률에는 넣지 않는다', (tester) async {
+    await records.add(record(20, 30));
+    await records.add(record(20, 10, targetMinutes: 0));
+    await open(tester);
+
+    expect(find.text('50.0%'), findsWidgets);
+    expect(find.text('40분'), findsWidgets);
+    expect(find.text('1일'), findsWidgets);
+    expect(find.textContaining('누적 집중일: 1일'), findsOneWidget);
+    expect(find.text('목표 달성률: 50.0% | 집중: 30분'), findsOneWidget);
+    expect(find.text('집중: 10분'), findsOneWidget);
+
+    await tester.tap(find.text('2026-12-20').first);
+    await tester.pumpAndSettle();
+    expect(find.text('자유 집중'), findsOneWidget);
   });
 
   testWidgets('기록을 밀어 지우면 정산된 몰두에서도 사라진다', (tester) async {

@@ -9,6 +9,8 @@ private let widgetDeepLink = URL(string: "moldo://timer/start-settings?homeWidge
 private struct FocusDay: Codable, Identifiable {
     let date: String
     let focusedSeconds: Int
+    // 앱을 갱신하기 전에 저장된 값에는 없다.
+    var goalFocusedSeconds: Int?
     var id: String { date }
 }
 
@@ -21,6 +23,7 @@ private struct MoldoHomeEntry: TimelineEntry {
     let hasData: Bool
     let nickname: String
     let todayFocusedSeconds: Int
+    let todayGoalFocusedSeconds: Int
     let goalSeconds: Int
     let recentDays: [FocusDay]
     let avatarPaths: [String: String]
@@ -52,6 +55,7 @@ private struct MoldoHomeProvider: TimelineProvider {
             hasData: true,
             nickname: "몰두 사용자",
             todayFocusedSeconds: 3_900,
+            todayGoalFocusedSeconds: 3_900,
             goalSeconds: 7_200,
             recentDays: Self.placeholderDays,
             avatarPaths: [:],
@@ -115,6 +119,7 @@ private struct MoldoHomeProvider: TimelineProvider {
             hasData: hasData,
             nickname: defaults?.string(forKey: "nickname") ?? "",
             todayFocusedSeconds: recentDays.last?.focusedSeconds ?? 0,
+            todayGoalFocusedSeconds: recentDays.last?.goalFocusedSeconds ?? 0,
             goalSeconds: defaults?.integer(forKey: "goal_seconds") ?? 0,
             recentDays: recentDays,
             avatarPaths: avatarPaths,
@@ -131,7 +136,7 @@ private struct MoldoHomeProvider: TimelineProvider {
     }
 
     private static func normalizedDays(_ stored: [FocusDay], now: Date) -> [FocusDay] {
-        let values = Dictionary(uniqueKeysWithValues: stored.map { ($0.date, $0.focusedSeconds) })
+        let values = Dictionary(uniqueKeysWithValues: stored.map { ($0.date, $0) })
         let calendar = Calendar.autoupdatingCurrent
         let today = calendar.startOfDay(for: now)
         return (-6...0).compactMap { offset in
@@ -139,7 +144,12 @@ private struct MoldoHomeProvider: TimelineProvider {
                 return nil
             }
             let key = dayKey(day)
-            return FocusDay(date: key, focusedSeconds: values[key] ?? 0)
+            let focused = values[key]?.focusedSeconds ?? 0
+            return FocusDay(
+                date: key,
+                focusedSeconds: focused,
+                goalFocusedSeconds: values[key]?.goalFocusedSeconds ?? focused
+            )
         }
     }
 
@@ -314,7 +324,7 @@ private struct MoldoHomeWidgetView: View {
 
     private var progress: Double {
         guard entry.goalSeconds > 0 else { return 0 }
-        return min(Double(entry.todayFocusedSeconds) / Double(entry.goalSeconds), 1)
+        return min(Double(entry.todayGoalFocusedSeconds) / Double(entry.goalSeconds), 1)
     }
 
     private var progressText: String {

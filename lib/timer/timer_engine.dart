@@ -52,6 +52,10 @@ class TimerEngine {
     return '${twoDigits(duration.inHours)}:$twoDigitMinutes:$twoDigitSeconds.$threeDigitMs';
   }
 
+  /// 기록에 저장된 목표 시간이 있는지. 목표가 없는 모임의 집중은 0이다.
+  static bool hasTarget(String targetedStudyTime) =>
+      stringToDuration(targetedStudyTime) > Duration.zero;
+
   /// HH:MM:SS.mmm 문자열 → Duration
   static Duration stringToDuration(String input) {
     final parts = input.split('.');

@@ -174,6 +174,7 @@
     "title": "Choose today's goal",
     "default_goal": "Default goal",
     "direct_goal": "Just this once",
+    "free_focus": "Free focus",
     "goal_question": "Which goal will guide this session?",
     "group_question": "Which groups should receive it?",
     "direct_minutes": "One-time focus duration (minutes)",

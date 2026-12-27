@@ -98,6 +98,54 @@ void main() {
     }
   });
 
+  test('같은 날 목표 없는 기록과 목표 있는 기록은 각자의 정산 요약만 지우고 되살린다', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final directory = await Directory.systemTemp.createTemp('delete_goalless_');
+    Hive.init(directory.path);
+    if (!Hive.isAdapterRegistered(0)) Hive.registerAdapter(StudyDataAdapter());
+    final records = await Hive.openBox<StudyData>('user-1');
+    final settings = await Hive.openBox<dynamic>('settings_user-1');
+    StudyData record(String target) => StudyData(
+          date: '2026-12-20',
+          totalStudyTime: '0:25:00.000000',
+          targetedStudyTime: target,
+          totalBreakTime: '0:00:00.000000',
+          studyAndBreakTime: const [],
+        );
+    final goal = await records.add(record('1:00:00.000000'));
+    final goalless = await records.add(record('0:00:00.000000'));
+    await settings.putAll({
+      for (final (id, target) in [
+        ('goal', '1:00:00.000000'),
+        ('goalless', '0:00:00.000000'),
+      ]) ...{
+        'session_summary_v1_$id': {'rewardDay': '2026-12-20'},
+        'study_projection_v1_$id': {
+          'committed': true,
+          'after': {'targetedStudyTime': target},
+        },
+      },
+    });
+    final viewModel = MyPageViewModel(userUid: () => 'user-1');
+    Iterable<Object?> summaries() => settings.keys
+        .where((key) => (key as String).startsWith('session_summary_v1_'));
+
+    try {
+      final deletedGoal = await viewModel.deleteItem(goal);
+      expect(summaries(), ['session_summary_v1_goalless']);
+      await viewModel.restoreItem(deletedGoal!);
+      expect(summaries(), hasLength(2));
+
+      await viewModel.deleteItem(goalless);
+      expect(summaries(), ['session_summary_v1_goal']);
+      await viewModel.deleteItem(goal);
+      expect(summaries(), isEmpty);
+    } finally {
+      await Hive.close();
+      await directory.delete(recursive: true);
+    }
+  });
+
   test('지운 기록을 되살리면 키와 모든 값, 정산 요약이 그대로고 같은 날짜의 다른 기록도 남는다', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final directory = await Directory.systemTemp.createTemp('restore_study_');

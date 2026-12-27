@@ -86,4 +86,40 @@ void main() {
       isTrue,
     );
   });
+
+  for (final isGoalFirst in [true, false]) {
+    test('목표 ${isGoalFirst ? '있는' : '없는'} 집중을 먼저 해도 목표 없는 집중은 따로 합산한다',
+        () async {
+      final viewModel = TimerViewModel();
+      StudyData session(int minutes, {required bool hasGoal}) => StudyData(
+            date: '2026-09-03',
+            totalStudyTime: Duration(minutes: minutes).toString(),
+            targetedStudyTime: Duration(hours: hasGoal ? 1 : 0).toString(),
+            totalBreakTime: Duration.zero.toString(),
+            studyAndBreakTime: [Duration(minutes: minutes), Duration.zero],
+          );
+      final sessions = [
+        session(50, hasGoal: true),
+        session(10, hasGoal: false),
+      ];
+      final ordered = isGoalFirst ? sessions : sessions.reversed.toList();
+
+      for (final (index, data) in [...ordered, ...ordered].indexed) {
+        await viewModel.saveStudyData(data, settlementId: 'settlement-$index');
+      }
+
+      final box = await Hive.openBox<StudyData>('local_test_user');
+      final minutesByTarget = {
+        for (final item in box.values)
+          viewModel.stringToDuration(item.targetedStudyTime).inMinutes:
+              viewModel.stringToDuration(item.totalStudyTime).inMinutes,
+      };
+      expect(box.length, 2);
+      expect(minutesByTarget, {60: 100, 0: 20});
+      expect(
+        await viewModel.getStudyDurationForDay('2026-09-03'),
+        const Duration(hours: 2),
+      );
+    });
+  }
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/status.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
+import 'package:moldo/ui/timer/goal_target_label.dart';
 import 'package:moldo/ui/timer/timer_view_model.dart';
 import 'package:moldo/ui/widget/custom_time_text.dart';
 
@@ -75,8 +76,11 @@ class TimerDial extends StatelessWidget {
                 Icon(Icons.flag_rounded, size: 14, color: c.brand),
                 const SizedBox(width: 4),
                 Text(
-                  'timer_ui.goal_achievement_rate'
-                      .tr(args: [viewModel.goalAchievement.toStringAsFixed(1)]),
+                  viewModel.effectiveTargetGoalSeconds > 0
+                      ? 'timer_ui.goal_achievement_rate'.tr(args: [
+                          viewModel.goalAchievement.toStringAsFixed(1),
+                        ])
+                      : goalTargetLabel(0),
                   style: SegaTextStyles.caption.copyWith(
                     color: c.bodySubtle,
                     fontWeight: FontWeight.bold,

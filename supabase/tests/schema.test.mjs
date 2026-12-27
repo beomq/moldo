@@ -215,6 +215,24 @@ test('출석 보상은 하루 한 번이며 수령 전까지 지급 내역에 �
   assert.deepEqual((await rpc(A, 'get_group', { p_group_id: g.groupId, p_today: args.p_day })).checkedInMembers, [A]);
 });
 
+test('목표가 15분보다 짧은 모임은 출석만 남기고 젬과 보상 문구가 없다', async () => {
+  const day = await today();
+  for (const [seconds, gems] of [[0, 0], [600, 0], [900, 5]]) {
+    const g = await newGroup(A, { targetStudySeconds: seconds, penaltyGems: 20 });
+    const id = { p_group_id: g.groupId };
+    await rpc(B, 'join_group', id);
+    assert.equal(await rpc(A, 'check_in_group', { ...id, p_day: day, p_is_late: false }), gems);
+    const grants = await rpc(A, 'pending_gem_grants');
+    assert.deepEqual(grants.map((x) => x.amount), gems ? [gems] : [], `${seconds}초`);
+    const group = await rpc(A, 'get_group', { ...id, p_today: day });
+    assert.deepEqual(group.checkedInMembers, [A]);
+    const message = group.guestbook.find((m) => m.message.includes('출석 완료')).message;
+    assert.equal(message.includes('출석 보상'), gems > 0, `${seconds}초`);
+    // 지각 벌금은 목표와 상관없다.
+    assert.equal(await rpc(B, 'check_in_group', { ...id, p_day: day, p_is_late: true }), -20);
+  }
+});
+
 test('지각은 벌금, 사전 신청은 면제, 지난 날짜 출석은 거부한다', async () => {
   const g = await newGroup(A, { penaltyGems: 20 });
   const id = { p_group_id: g.groupId };
