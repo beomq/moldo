@@ -50,19 +50,22 @@ class SettingsViewModel {
 
   // 알림을 먼저 예약하거나 취소하고 저장해, 실패하면 저장된 값이 그대로다.
   // 켰는데 휴대폰이 알림을 보여 주지 않으면 false를 돌려준다.
-  Future<bool> setMorningReminderEnabled(bool enabled) async {
-    final box = await Hive.openBox('settings_${_uid()}');
-    final manager = NotificationManager();
-    var arrives = true;
-    if (enabled) {
-      arrives = await _allowNotifications(box, manager);
-      await scheduleMorningFocusReminder(box);
-      arrives = arrives && await manager.acceptsScheduledAlarms();
-    } else {
-      await manager.cancelNotification(NotificationManager.morningReminderId);
-    }
-    await box.put('morning_reminder_enabled', enabled);
-    return arrives;
+  Future<bool> setMorningReminderEnabled(bool enabled) {
+    final uid = _uid();
+    return updateMorningReminder(() async {
+      final box = await Hive.openBox('settings_$uid');
+      final manager = NotificationManager();
+      var arrives = true;
+      if (enabled) {
+        arrives = await _allowNotifications(box, manager);
+        await scheduleMorningFocusReminder(box);
+        arrives = arrives && await manager.acceptsScheduledAlarms();
+      } else {
+        await manager.cancelNotification(NotificationManager.morningReminderId);
+      }
+      await box.put('morning_reminder_enabled', enabled);
+      return arrives;
+    });
   }
 
   Future<bool> _allowNotifications(
@@ -88,7 +91,7 @@ class SettingsViewModel {
     } on Object catch (error) {
       debugPrint('[HomeWidget] 로그아웃 데이터 삭제 실패: $error');
     }
-    await (_authSignOut ?? AccountService.signOut)();
+    await AccountService.signOut(endSession: _authSignOut);
   }
 
   // 테마 모드 조회 및 변경

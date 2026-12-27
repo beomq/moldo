@@ -24,27 +24,31 @@ class AppChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     final color = accentColor ?? c.tertiaryBrand;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.zero,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: backgroundColor ??
-              (selected
-                  ? color.withValues(alpha: 0.15)
-                  : c.neutralPrimaryMedium),
-          borderRadius: BorderRadius.zero,
-          border: Border.all(
-            color: selected ? color : c.borderDefault.withValues(alpha: 0.5),
-            width: selected ? 2 : 1,
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.zero,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: backgroundColor ??
+                (selected
+                    ? color.withValues(alpha: 0.15)
+                    : c.neutralPrimaryMedium),
+            borderRadius: BorderRadius.zero,
+            border: Border.all(
+              color: selected ? color : c.borderDefault.withValues(alpha: 0.5),
+              width: selected ? 2 : 1,
+            ),
           ),
-        ),
-        child: Text(
-          label,
-          style: SegaTextStyles.caption.copyWith(
-            color: selected ? color : c.body,
-            fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+          child: Text(
+            label,
+            style: SegaTextStyles.caption.copyWith(
+              color: selected ? color : c.body,
+              fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+            ),
           ),
         ),
       ),

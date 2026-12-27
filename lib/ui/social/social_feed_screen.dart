@@ -50,9 +50,7 @@ Future<bool> runSocialAction(
 }
 
 class SocialFeedScreen extends StatefulWidget {
-  final VoidCallback? onGameTabRequested;
-
-  const SocialFeedScreen({super.key, this.onGameTabRequested});
+  const SocialFeedScreen({super.key});
 
   @override
   State<SocialFeedScreen> createState() => _SocialFeedScreenState();
@@ -165,7 +163,8 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
       floatingActionButton: FloatingActionButton(
         onPressed: _showCreateGroupDialog,
         backgroundColor: _c.brand,
-        child: Icon(Icons.group_add_rounded, color: _c.heading),
+        child: Icon(Icons.group_add_rounded,
+            color: _c.heading, semanticLabel: '모임 만들기'),
       ),
     );
   }
@@ -274,7 +273,6 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
           groupId: group.groupId,
           socialService: _socialService,
           myUid: _myUid,
-          onGameTabRequested: widget.onGameTabRequested,
         ),
       ),
     );
@@ -558,14 +556,12 @@ class GroupDetailBoardScreen extends StatefulWidget {
   final String groupId;
   final SocialService socialService;
   final String myUid;
-  final VoidCallback? onGameTabRequested;
 
   const GroupDetailBoardScreen({
     super.key,
     required this.groupId,
     required this.socialService,
     required this.myUid,
-    this.onGameTabRequested,
   });
 
   @override
@@ -578,6 +574,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
   final _guestbookController = TextEditingController();
   int _selectedGameTabIndex = 0;
   bool _didPromptReminder = false;
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -746,6 +743,28 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
     );
   }
 
+  Future<void> _exitGroup(
+    Future<void> Function() action,
+    String success,
+  ) async {
+    if (_leaving) return;
+    final detail = ModalRoute.of(context);
+    if (detail == null || !detail.isActive) return;
+
+    _leaving = true;
+    final completed = await runSocialAction(context, action);
+    _leaving = false;
+    if (!completed || !mounted || !detail.isActive) return;
+
+    if (detail.isCurrent) {
+      AppToast.show(context, success, type: AppToastType.success);
+      Navigator.of(context).pop();
+    } else {
+      // 응답을 기다리는 동안 연 다른 화면은 닫지 않는다.
+      Navigator.of(context).removeRoute(detail);
+    }
+  }
+
   void _showDeleteConfirmDialog(MoldoGroup group) {
     SegaConfirmDialog.show(
       context: context,
@@ -754,20 +773,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
           '정말로 [${group.groupName}] 모임을 해체하시겠습니까?\n해체 시 모임 정보와 방명록 등 모든 데이터가 완전히 삭제됩니다.',
       confirmText: '해체하기',
       isDangerous: true,
-      onConfirm: () async {
-        Navigator.pop(context);
-
-        widget.socialService.deleteGroup(group.groupId).then((_) {
-          if (mounted) {
-            AppToast.show(context, '${group.groupName} 모임이 해처리되었습니다.',
-                type: AppToastType.success);
-          }
-        }).catchError((e) {
-          if (mounted) {
-            AppToast.show(context, '모임 해체 실패: $e', type: AppToastType.error);
-          }
-        });
-      },
+      onConfirm: () => _exitGroup(
+        () => widget.socialService.deleteGroup(group.groupId),
+        '${group.groupName} 모임이 해체되었습니다.',
+      ),
     );
   }
 
@@ -877,28 +886,14 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                             : () async {
                                 Navigator.pop(context); // 위임 확인창 닫기
 
-                                try {
-                                  // 1. 방장 위임
+                                await _exitGroup(() async {
                                   await widget.socialService.delegateCreator(
                                       group.groupId,
                                       widget.myUid,
                                       selectedMemberUid!);
-                                  // 2. 방 나가기
                                   await widget.socialService
                                       .leaveGroup(group.groupId, widget.myUid);
-                                  if (mounted) {
-                                    Navigator.of(this.context).pop();
-                                    AppToast.show(this.context,
-                                        '방장 권한을 위임하고 ${group.groupName}에서 퇴장했습니다.',
-                                        type: AppToastType.success);
-                                  }
-                                } catch (e) {
-                                  if (mounted) {
-                                    AppToast.show(
-                                        this.context, '퇴장 중 오류가 발생했습니다: $e',
-                                        type: AppToastType.error);
-                                  }
-                                }
+                                }, '방장 권한을 위임하고 ${group.groupName}에서 퇴장했습니다.');
                               },
                         child: Text('위임 후 나가기',
                             style: TextStyle(
@@ -924,30 +919,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
             content: exitMsg,
             confirmText: actionBtnText,
             isDangerous: true,
-            onConfirm: () {
-              Navigator.pop(context);
-
-              Future<void> actionFuture = isCreator
+            onConfirm: () => _exitGroup(
+              () => isCreator
                   ? widget.socialService.deleteGroup(group.groupId)
                   : widget.socialService
-                      .leaveGroup(group.groupId, widget.myUid);
-
-              actionFuture.then((_) {
-                if (mounted) {
-                  AppToast.show(
-                      this.context,
-                      isCreator
-                          ? '${group.groupName} 모임이 해체 및 종료되었습니다.'
-                          : '${group.groupName}에서 정상 탈퇴 처리되었습니다.',
-                      type: AppToastType.success);
-                }
-              }).catchError((e) {
-                if (mounted) {
-                  AppToast.show(this.context, '처리 중 오류가 발생했습니다: $e',
-                      type: AppToastType.error);
-                }
-              });
-            },
+                      .leaveGroup(group.groupId, widget.myUid),
+              isCreator
+                  ? '${group.groupName} 모임이 해체 및 종료되었습니다.'
+                  : '${group.groupName}에서 정상 탈퇴 처리되었습니다.',
+            ),
           );
         }
       },
@@ -1761,6 +1741,19 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
     );
   }
 
+  void _openGameZone(MoldoGroup group) {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => GameZoneScreen(
+          groupId: group.groupId,
+          socialService: widget.socialService,
+        ),
+      ),
+    );
+  }
+
   Widget _buildBossRaidTab(MoldoGroup group, bool isCreator) {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -1893,16 +1886,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
               size: SegaButtonSize.sm,
               icon: const Icon(Icons.sports_esports_rounded, size: 16),
               fullWidth: true,
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (context) => GameZoneScreen(
-                            groupId: group.groupId,
-                            socialService: widget.socialService,
-                          )),
-                );
-              },
+              onPressed: () => _openGameZone(group),
             ),
           ],
         ],
@@ -2172,9 +2156,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
         final mates = snapshot.data!;
 
         // 랭킹 산출 (오늘 획득한 포인트 순)
+        final today = DateTime.now().toIso8601String().substring(0, 10);
         final rankedMates = List<MateStatus>.from(mates);
         rankedMates.sort((a, b) {
-          return b.todayFocusMinutes.compareTo(a.todayFocusMinutes);
+          return b.focusMinutesOn(today).compareTo(a.focusMinutesOn(today));
         });
 
         return ListView.builder(
@@ -2183,7 +2168,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
           itemBuilder: (context, index) {
             final mate = rankedMates[index];
             final rank = index + 1;
-            final points = mate.todayFocusMinutes; // 몰두 포인트 = 집중한 분
+            final points = mate.focusMinutesOn(today); // 몰두 포인트 = 집중한 분
 
             return SegaCard(
               backgroundColor: _c.neutralPrimaryMedium,
@@ -2241,7 +2226,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                               color: _c.tertiaryBrandStrong,
                               fontWeight: FontWeight.bold,
                               fontSize: 13)),
-                      Text('${mate.todayFocusMinutes}분 집중',
+                      Text('$points분 집중',
                           style: TextStyle(color: _c.bodySubtle, fontSize: 10)),
                     ],
                   ),
@@ -2312,12 +2297,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                       variant: SegaButtonVariant.tertiary,
                       size: SegaButtonSize.xs,
                       icon: const Icon(Icons.sports_esports_rounded, size: 14),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        if (widget.onGameTabRequested != null) {
-                          widget.onGameTabRequested!();
-                        }
-                      },
+                      onPressed: () => _openGameZone(group),
                     ),
                   ],
                 ),

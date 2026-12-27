@@ -42,6 +42,7 @@ void main() {
     ),
     primaryGoal: primary,
     targetGroups: const [groupGoal],
+    dailyGoalSeconds: 5400,
   );
 
   test('스냅샷 왕복이 세션 선택과 시간 상태를 보존한다', () {
@@ -55,10 +56,17 @@ void main() {
     expect(restored.primaryGoal.id, 'direct');
     expect(restored.primaryGoal.targetSeconds, 1800);
     expect(restored.targetGroups.single.groupId, 'g1');
+    expect(restored.dailyGoalSeconds, 5400);
     expect(
       restored.plan.resultGoals.map((goal) => goal.id),
       ['direct', 'group:g1'],
     );
+  });
+
+  test('하루 목표를 저장하기 전의 스냅샷도 이어 간다', () {
+    final map = snapshot.toMap()..remove('dailyGoalSeconds');
+
+    expect(ActiveSessionSnapshot.fromMap(map).dailyGoalSeconds, isNull);
   });
 
   test('지원하지 않는 버전은 거부한다', () {

@@ -75,8 +75,7 @@ class TimerScreen extends StatefulWidget {
 class _TimerScreenState extends State<TimerScreen> {
   late final TimerViewModel _viewModel;
   bool _isLastSocialFocusing = false;
-  // 마지막으로 알린 것이 휴식인지. 복구한 직후에는 알 수 없어 null이다.
-  bool? _isLastSocialResting = false;
+  TimerPhase? _lastSocialPhase;
   List<SessionGoal> _sessionGoals = const [];
   SessionStartChoice? _sessionChoice;
   SessionStartPlan? _activeSessionPlan;
@@ -87,6 +86,7 @@ class _TimerScreenState extends State<TimerScreen> {
   bool _isRecoveringSession = true;
   String? _lastSnapshotPhase;
   int _lastSnapshotMinute = -1;
+  DateTime? _lastSnapshotDeadline;
   int _snapshotGeneration = 0;
   String _recommendedGoalId = 'default';
   int _recommendedFocusSeconds = 25 * 60;
@@ -152,6 +152,12 @@ class _TimerScreenState extends State<TimerScreen> {
     }
   }
 
+  /// 모임으로 집중할 때 달성률에 쓸 내 하루 목표. 자유 집중에는 달성률이 없다.
+  int? _dailyGoalFor(SessionGoal goal) =>
+      goal.type == SessionGoalType.group && goal.targetSeconds > 0
+          ? _viewModel.targetGoalSeconds
+          : null;
+
   Future<void> _persistActiveSession({bool force = false}) async {
     final plan = _activeSessionPlan;
     final settlementId = _activeSettlementId;
@@ -165,10 +171,12 @@ class _TimerScreenState extends State<TimerScreen> {
     final minute = _viewModel.elapsedStudyTime.inMinutes;
     if (!force &&
         _lastSnapshotPhase == phase &&
+        _lastSnapshotDeadline == _viewModel.phaseDeadline &&
         _lastSnapshotMinute == minute) {
       return;
     }
     _lastSnapshotPhase = phase;
+    _lastSnapshotDeadline = _viewModel.phaseDeadline;
     _lastSnapshotMinute = minute;
     final userId = currentUserUid;
     final snapshot = ActiveSessionSnapshot(
@@ -178,6 +186,7 @@ class _TimerScreenState extends State<TimerScreen> {
       timer: _viewModel.snapshot(),
       primaryGoal: plan.primaryGoal,
       targetGroups: plan.targetGroups,
+      dailyGoalSeconds: _viewModel.activeSessionDailyGoalSeconds,
     );
     final box = await Hive.openBox('settings_$userId');
     if (_snapshotGeneration != generation ||
@@ -223,10 +232,13 @@ class _TimerScreenState extends State<TimerScreen> {
       plan.primaryGoal.targetSeconds,
       isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
       day: snapshot.rewardDay,
+      // 이 값을 저장하기 전의 앱에서 시작한 집중은 지금의 하루 목표로 센다.
+      dailyGoalSeconds:
+          snapshot.dailyGoalSeconds ?? _dailyGoalFor(plan.primaryGoal),
     );
     // 목표를 적용할 때의 타이머는 아직 대기 상태라, 그 뒤부터 모임에 알린다.
     _isLastSocialFocusing = true;
-    _isLastSocialResting = null;
+    _lastSocialPhase = null;
     if (decision.action == RecoveryAction.resume) {
       _viewModel.restore(snapshot.timer);
       await _persistActiveSession(force: true);
@@ -396,6 +408,7 @@ class _TimerScreenState extends State<TimerScreen> {
         if (recommendedGoal.groupId case final groupId?) groupId,
       },
     );
+    if (!mounted || currentUserUid != uid) return;
     unawaited(
       prepareMorningReminder(
         settingsBox,
@@ -403,7 +416,6 @@ class _TimerScreenState extends State<TimerScreen> {
         focusSeconds: recommendation.focusSeconds,
       ),
     );
-    if (!mounted) return;
     setState(() {
       _sessionGoals = orderedGoals;
       _sessionChoice = recommendedChoice;
@@ -498,25 +510,42 @@ class _TimerScreenState extends State<TimerScreen> {
     // 모임에는 집중과 휴식을 나눠 알린다. 잠금 중에 저절로 넘어간 휴식은 앱이
     // 깨어날 때 반영된다.
     final resting = _viewModel.currentStatus == StudyStatus.breakTime;
-    if (_isLastSocialFocusing && resting != _isLastSocialResting) {
-      _isLastSocialResting = resting;
+    // 직접 목표는 잠금 중 휴식을 통째로 지나 다음 집중을 기다리거나,
+    // 멈췄다 재개하면 집중/휴식 구분이 같아도 구간이나 시작 시각이 바뀐다.
+    final phase = _viewModel.activeSessionGoalIsOneTime && _viewModel.isPause
+        ? _viewModel.currentPhase
+        : resting
+            ? TimerPhase.breaking
+            : TimerPhase.focusing;
+    if (_isLastSocialFocusing && phase != _lastSocialPhase) {
+      _lastSocialPhase = phase;
+      final clock = _socialClock(resting: resting);
       unawaited(
         _uploadSocialState(
           isFocusing: !resting,
           category: '기타',
           timerState: resting ? 'breaking' : 'focusing',
-          targetDurationMinutes: resting
-              ? _viewModel.currentBreakDuration.inMinutes
-              : _viewModel.targetStudyTime.inMinutes,
-          // 이어 가는 타이머도 남은 시간이 맞게, 지난 만큼 앞선 때를 시작으로
-          // 보낸다.
-          currentSessionStartTime: DateTime.now().subtract(resting
-              ? _viewModel.currentBreakDuration - _viewModel.breakTime
-              : _viewModel.targetStudyTime - _viewModel.time),
+          targetDurationMinutes: clock.minutes,
+          currentSessionStartTime: clock.start,
           targetGroupIds: _activeSessionPlan?.targetGroupIds,
         ),
       );
     }
+  }
+
+  // 모임은 정수 분만 받는다. 직접 목표에서 먼저 쉬어 초가 남으면 분은
+  // 올리고 그 차이만큼 시작을 앞당겨 화면과 같은 시각에 끝나게 한다.
+  ({int minutes, DateTime start}) _socialClock({required bool resting}) {
+    final total =
+        resting ? _viewModel.currentBreakDuration : _viewModel.targetStudyTime;
+    final remaining = resting ? _viewModel.breakTime : _viewModel.time;
+    final shared = !resting && _viewModel.activeSessionGoalIsOneTime
+        ? Duration(minutes: (total.inSeconds + 59) ~/ 60)
+        : total;
+    return (
+      minutes: shared.inMinutes,
+      start: DateTime.now().subtract(shared - remaining),
+    );
   }
 
   Future<void> _uploadSocialState({
@@ -563,41 +592,28 @@ class _TimerScreenState extends State<TimerScreen> {
         : context.tr('session_start.resting');
     final uid = currentUserUid;
 
-    // 목표가 없는 집중은 따로 남으므로 그날의 기록을 모두 더한다.
-    int focusMinutesOn(String day) => UserSession.studies.values
-        .where((item) => item.date == day)
-        .fold(
-          Duration.zero,
-          (sum, item) => sum + _viewModel.stringToDuration(item.totalStudyTime),
-        )
-        .inMinutes;
-
-    // 오늘 누적 공부 분 구하기
-    int todayFocusMinutes = 0;
-    try {
-      final todayStr = DateTime.now().toIso8601String().substring(0, 10);
-      todayFocusMinutes = focusMinutesOn(todayStr);
-    } catch (_) {}
-
-    // 최근 7일 잔디 구하기
-    List<int> weeklyGardenData = [0, 0, 0, 0, 0, 0, 0];
-    final weeklyFocusMinutes = [0, 0, 0, 0, 0, 0, 0];
-    try {
-      for (int i = 0; i < 7; i++) {
-        final dateStr = DateTime.now()
-            .subtract(Duration(days: 6 - i))
-            .toIso8601String()
-            .substring(0, 10);
-        final totalMin = focusMinutesOn(dateStr);
-
-        int intensity = (totalMin / 30).floor();
-        if (intensity > 4) intensity = 4;
-        weeklyGardenData[i] = intensity;
-        weeklyFocusMinutes[i] = totalMin;
-      }
-    } catch (_) {}
-
-    final todayKey = DateTime.now().toIso8601String().substring(0, 10);
+    // 같은 날의 목표·자유 집중을 모두 합친 뒤 분으로 바꾼다. 달력 날짜를 써서
+    // 일광 절약 시간이 바뀌어도 최근 7일에 같은 날이 두 번 들어가지 않게 한다.
+    final now = DateTime.now();
+    final focusByDay = {
+      for (var ago = 6; ago >= 0; ago--)
+        _viewModel.formatDate(DateTime(now.year, now.month, now.day - ago)):
+            Duration.zero,
+    };
+    for (final record in UserSession.studies.values) {
+      final total = focusByDay[record.date];
+      if (total == null) continue;
+      final focused = tryParseStudyDuration(record.totalStudyTime);
+      if (focused == null || focused.isNegative) continue;
+      focusByDay[record.date] = total + focused;
+    }
+    final weeklyFocusMinutes = [
+      for (final day in focusByDay.values) day.inMinutes,
+    ];
+    final weeklyGardenData = [
+      for (final minutes in weeklyFocusMinutes) (minutes ~/ 30).clamp(0, 4),
+    ];
+    final todayKey = focusByDay.keys.last;
     final settingsBox = await Hive.openBox('settings_$uid');
     final nickname = settingsBox.get(
       'nickname',
@@ -621,7 +637,7 @@ class _TimerScreenState extends State<TimerScreen> {
       category: category ?? '기타',
       isFocusing: isFocusing,
       startTime: DateTime.now(),
-      todayFocusMinutes: todayFocusMinutes,
+      todayFocusMinutes: weeklyFocusMinutes.last,
       weeklyGardenData: weeklyGardenData,
       weeklyFocusMinutes: weeklyFocusMinutes,
       reactionCount: 0,
@@ -1069,10 +1085,12 @@ class _TimerScreenState extends State<TimerScreen> {
         plan.primaryGoal.targetSeconds,
         isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
         day: startDay,
+        dailyGoalSeconds: _dailyGoalFor(plan.primaryGoal),
       );
       _isLastSocialFocusing = true;
-      _isLastSocialResting = false;
+      _lastSocialPhase = TimerPhase.focusing;
       _viewModel.startStudy();
+      final clock = _socialClock(resting: false);
       await _persistActiveSession(force: true);
       await _viewModel.rememberGoalForDay(startDay);
       unawaited(
@@ -1084,8 +1102,8 @@ class _TimerScreenState extends State<TimerScreen> {
               ? '${formatDurationShort(plan.primaryGoal.targetSeconds)} 목표로 집중 중'
               : null,
           timerState: 'focusing',
-          targetDurationMinutes: _viewModel.targetStudyTime.inMinutes,
-          currentSessionStartTime: DateTime.now(),
+          targetDurationMinutes: clock.minutes,
+          currentSessionStartTime: clock.start,
           targetGroupIds: plan.targetGroupIds,
         ).onError((error, stackTrace) {
           debugPrint('[SessionStart] 소셜 상태 동기화 실패: $error');
@@ -1230,6 +1248,7 @@ class _TimerScreenState extends State<TimerScreen> {
 
   // 집중/휴식 중 '중단' → 휴식(또는 집중 재개) vs 저장 후 종료를 선택받는다.
   void _showInterruptDialog(BuildContext context, TimerPhase phase) {
+    if (_viewModel.currentPhase != phase || _isCompletingSession) return;
     final bool isBreakPhase =
         phase == TimerPhase.breaking || phase == TimerPhase.pausedBreak;
     final String title = isBreakPhase ? '휴식을 중단할까요?' : '집중을 중단할까요?';
@@ -1237,7 +1256,16 @@ class _TimerScreenState extends State<TimerScreen> {
     final SegaButtonVariant continueVariant =
         isBreakPhase ? SegaButtonVariant.warning : SegaButtonVariant.secondary;
 
-    showDialog(
+    final navigator = Navigator.of(context, rootNavigator: true);
+    late final DialogRoute<void> dialog;
+    // 끝나는 순간과 겹쳐 늦게 온 누름은 버린다.
+    bool dismiss() {
+      if (!dialog.isCurrent) return false;
+      navigator.pop();
+      return true;
+    }
+
+    dialog = DialogRoute<void>(
       context: context,
       barrierColor: _c.black.withValues(alpha: 0.8),
       builder: (ctx) => SegaDialog(
@@ -1264,7 +1292,7 @@ class _TimerScreenState extends State<TimerScreen> {
               variant: continueVariant,
               fullWidth: true,
               onPressed: () {
-                Navigator.pop(ctx);
+                if (!dismiss()) return;
                 if (isBreakPhase) {
                   _viewModel.startStudy();
                 } else {
@@ -1278,9 +1306,7 @@ class _TimerScreenState extends State<TimerScreen> {
               variant: SegaButtonVariant.danger,
               fullWidth: true,
               onPressed: () {
-                Navigator.pop(ctx);
-                _viewModel.pause();
-                _completeSession();
+                if (dismiss()) _completeSession();
               },
             ),
             const SizedBox(height: 4),
@@ -1289,12 +1315,24 @@ class _TimerScreenState extends State<TimerScreen> {
               variant: SegaButtonVariant.ghost,
               size: SegaButtonSize.sm,
               fullWidth: true,
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: dismiss,
             ),
           ],
         ),
       ),
     );
+
+    // 창을 열어 둔 사이 집중이나 휴식이 끝나면, 지난 단계를 묻는 창을 닫는다.
+    void closeExpired() {
+      if (dialog.isActive && _viewModel.currentPhase != phase) {
+        navigator.removeRoute(dialog);
+      }
+    }
+
+    _viewModel.addListener(closeExpired);
+    navigator
+        .push(dialog)
+        .whenComplete(() => _viewModel.removeListener(closeExpired));
   }
 
   void _showTherapyBottomSheet(BuildContext context) {

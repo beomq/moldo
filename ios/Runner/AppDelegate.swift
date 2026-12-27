@@ -38,6 +38,16 @@ class MainViewController: FlutterViewController {
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let timeZone = FlutterMethodChannel(
+      name: "com.beomseok.moldo/time_zone",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    timeZone.setMethodCallHandler { call, result in
+      if call.method == "identifier" {
+        result(TimeZone.current.identifier)
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
       let channel = FlutterMethodChannel(name: "com.random_break_timer/live_activity",
                                          binaryMessenger: engineBridge.applicationRegistrar.messenger())
       channel.setMethodCallHandler({

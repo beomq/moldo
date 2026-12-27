@@ -1,10 +1,13 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldo/core/app_localizations.dart';
 import 'package:moldo/data/model/session_config.dart';
 import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/ui/timer/widget/session_start_sheet.dart';
+
+import '../../support/app_fonts.dart';
 
 void main() {
   const goals = [
@@ -35,6 +38,30 @@ void main() {
       targetSeconds: 1800,
     ),
   ];
+
+  setUpAll(loadAppFonts);
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('402 너비, 글씨 $scale배에서 시작 제목과 추천 시간을 구분한다', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(402, 874);
+      addTearDown(tester.view.reset);
+      await _pumpSheet(tester, [goals.first, goals.last], scale: scale);
+
+      final badge = tester.getRect(find.text('추천'));
+      final duration = tester.getRect(find.text('2시간'));
+      expect(duration.left - badge.right, greaterThanOrEqualTo(4));
+      const title = '오늘의 목표를 선택하세요';
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(title));
+      final word = paragraph.getBoxesForSelection(TextSelection(
+        baseOffset: title.indexOf('선'),
+        extentOffset: title.length,
+      ));
+      expect(word, hasLength(1));
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('목표 하나를 고르고 여러 모임을 함께 선택한다', (tester) async {
     await _pumpSheet(tester, goals);
@@ -134,8 +161,9 @@ void main() {
 
 Future<void> _pumpSheet(
   WidgetTester tester,
-  List<SessionGoal> goals,
-) async {
+  List<SessionGoal> goals, {
+  double scale = 1,
+}) async {
   await tester.pumpWidget(
     EasyLocalization(
       supportedLocales: const [Locale('ko')],
@@ -148,6 +176,12 @@ Future<void> _pumpSheet(
           locale: context.locale,
           supportedLocales: context.supportedLocales,
           localizationsDelegates: context.appLocalizationDelegates,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(scale),
+            ),
+            child: child!,
+          ),
           home: Scaffold(
             body: SessionStartSheet(
               goals: goals,

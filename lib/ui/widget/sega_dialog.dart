@@ -13,6 +13,7 @@ import 'package:moldo/ui/widget/sega_button.dart';
 class SegaDialog extends StatelessWidget {
   final String? kicker;
   final String title;
+  final TextStyle titleStyle;
   final Widget body;
   final List<Widget>? actions;
   final bool showCloseButton;
@@ -21,6 +22,7 @@ class SegaDialog extends StatelessWidget {
     super.key,
     this.kicker,
     required this.title,
+    this.titleStyle = SegaTextStyles.pixelH4,
     required this.body,
     this.actions,
     this.showCloseButton = true,
@@ -95,9 +97,7 @@ class SegaDialog extends StatelessWidget {
                                 ),
                               Text(
                                 title,
-                                style: SegaTextStyles.pixelH4.copyWith(
-                                  color: c.heading,
-                                ),
+                                style: titleStyle.copyWith(color: c.heading),
                                 overflow: TextOverflow.ellipsis,
                                 maxLines: 2,
                               ),

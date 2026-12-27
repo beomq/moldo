@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/status.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
 import 'package:moldo/data/model/study_data.dart';
@@ -81,6 +82,182 @@ void main() {
     });
   }
 
+  group('이번만 직접', () {
+    const last = Duration(minutes: 15);
+    const roulette = Duration(milliseconds: 1200);
+    final cycle = _focus + _rest + roulette;
+
+    for (final (minutes, stretches) in const [
+      (15, [15]),
+      (25, [25]),
+      (40, [25, 15]),
+      (120, [25, 25, 25, 25, 20]),
+    ]) {
+      test('$minutes분을 리듬대로 쉬고 정확히 채우면 끝낸다', () async {
+        timer.applyActiveSessionGoal(minutes * 60, isOneTime: true);
+        run((pass) {
+          timer.startStudy();
+          for (final duration in stretches) {
+            final stretch = Duration(minutes: duration);
+            expect(timer.targetStudyTime, stretch);
+            expect(timer.phaseRemaining, stretch);
+            pass(stretch - const Duration(seconds: 1));
+            expect(timer.currentPhase, TimerPhase.focusing);
+            pass(const Duration(seconds: 1));
+            if (timer.currentPhase == TimerPhase.breakReady) {
+              expect(timer.breakTime, _rest);
+              pass(roulette + _rest);
+            }
+          }
+        });
+        expect(timer.currentPhase, TimerPhase.completed);
+        expect(timer.getTotalStudyTime(), Duration(minutes: minutes));
+        expect(timer.getTotalBreakTime(), _rest * (stretches.length - 1));
+        await timer.finishSession(
+          settlementId: 'direct-$minutes',
+          rewardDay: '2026-12-22',
+          goals: const [],
+        );
+        final widget = IosHomeWidgetSnapshot.build(
+          now: _startedAt,
+          nickname: '나',
+          goalSeconds: 7200,
+          studies: Hive.box<StudyData>(_uid).values,
+        );
+        expect(widget.todayFocusedSeconds, minutes * 60);
+        expect(timer.targetStudyTime, _focus);
+      });
+    }
+
+    test('마지막 틱과 동시에 먼저 멈추면 휴식이나 0초 재개 없이 한 번만 완료한다', () {
+      timer.applyActiveSessionGoal(2400, isOneTime: true);
+      run((pass) {
+        timer.startStudy();
+        pass(cycle + last - const Duration(seconds: 1));
+        final phases = <TimerPhase>[];
+        timer.addListener(() => phases.add(timer.currentPhase));
+        now = now.add(const Duration(seconds: 1));
+        timer.pause();
+        timer.resume();
+        pass(_rest + const Duration(seconds: 1));
+
+        expect(phases, [TimerPhase.completed]);
+        expect(timer.getTotalStudyTime(), const Duration(minutes: 40));
+        expect(timer.getTotalBreakTime(), _rest);
+        expect(timer.phaseProgress, 1);
+      });
+    });
+
+    test('마지막 틱과 동시에 먼저 멈추면 휴식을 골라도 새 휴식이 생기지 않는다', () {
+      timer.applyActiveSessionGoal(2400, isOneTime: true);
+      run((pass) {
+        timer.startStudy();
+        pass(cycle + last - const Duration(seconds: 1));
+        now = now.add(const Duration(seconds: 1));
+        timer.startBreakTime();
+        expect(timer.currentPhase, TimerPhase.completed);
+        expect(timer.getTotalStudyTime(), const Duration(minutes: 40));
+        expect(timer.getTotalBreakTime(), _rest);
+      });
+    });
+
+    test('마지막 15분의 중간에 멈췄다 이어도 끝과 게이지가 맞는다', () {
+      timer.applyActiveSessionGoal(2400, isOneTime: true);
+      run((pass) {
+        timer.startStudy();
+        pass(cycle + const Duration(minutes: 5));
+        timer.pause();
+        pass(const Duration(minutes: 10));
+        expect(timer.phaseRemaining, const Duration(minutes: 10));
+        expect(timer.phaseProgress, closeTo(1 / 3, 0.001));
+        timer.resume();
+        pass(const Duration(minutes: 10));
+        expect(timer.currentPhase, TimerPhase.completed);
+        expect(timer.getTotalStudyTime(), const Duration(minutes: 40));
+      });
+    });
+
+    test('네 번째 집중과 휴식을 잠금 중 지나면 마지막 20분을 대기한다', () {
+      timer.applyActiveSessionGoal(7200, isOneTime: true);
+      run((pass) {
+        timer.startStudy();
+        pass(cycle * 3);
+        timer.didChangeAppLifecycleState(AppLifecycleState.paused);
+        now = now.add(const Duration(hours: 2));
+        timer.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        expect(timer.currentPhase, TimerPhase.pausedFocus);
+        expect(timer.getTotalStudyTime(), const Duration(minutes: 100));
+        expect(timer.getTotalBreakTime(), const Duration(minutes: 20));
+        expect(timer.phaseRemaining, const Duration(minutes: 20));
+        timer.resume();
+        pass(const Duration(minutes: 20));
+        expect(timer.currentPhase, TimerPhase.completed);
+      });
+    });
+
+    test('마지막 구간을 다시 열면 흐른 만큼 빼고 목표에 끝난다', () async {
+      timer.applyActiveSessionGoal(2400, isOneTime: true);
+      run((pass) {
+        timer.startStudy();
+        pass(cycle + const Duration(minutes: 2));
+      });
+      final saved = TimerSnapshot.fromMap(timer.snapshot().toMap());
+      timer.dispose();
+      now = now.add(const Duration(minutes: 3));
+      timer = TimerViewModel(now: () => now);
+      await timer.ready;
+      timer.applyActiveSessionGoal(2400, isOneTime: true);
+      timer.restore(saved);
+      expect(timer.targetStudyTime, last);
+      expect(timer.phaseRemaining, const Duration(minutes: 10));
+      timer.didChangeAppLifecycleState(AppLifecycleState.paused);
+      now = now.add(const Duration(minutes: 10));
+      timer.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      expect(timer.currentPhase, TimerPhase.completed);
+      expect(timer.getTotalStudyTime(), const Duration(minutes: 40));
+    });
+
+    test('마지막 구간의 알림은 남은 10분 후 목표 완료 한 번이다', () async {
+      timer.applyActiveSessionGoal(2400, isOneTime: true);
+      run((pass) {
+        timer.startStudy();
+        pass(cycle + const Duration(minutes: 5));
+      });
+      scheduled.clear();
+      final before = DateTime.now();
+      timer.didChangeAppLifecycleState(AppLifecycleState.paused);
+      await pumpEventQueue();
+      expect(scheduled.keys, [101]);
+      expect(scheduled[101]!.title, '오늘 목표 달성!');
+      expect(scheduled[101]!.at.difference(before).inSeconds, closeTo(600, 1));
+    });
+
+    test('마지막 집중 중 먼저 쉰 뒤에도 목표까지만 간다', () {
+      timer.applyActiveSessionGoal(2400, isOneTime: true);
+      run((pass) {
+        timer.startStudy();
+        pass(cycle + const Duration(minutes: 5));
+        timer.startBreakTime();
+        pass(_rest);
+        expect(timer.phaseRemaining, const Duration(minutes: 10));
+        pass(const Duration(minutes: 10));
+        expect(timer.currentPhase, TimerPhase.completed);
+        expect(timer.getTotalStudyTime(), const Duration(minutes: 40));
+      });
+    });
+
+    test('직접 목표가 아니면 마지막도 기존 집중 리듬을 유지한다', () {
+      timer.applyActiveSessionGoal(2400, isOneTime: false);
+      run((pass) {
+        timer.startStudy();
+        pass(cycle + last);
+        expect(timer.currentPhase, TimerPhase.focusing);
+        expect(timer.targetStudyTime, _focus);
+        expect(timer.phaseRemaining, const Duration(minutes: 10));
+      });
+    });
+  });
+
   group('휴식에서 집중 다시 시작', () {
     test('집중을 마친 뒤의 휴식이면 새 인터벌을 처음부터 시작한다', () {
       run((pass) {
@@ -139,6 +316,31 @@ void main() {
         expect(timer.getTotalBreakTime(), Duration.zero);
       });
     });
+  });
+
+  test('여섯 자리 소수 초가 있는 기록에 1분을 정산해도 15분만 인정한다', () async {
+    final studies = Hive.box<StudyData>(_uid);
+    await studies.add(StudyData(
+      date: '2026-12-22',
+      totalStudyTime: '0:14:59.500000',
+      targetedStudyTime: '0:15:00.000000',
+      totalBreakTime: '0:00:10.250000',
+      studyAndBreakTime: const [],
+    ));
+    run((pass) {
+      timer.startStudy();
+      pass(const Duration(minutes: 1));
+      timer.pause();
+    });
+    final result = await timer.finishSession(
+      settlementId: 'fraction',
+      rewardDay: '2026-12-22',
+      goals: const [],
+    );
+    expect(studies.values.single.totalStudyTime, '00:15:59.500');
+    expect(studies.values.single.totalBreakTime, '00:00:10.250');
+    expect(result.earnedFocusPoints, 15);
+    expect(result.earnedExp, 15);
   });
 
   test('목표를 채워 두 번 끝내도 하루 상세에 집중과 휴식이 두 쌍 남는다', () async {
@@ -283,6 +485,60 @@ void main() {
     });
   });
 
+  test('0.9초마다 멈췄다 이어도 30번이면 27초를 집중한 것으로 센다', () {
+    run((pass) {
+      timer.startStudy();
+      for (var i = 0; i < 30; i++) {
+        pass(const Duration(milliseconds: 900));
+        timer.pause();
+        timer.resume();
+      }
+      expect(timer.phaseRemaining, const Duration(minutes: 24, seconds: 33));
+      expect(timer.elapsedStudyTime, const Duration(seconds: 27));
+    });
+  });
+
+  test('표시는 올리고 정지한 10분을 빼고 실행한 시간만 더한다', () {
+    run((pass) {
+      timer.startStudy();
+      pass(const Duration(milliseconds: 600));
+      timer.pause();
+      expect(timer.phaseRemaining, _focus);
+      pass(const Duration(minutes: 10));
+      timer.resume();
+      pass(const Duration(milliseconds: 400));
+      expect(timer.phaseRemaining, const Duration(minutes: 24, seconds: 59));
+      expect(timer.elapsedStudyTime, const Duration(seconds: 1));
+    });
+  });
+
+  test('잠깐 멈춘 휴식도 남은 초의 경계에서 표시가 줄어든다', () {
+    run((pass) {
+      timer.startStudy();
+      pass(const Duration(minutes: 2));
+      timer.startBreakTime();
+      pass(const Duration(milliseconds: 800));
+      timer.pause();
+      timer.resume();
+      pass(const Duration(milliseconds: 200));
+      expect(timer.phaseRemaining, const Duration(minutes: 4, seconds: 59));
+      expect(timer.elapsedBreakTime, const Duration(seconds: 1));
+    });
+  });
+
+  test('마지막 틱보다 먼저 멈춰도 종료 시각을 넘긴 집중은 늘어나지 않는다', () {
+    run((pass) {
+      timer.startStudy();
+      now = now.add(_focus);
+      timer.pause();
+      expect(timer.elapsedStudyTime, _focus);
+      timer.resume();
+      pass(const Duration(milliseconds: 100));
+      expect(timer.currentPhase, TimerPhase.breakReady);
+      expect(timer.getTotalStudyTime(), _focus);
+    });
+  });
+
   test('일시정지해도 게이지는 멈춘 자리에 머문다', () {
     run((pass) {
       timer.startStudy();
@@ -304,6 +560,106 @@ void main() {
     void lock() => timer.didChangeAppLifecycleState(AppLifecycleState.paused);
     void unlock() =>
         timer.didChangeAppLifecycleState(AppLifecycleState.resumed);
+
+    test('실행 중 리셋하고 화면을 껐다 켜도 알림이나 휴식이 되살아나지 않는다', () async {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(seconds: 10));
+        timer.reset();
+      });
+      scheduled.clear();
+      lock();
+      await pumpEventQueue();
+      now = now.add(const Duration(minutes: 1));
+      unlock();
+
+      expect(scheduled, isEmpty);
+      expect(timer.currentPhase, TimerPhase.idle);
+    });
+
+    test('시간대가 바뀌어도 같은 순간이면 남은 시간과 마감은 그대로다', () {
+      timer.startStudy();
+      lock();
+      now = now.add(const Duration(minutes: 10));
+      unlock();
+      final end = timer.snapshot().deadline!;
+      lock();
+      now = now.toUtc();
+      unlock();
+      expect(timer.elapsedStudyTime, const Duration(minutes: 10));
+      expect(timer.phaseRemaining, const Duration(minutes: 15));
+      expect(timer.snapshot().deadline!.isAtSameMomentAs(end), isTrue);
+    });
+
+    test('잠금 중 시계가 뒤로 가면 직전 집중부터 남은 만큼 이어 간다', () {
+      run((pass) {
+        timer.startStudy();
+        lock();
+        now = now.add(const Duration(minutes: 10));
+        unlock();
+        expect(timer.elapsedStudyTime, const Duration(minutes: 10));
+        lock();
+        now = now.subtract(const Duration(hours: 1));
+        unlock();
+        expect(timer.elapsedStudyTime, const Duration(minutes: 10));
+        expect(timer.phaseRemaining, const Duration(minutes: 15));
+        expect(timer.snapshot().deadline, now.add(const Duration(minutes: 15)));
+        pass(const Duration(minutes: 15));
+        expect(timer.currentPhase, TimerPhase.breakReady);
+        expect(timer.getTotalStudyTime(), _focus);
+      });
+    });
+
+    test('잠금 중 시작된 휴식에서도 시계가 뒤로 가면 진행한 만큼 지킨다', () {
+      run((pass) {
+        timer.startStudy();
+        lock();
+        now = now.add(_focus + const Duration(minutes: 2));
+        unlock();
+        expect(timer.currentPhase, TimerPhase.breaking);
+        lock();
+        now = now.subtract(const Duration(hours: 1));
+        unlock();
+        expect(timer.elapsedBreakTime, const Duration(minutes: 2));
+        expect(timer.phaseRemaining, const Duration(minutes: 3));
+        pass(const Duration(minutes: 3));
+        expect(timer.getTotalBreakTime(), _rest);
+        expect(timer.getTotalStudyTime(), _focus);
+      });
+    });
+
+    test('잠금 직전의 소수 초도 시계 역행과 재개를 거쳐 유지한다', () {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(seconds: 65, milliseconds: 900));
+        lock();
+        now = now.subtract(const Duration(minutes: 3));
+        unlock();
+        timer.pause();
+        expect(timer.elapsedStudyTime, const Duration(seconds: 65));
+        timer.resume();
+        pass(const Duration(milliseconds: 100));
+        expect(timer.elapsedStudyTime, const Duration(seconds: 66));
+      });
+    });
+
+    test('화면이 켜진 채 시계가 뒤로 가도 정산할 집중은 줄지 않는다', () async {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(minutes: 10));
+        now = now.subtract(const Duration(hours: 1));
+        pass(const Duration(seconds: 1));
+        timer.pause();
+        expect(timer.elapsedStudyTime, const Duration(minutes: 10));
+      });
+      await timer.finishSession(
+        settlementId: 'clock-back',
+        rewardDay: '2026-12-22',
+        goals: const [],
+      );
+      expect(Hive.box<StudyData>(_uid).values.single.totalStudyTime,
+          const Duration(minutes: 10).toString());
+    });
 
     test('집중과 휴식의 종료 알림을 함께 예약한다', () async {
       run((pass) {
@@ -427,6 +783,16 @@ void main() {
       binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
     });
 
+    test('직접 목표 40분의 마지막 실시간 활동은 15분이고 휴식이 없다', () {
+      timer.applyActiveSessionGoal(2400, isOneTime: true);
+      run((pass) {
+        timer.startStudy();
+        pass(_focus + _rest + const Duration(milliseconds: 1200));
+        expect(shown.last['remainingSeconds'], 900);
+        expect(shown.last, isNot(contains('breakEndTimeStamp')));
+      });
+    });
+
     test('집중에 이어질 휴식의 종료 시각까지 넘긴다', () {
       timer.startStudy();
 
@@ -442,6 +808,26 @@ void main() {
       timer.startStudy();
 
       expect(shown.single, isNot(contains('breakEndTimeStamp')));
+    });
+
+    test('시계가 뒤로 간 뒤 잠금화면과 재실행도 새 마감을 쓴다', () async {
+      timer.startStudy();
+      timer.didChangeAppLifecycleState(AppLifecycleState.paused);
+      now = now.add(const Duration(minutes: 10));
+      timer.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      timer.didChangeAppLifecycleState(AppLifecycleState.paused);
+      now = now.subtract(const Duration(hours: 1));
+      timer.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      expect(shown.last['remainingSeconds'], 15 * 60);
+
+      final saved = TimerSnapshot.fromMap(timer.snapshot().toMap());
+      timer.dispose();
+      now = now.add(const Duration(minutes: 1));
+      timer = TimerViewModel(now: () => now);
+      await timer.ready;
+      timer.restore(saved);
+      expect(timer.elapsedStudyTime, const Duration(minutes: 11));
+      expect(timer.phaseRemaining, const Duration(minutes: 14));
     });
 
     test('실시간 알림을 끄면 띄우지 않는다', () async {
@@ -465,6 +851,22 @@ void main() {
           isOneTime: true);
       timer.restore(saved);
     }
+
+    test('멈춘 채 다시 열어도 1초 미만의 집중을 이어간다', () async {
+      run((pass) {
+        timer.startStudy();
+        pass(const Duration(milliseconds: 900));
+        timer.pause();
+      });
+      await relaunchAt(now.add(const Duration(minutes: 10)));
+      expect(timer.phaseRemaining, _focus);
+      run((pass) {
+        timer.resume();
+        pass(const Duration(milliseconds: 100));
+        expect(timer.phaseRemaining, const Duration(minutes: 24, seconds: 59));
+        expect(timer.elapsedStudyTime, const Duration(seconds: 1));
+      });
+    });
 
     test('집중이 끝나기 전에 돌아오면 남은 시간을 이어서 센다', () async {
       run((_) => timer.startStudy());

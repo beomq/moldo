@@ -36,8 +36,8 @@ class _FocusCalendarState extends State<FocusCalendar> {
     final focused = <DateTime, Duration>{};
     for (final record in widget.records) {
       final day = DateUtils.dateOnly(DateTime.parse(record.date));
-      focused[day] = (focused[day] ?? Duration.zero) +
-          TimerEngine.stringToDuration(record.totalStudyTime);
+      final duration = TimerEngine.stringToDuration(record.totalStudyTime);
+      focused[day] = (focused[day] ?? Duration.zero) + duration;
     }
 
     var week = Duration.zero;

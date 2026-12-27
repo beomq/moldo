@@ -10,6 +10,7 @@ class ActiveSessionSnapshot {
     required this.timer,
     required this.primaryGoal,
     required this.targetGroups,
+    this.dailyGoalSeconds,
   });
 
   static const version = 2;
@@ -20,6 +21,9 @@ class ActiveSessionSnapshot {
   final TimerSnapshot timer;
   final SessionGoal primaryGoal;
   final List<SessionGoal> targetGroups;
+
+  /// 모임으로 집중할 때 달성률에 쓰는, 시작할 때의 내 하루 목표. 다른 집중에는 없다.
+  final int? dailyGoalSeconds;
 
   SessionStartPlan get plan => SessionStartPlan(
         primaryGoal: primaryGoal,
@@ -34,6 +38,7 @@ class ActiveSessionSnapshot {
         'timer': timer.toMap(),
         'primaryGoal': _goalToMap(primaryGoal),
         'targetGroups': targetGroups.map(_goalToMap).toList(growable: false),
+        'dailyGoalSeconds': dailyGoalSeconds,
       };
 
   factory ActiveSessionSnapshot.fromMap(Map<dynamic, dynamic> map) {
@@ -55,6 +60,7 @@ class ActiveSessionSnapshot {
               (value) => _goalFromMap(Map<dynamic, dynamic>.from(value as Map)),
             )
             .toList(growable: false),
+        dailyGoalSeconds: map['dailyGoalSeconds'] as int?,
       );
     } on Object catch (error) {
       throw FormatException('손상된 세션 스냅샷입니다.', error);

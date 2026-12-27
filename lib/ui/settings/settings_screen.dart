@@ -142,52 +142,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Icon(Icons.notifications_active_rounded,
-                            color: c.cyan, size: 22),
-                        const SizedBox(width: SegaSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            context.tr('settings.live_notification_label'),
-                            style: SegaTextStyles.bodySmall.copyWith(
-                              color: c.heading,
-                              fontWeight: FontWeight.bold,
+                    MergeSemantics(
+                      child: Row(
+                        children: [
+                          Icon(Icons.notifications_active_rounded,
+                              color: c.cyan, size: 22),
+                          const SizedBox(width: SegaSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              context.tr('settings.live_notification_label'),
+                              style: SegaTextStyles.bodySmall.copyWith(
+                                color: c.heading,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: SegaSpacing.xs),
-                        Switch(
-                          value: _isRealtimeNotiEnabled,
-                          activeThumbColor: c.tertiaryBrand,
-                          activeTrackColor: c.brandSoft,
-                          inactiveThumbColor: c.gray,
-                          inactiveTrackColor: c.neutralPrimaryMedium,
-                          onChanged: (bool value) async {
-                            final result = await _viewModel
-                                .setRealtimeNotificationEnabled(value);
-                            if (!context.mounted) return;
-                            setState(() => _isRealtimeNotiEnabled = result);
-                            if (value && !result) {
+                          const SizedBox(width: SegaSpacing.xs),
+                          Switch(
+                            value: _isRealtimeNotiEnabled,
+                            activeThumbColor: c.tertiaryBrand,
+                            activeTrackColor: c.brandSoft,
+                            inactiveThumbColor: c.gray,
+                            inactiveTrackColor: c.neutralPrimaryMedium,
+                            onChanged: (bool value) async {
+                              final result = await _viewModel
+                                  .setRealtimeNotificationEnabled(value);
+                              if (!context.mounted) return;
+                              setState(() => _isRealtimeNotiEnabled = result);
+                              if (value && !result) {
+                                AppToast.show(
+                                  context,
+                                  context
+                                      .tr('settings.live_notification_denied'),
+                                  type: AppToastType.error,
+                                );
+                                return;
+                              }
                               AppToast.show(
                                 context,
-                                context.tr('settings.live_notification_denied'),
-                                type: AppToastType.error,
+                                result
+                                    ? context.tr(
+                                        'settings.live_notification_enabled')
+                                    : context.tr(
+                                        'settings.live_notification_disabled'),
+                                type: AppToastType.success,
                               );
-                              return;
-                            }
-                            AppToast.show(
-                              context,
-                              result
-                                  ? context
-                                      .tr('settings.live_notification_enabled')
-                                  : context.tr(
-                                      'settings.live_notification_disabled'),
-                              type: AppToastType.success,
-                            );
-                          },
-                        ),
-                      ],
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: SegaSpacing.xxs),
                     Text(
@@ -196,32 +199,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           SegaTextStyles.caption.copyWith(color: c.bodySubtle),
                     ),
                     const SizedBox(height: SegaSpacing.sm),
-                    Row(
-                      children: [
-                        Icon(Icons.wb_sunny_rounded, color: c.cyan, size: 22),
-                        const SizedBox(width: SegaSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            context.tr('settings.morning_reminder_label'),
-                            style: SegaTextStyles.bodySmall.copyWith(
-                              color: c.heading,
-                              fontWeight: FontWeight.bold,
+                    MergeSemantics(
+                      child: Row(
+                        children: [
+                          Icon(Icons.wb_sunny_rounded, color: c.cyan, size: 22),
+                          const SizedBox(width: SegaSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              context.tr('settings.morning_reminder_label'),
+                              style: SegaTextStyles.bodySmall.copyWith(
+                                color: c.heading,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: SegaSpacing.xs),
-                        Switch(
-                          key: const ValueKey('morning_reminder_switch'),
-                          value: _isMorningReminderEnabled,
-                          activeThumbColor: c.tertiaryBrand,
-                          activeTrackColor: c.brandSoft,
-                          inactiveThumbColor: c.gray,
-                          inactiveTrackColor: c.neutralPrimaryMedium,
-                          onChanged: _isChangingMorningReminder
-                              ? null
-                              : _changeMorningReminder,
-                        ),
-                      ],
+                          const SizedBox(width: SegaSpacing.xs),
+                          Switch(
+                            key: const ValueKey('morning_reminder_switch'),
+                            value: _isMorningReminderEnabled,
+                            activeThumbColor: c.tertiaryBrand,
+                            activeTrackColor: c.brandSoft,
+                            inactiveThumbColor: c.gray,
+                            inactiveTrackColor: c.neutralPrimaryMedium,
+                            onChanged: _isChangingMorningReminder
+                                ? null
+                                : _changeMorningReminder,
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: SegaSpacing.xxs),
                     Text(
@@ -421,25 +426,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildThemeButton(ThemeMode mode, String label) {
     final isSelected = _themeMode == mode;
-    return SegaButton(
-      label: label,
-      variant: isSelected ? SegaButtonVariant.brand : SegaButtonVariant.ghost,
-      size: SegaButtonSize.xs,
-      onPressed: () => _setThemeMode(mode),
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      child: SegaButton(
+        label: label,
+        variant: isSelected ? SegaButtonVariant.brand : SegaButtonVariant.ghost,
+        size: SegaButtonSize.xs,
+        onPressed: () => _setThemeMode(mode),
+      ),
     );
   }
 
   Widget _buildLanguageButton(String code, String label) {
     final isSelected = context.locale.languageCode == code;
-    return SegaButton(
-      label: label,
-      variant: isSelected ? SegaButtonVariant.brand : SegaButtonVariant.ghost,
-      size: SegaButtonSize.xs,
-      onPressed: () {
-        if (context.locale.languageCode != code) {
-          context.setLocale(Locale(code));
-        }
-      },
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      child: SegaButton(
+        label: label,
+        variant: isSelected ? SegaButtonVariant.brand : SegaButtonVariant.ghost,
+        size: SegaButtonSize.xs,
+        onPressed: () {
+          if (context.locale.languageCode != code) {
+            context.setLocale(Locale(code));
+          }
+        },
+      ),
     );
   }
 

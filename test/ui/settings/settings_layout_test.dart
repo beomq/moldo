@@ -43,6 +43,11 @@ void main() {
       const MethodChannel('dexterous.com/flutter/local_notifications'),
       (call) async => true,
     );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.beomseok.moldo/time_zone'),
+      (call) async => 'Asia/Seoul',
+    );
     await NotificationManager().init();
     // 화면 테스트의 가짜 시간 안에서는 파일 상자가 끝까지 열리지 않아 먼저 연다.
     await Hive.openBox<dynamic>('settings_local_test_user',
@@ -69,6 +74,46 @@ void main() {
     expect(languageTitle.overflow, isNot(TextOverflow.ellipsis));
     expect(themeDescription.overflow, isNot(TextOverflow.ellipsis));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('화면 읽기에서 두 알림 스위치를 이름과 상태로 구별한다', (tester) async {
+    final box = Hive.box<dynamic>('settings_local_test_user');
+    await box.putAll({
+      'realtime_notification_enabled': false,
+      'morning_reminder_enabled': true,
+    });
+    await _pumpLocalized(tester, const SettingsScreen());
+    await tester.pumpAndSettle();
+
+    final switches = find.byType(Switch);
+    for (final (index, label) in ['실시간 알림', '아침 8시 알림'].indexed) {
+      final toggle = switches.at(index);
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(toggle),
+        isSemantics(
+          label: label,
+          hasTapAction: true,
+          hasToggledState: true,
+          isToggled: index == 1,
+        ),
+      );
+    }
+  });
+
+  testWidgets('설정에서 현재 언어와 화면 모드의 선택 상태를 읽을 수 있다', (tester) async {
+    await _pumpLocalized(tester, const SettingsScreen());
+    await tester.pumpAndSettle();
+
+    for (final label in ['한국어', '시스템']) {
+      expect(tester.getSemantics(find.text(label)),
+          isSemantics(isSelected: true, hasTapAction: true));
+    }
+    for (final label in ['English', '다크']) {
+      expect(tester.getSemantics(find.text(label)),
+          isSemantics(isSelected: false, hasSelectedState: true));
+    }
   });
 
   testWidgets('설치된 앱의 버전을 보여 준다', (tester) async {

@@ -5,6 +5,29 @@ import 'package:moldo/core/notification_manager.dart';
 const _goalKey = 'morning_reminder_goal';
 const _secondsKey = 'morning_reminder_seconds';
 
+// 추천 갱신과 설정 변경, 계정 종료가 겹쳐도 마지막 요청이 남아야 한다.
+Future<void>? _pending;
+
+Future<T> updateMorningReminder<T>(Future<T> Function() change) {
+  final operation = (_pending ?? Future<void>.value()).then((_) => change());
+  // 실패는 호출자에게 전달하되 다음 변경까지 막지는 않는다.
+  final tail = operation.then<void>((_) {}, onError: (_, __) {});
+  _pending = tail;
+  tail.then((_) {
+    if (identical(_pending, tail)) _pending = null;
+  });
+  return operation;
+}
+
+Future<void> cancelMorningReminderOnSignOut() async {
+  try {
+    await updateMorningReminder(() => NotificationManager()
+        .cancelNotification(NotificationManager.morningReminderId));
+  } on Object catch (error) {
+    debugPrint('[MorningReminder] 계정 종료 후 알림 취소 실패: $error');
+  }
+}
+
 /// 타이머가 고른 목표를 기억해 설정에서 다시 켤 때도 같은 알림을 쓰고, 켜져
 /// 있으면 예약한다. 알림 때문에 타이머가 멈추지 않게 실패는 여기서 끝낸다.
 Future<void> prepareMorningReminder(
@@ -13,10 +36,13 @@ Future<void> prepareMorningReminder(
   required int focusSeconds,
 }) async {
   try {
-    await settings.putAll({_goalKey: goalTitle, _secondsKey: focusSeconds});
-    if (settings.get('morning_reminder_enabled', defaultValue: true) as bool) {
-      await scheduleMorningFocusReminder(settings);
-    }
+    await updateMorningReminder(() async {
+      await settings.putAll({_goalKey: goalTitle, _secondsKey: focusSeconds});
+      if (settings.get('morning_reminder_enabled', defaultValue: true)
+          as bool) {
+        await scheduleMorningFocusReminder(settings);
+      }
+    });
   } on Object catch (error) {
     debugPrint('[MorningReminder] 예약 실패: $error');
   }

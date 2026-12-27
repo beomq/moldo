@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
@@ -117,31 +118,31 @@ class IosHomeWidgetSnapshot {
     required Iterable<StudyData> studies,
   }) {
     final today = DateTime(now.year, now.month, now.day);
-    final firstDay = today.subtract(const Duration(days: 6));
-    final secondsByDay = <String, int>{};
-    final goalSecondsByDay = <String, int>{};
+    final firstDay = DateTime(now.year, now.month, now.day - 6);
+    final focusByDay = <String, Duration>{};
+    final goalFocusByDay = <String, Duration>{};
     for (final study in studies) {
       final day = DateTime.tryParse(study.date);
-      final focused = _tryParseDuration(study.totalStudyTime);
+      final focused = tryParseStudyDuration(study.totalStudyTime);
       if (day == null || focused == null || focused.isNegative) continue;
       final normalizedDay = DateTime(day.year, day.month, day.day);
       if (normalizedDay.isBefore(firstDay) || normalizedDay.isAfter(today)) {
         continue;
       }
       final key = _dayKey(normalizedDay);
-      secondsByDay[key] = (secondsByDay[key] ?? 0) + focused.inSeconds;
+      // 자유 집중은 전체 시간에만 더한다. 두 합계 모두 하루치씩 초로 바꾼다.
+      focusByDay[key] = (focusByDay[key] ?? Duration.zero) + focused;
       if (study.hasGoal) {
-        goalSecondsByDay[key] =
-            (goalSecondsByDay[key] ?? 0) + focused.inSeconds;
+        goalFocusByDay[key] = (goalFocusByDay[key] ?? Duration.zero) + focused;
       }
     }
     final days = List<IosHomeWidgetDay>.generate(7, (index) {
-      final date = firstDay.add(Duration(days: index));
+      final date = DateTime(now.year, now.month, now.day - 6 + index);
       final key = _dayKey(date);
       return IosHomeWidgetDay(
         date: key,
-        focusedSeconds: secondsByDay[key] ?? 0,
-        goalFocusedSeconds: goalSecondsByDay[key] ?? 0,
+        focusedSeconds: focusByDay[key]?.inSeconds ?? 0,
+        goalFocusedSeconds: goalFocusByDay[key]?.inSeconds ?? 0,
       );
     }, growable: false);
     final normalizedNickname = nickname.trim();
@@ -592,38 +593,6 @@ DateTime? _parseInstant(String? value) {
 
 int _safeInt(Object? value, {required int fallback}) =>
     value is int && value >= 0 ? value : fallback;
-
-Duration? _tryParseDuration(String value) {
-  final parts = value.split(':');
-  if (parts.length != 3) return null;
-  final secondsParts = parts[2].split('.');
-  if (secondsParts.length > 2 ||
-      parts[1].length != 2 ||
-      secondsParts.first.length != 2) {
-    return null;
-  }
-  final hours = int.tryParse(parts[0]);
-  final minutes = int.tryParse(parts[1]);
-  final seconds = int.tryParse(secondsParts.first);
-  final rawFraction = secondsParts.length == 2 ? secondsParts.last : '';
-  if (hours == null ||
-      minutes == null ||
-      seconds == null ||
-      hours < 0 ||
-      minutes > 59 ||
-      seconds > 59 ||
-      rawFraction.length > 6 ||
-      (rawFraction.isNotEmpty && int.tryParse(rawFraction) == null)) {
-    return null;
-  }
-  final fraction = rawFraction.padRight(6, '0');
-  return Duration(
-    hours: hours,
-    minutes: minutes,
-    seconds: seconds,
-    microseconds: fraction.isEmpty ? 0 : int.parse(fraction),
-  );
-}
 
 String _dayKey(DateTime day) => '${day.year.toString().padLeft(4, '0')}-'
     '${day.month.toString().padLeft(2, '0')}-'

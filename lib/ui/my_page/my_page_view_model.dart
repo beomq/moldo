@@ -8,6 +8,7 @@ import 'package:moldo/data/service/profile_restore.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/session_history.dart';
 import 'package:moldo/timer/streak.dart';
+import 'package:moldo/timer/timer_engine.dart';
 
 /// 지운 기록을 그대로 되살리는 데 필요한 것.
 typedef DeletedStudy = ({
@@ -153,13 +154,8 @@ class MyPageViewModel {
     return '$hours$minutes$seconds'.trim();
   }
 
-  Duration stringToDuration(String durationString) {
-    List<String> parts = durationString.split(':');
-    int hours = int.parse(parts[0]);
-    int minutes = int.parse(parts[1]);
-    int seconds = int.parse(parts[2].split('.')[0]);
-    return Duration(hours: hours, minutes: minutes, seconds: seconds);
-  }
+  Duration stringToDuration(String durationString) =>
+      TimerEngine.stringToDuration(durationString);
 
   Map<String, dynamic> getGoldilocksAnalysis(List<StudyData> list) {
     if (list.isEmpty) {
@@ -167,8 +163,8 @@ class MyPageViewModel {
     }
 
     final intervalSessions = list.where((data) {
-      return stringToDuration(data.totalStudyTime) > Duration.zero &&
-          stringToDuration(data.totalBreakTime) > Duration.zero;
+      return stringToDuration(data.totalStudyTime).inSeconds > 0 &&
+          stringToDuration(data.totalBreakTime).inSeconds > 0;
     }).toList();
 
     if (intervalSessions.length < 2) {

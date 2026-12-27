@@ -86,6 +86,7 @@ class _SessionStartSheetState extends State<SessionStartSheet> {
     return SegaDialog(
       kicker: context.tr('session_start.kicker'),
       title: context.tr('session_start.title'),
+      titleStyle: SegaTextStyles.pixelH4.copyWith(fontSize: 17),
       showCloseButton: true,
       body: ConstrainedBox(
         constraints: BoxConstraints(
@@ -247,17 +248,15 @@ class _SessionStartSheetState extends State<SessionStartSheet> {
             ),
             const SizedBox(width: SegaSpacing.sm),
             Expanded(
-              child: Row(
+              child: Wrap(
+                spacing: SegaSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Flexible(
-                    child: Text(
-                      goal.title,
-                      style:
-                          SegaTextStyles.bodySmall.copyWith(color: c.heading),
-                    ),
+                  Text(
+                    goal.title,
+                    style: SegaTextStyles.bodySmall.copyWith(color: c.heading),
                   ),
-                  if (goal.id == widget.recommendedGoalId) ...[
-                    const SizedBox(width: SegaSpacing.xs),
+                  if (goal.id == widget.recommendedGoalId)
                     Text(
                       '추천',
                       style: SegaTextStyles.caption.copyWith(
@@ -265,10 +264,10 @@ class _SessionStartSheetState extends State<SessionStartSheet> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ],
                 ],
               ),
             ),
+            const SizedBox(width: SegaSpacing.xs),
             Text(
               goalTargetLabel(goal.targetSeconds),
               style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
