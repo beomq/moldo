@@ -138,10 +138,28 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _notificationManager.init();
     // 최근 타이머 설정까지 읽어야 저장된 세션을 덮어쓰지 않고 이어갈 수 있다.
-    ready = Future.wait([loadSettings(), loadSessionConfig()]);
+    unawaited(
+      ready.onError(
+        (Object error, stackTrace) =>
+            SentryService.captureException(error, stackTrace: stackTrace),
+      ),
+    );
   }
 
-  late final Future<void> ready;
+  Future<void>? _ready;
+
+  /// 설정을 다 읽으면 끝난다. 읽지 못했으면 다음에 부를 때 새로 읽는다.
+  Future<void> get ready => _ready ??= _loadSaved();
+
+  Future<void> _loadSaved() async {
+    try {
+      await Future.wait([loadSettings(), loadSessionConfig()]);
+    } on Object {
+      _ready = null;
+      rethrow;
+    }
+  }
+
   final SocialService? _socialService;
 
   Future<void> loadSettings() async {
@@ -174,12 +192,12 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> loadSessionConfig() async {
     final box = await Hive.openBox('settings_${getUserUid()}');
     final Map? saved = box.get('last_session_config') as Map?;
-    final coachedFocus = await getCoachedFocusDuration();
     if (saved != null) {
       lastSessionConfig =
           SessionConfig.fromMap(Map<String, dynamic>.from(saved))
               .copyWith(autoStartBreak: true);
     } else {
+      final coachedFocus = await getCoachedFocusDuration();
       lastSessionConfig = SessionConfig.defaultConfig().copyWith(
         focusSeconds: coachedFocus.inSeconds,
         breakMin: _defaultBreakMinFor(coachedFocus),
