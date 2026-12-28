@@ -1332,6 +1332,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
     final dayShortNames = ['월', '화', '수', '목', '금', '토', '일'];
     final today = DateTime.now();
     final todayDayOfWeek = today.weekday; // 1: 월 ~ 7: 일
+    // 큰 글씨에서도 요일과 오늘 표시, 루틴 내용이 함께 들어가도록 카드를 키운다.
+    final fontSize = SegaTextStyles.caption.fontSize!;
+    final scaledSize = MediaQuery.textScalerOf(context).scale(fontSize);
+    final cardScale = scaledSize > fontSize ? scaledSize / fontSize : 1.0;
 
     return SegaCard(
       backgroundColor: c.neutralPrimaryMedium,
@@ -1370,7 +1374,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
           ),
           const SizedBox(height: 16),
           SizedBox(
-            height: 130,
+            height: 130 * cardScale,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               itemCount: 7,
@@ -1404,7 +1408,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 return GestureDetector(
                   onTap: () => _showRoutineEditDialog(routine),
                   child: Container(
-                    width: 105,
+                    width: 105 * cardScale,
                     margin: const EdgeInsets.only(right: 10),
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
