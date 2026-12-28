@@ -11,6 +11,7 @@ import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/morning_reminder.dart';
 import 'package:moldo/core/notification_manager.dart';
+import 'package:moldo/core/user_session.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/ui/timer/timer_view_model.dart';
@@ -185,7 +186,9 @@ void main() {
     final erased = Completer<String>();
     final leaving = AccountService.deleteAccount(
       deleteRemote: () async {},
-      eraseLocal: (uid) async => erased.complete(uid),
+      eraseLocal: (uid) async {
+        if (!erased.isCompleted) erased.complete(uid);
+      },
       clearWidget: () async {},
     );
     await Future.any([erased.future, pumpEventQueue(times: 200)]);
@@ -194,6 +197,36 @@ void main() {
 
     release!.complete();
     await leaving;
+    expect(pending, isEmpty);
+  });
+
+  test('줄 서 있던 알림 작업이 탈퇴한 뒤에 끝나도 기기 설정은 비어 있다', () async {
+    scheduling = Completer<void>();
+    release = Completer<void>();
+    await finishFocus();
+    await scheduling!.future;
+    scheduling = null;
+    final settings = Hive.box<dynamic>('settings_$_uid');
+    final morning = prepareMorningReminder(
+      settings,
+      goalTitle: '아침 독서',
+      focusSeconds: 1500,
+    );
+    final erased = Completer<void>();
+    final leaving = AccountService.deleteAccount(
+      deleteRemote: () async {},
+      eraseLocal: (uid) async {
+        await UserSession.erase(uid);
+        if (!erased.isCompleted) erased.complete();
+      },
+      clearWidget: () async {},
+    );
+    await erased.future;
+
+    release!.complete();
+    await morning;
+    await leaving;
+    expect(settings.keys, isEmpty);
     expect(pending, isEmpty);
   });
 }

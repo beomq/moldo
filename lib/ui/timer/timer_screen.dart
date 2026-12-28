@@ -179,7 +179,8 @@ class _TimerScreenState extends State<TimerScreen> {
     final generation = _snapshotGeneration;
     if (plan == null || settlementId == null || rewardDay == null) return;
     final phase = _viewModel.currentPhase.name;
-    if (phase == TimerPhase.idle.name || phase == TimerPhase.completed.name) {
+    if (phase == TimerPhase.idle.name ||
+        (phase == TimerPhase.completed.name && !force)) {
       return;
     }
     final minute = _viewModel.elapsedStudyTime.inMinutes;
@@ -1411,6 +1412,8 @@ class _TimerScreenState extends State<TimerScreen> {
           _snapshotGeneration != completionGeneration) {
         return;
       }
+      // 정산하다 꺼지면 다시 열었을 때의 시계가 아니라 지금 끝난 시간으로 마친다.
+      await _persistActiveSession(force: true);
       final savedToday = await _viewModel.getGoalFocusForDay(rewardDay);
       if (_activeSettlementId != settlementId ||
           _snapshotGeneration != completionGeneration) {

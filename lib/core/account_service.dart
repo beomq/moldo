@@ -53,6 +53,8 @@ abstract final class AccountService {
       debugPrint('[HomeWidget] 탈퇴 데이터 삭제 실패: $error');
     }
     await reminders;
+    // 줄 서 있던 알림 작업이 그사이 지운 설정을 다시 썼을 수 있다.
+    await (eraseLocal ?? UserSession.erase)(uid);
   }
 
   /// 서버 함수가 네이버, 애플과의 연결을 끊은 다음 계정을 지운다.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,8 @@ import 'package:moldo/core/user_session.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/timer/active_session_snapshot.dart';
+import 'package:moldo/timer/session_recovery.dart';
 import 'package:moldo/ui/timer/widget/timer_dial.dart';
 
 import 'timer_fixture.dart';
@@ -190,6 +194,28 @@ void main() {
     await service.deleteGroup('study');
   }
 
+  /// 모임 시간을 더하는 순간 꺼지고 시계가 뒤로 가도, 끝난 시간 그대로 정산한다.
+  Future<void> clockMovedWhileSettling(WidgetTester tester) async {
+    await startWithGroup(tester, interval: 30);
+    await reopenAfter(tester, 30);
+    await focusAgain(tester);
+    Object? saved;
+    final settling = settings()
+        .watch(key: 'group_focus_settlements_v1')
+        .listen((_) => saved = settings().get('active_timer_session_v1'));
+    await reopenAfter(tester, 30);
+    // 취소를 기다리면 그 뒤가 가짜 시간 밖에서 이어져 테스트가 끝나지 않는다.
+    unawaited(settling.cancel());
+    final timer = ActiveSessionSnapshot.fromMap(saved! as Map).timer;
+    final reopened = decideSessionRecovery(
+      timer,
+      now: timer.savedAt.subtract(const Duration(hours: 1)),
+    );
+    expect(reopened.action, RecoveryAction.recordAndClose);
+    expect(reopened.creditedFocus, const Duration(hours: 1));
+    await finish(tester, percent: '100%');
+  }
+
   /// 되살린 기록에 어느 모임인지 없으면 하루 전체가 아니라 이번 세션만 센다.
   Future<void> unknownGroup(WidgetTester tester) async {
     await startWithGroup(tester, interval: 30);
@@ -230,6 +256,7 @@ void main() {
     await fiftyMinutesAlone(tester, interval: 30, rounds: 2, percent: '100%');
     await secondSessionOfTheDay(tester);
     await stoppedWhileSettling(tester);
+    await clockMovedWhileSettling(tester);
     await unknownGroup(tester);
     await overMidnight(tester);
   });

@@ -24,6 +24,7 @@ void main() {
       eraseLocal: (uid) async => steps.add('local'),
       clearWidget: () async => steps.add('widget'),
     );
-    expect(steps, ['remote', 'session', 'local', 'widget']);
+    // 늦게 끝난 알림 작업이 다시 쓴 설정까지 마지막에 지운다.
+    expect(steps, ['remote', 'session', 'local', 'widget', 'local']);
   });
 }
