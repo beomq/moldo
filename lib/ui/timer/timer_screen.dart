@@ -252,7 +252,11 @@ class _TimerScreenState extends State<TimerScreen> {
     // 목표를 적용할 때의 타이머는 아직 대기 상태라, 그 뒤부터 모임에 알린다.
     _isLastSocialFocusing = true;
     _lastSocialPhase = null;
-    if (decision.action == RecoveryAction.resume) {
+    // 모임 시간까지 더하고 꺼진 집중은 이미 끝낸 것이다. 이어 가면 그 시간을 두 번
+    // 세므로 남은 정산만 마친다.
+    final isSettling =
+        groupFocusStore.settled(box).contains(snapshot.settlementId);
+    if (decision.action == RecoveryAction.resume && !isSettling) {
       _viewModel.restore(snapshot.timer);
       await _persistActiveSession(force: true);
       return;
@@ -688,17 +692,15 @@ class _TimerScreenState extends State<TimerScreen> {
     String rewardDay,
   ) async {
     final box = await Hive.openBox('settings_$currentUserUid');
-    const settlementsKey = 'group_focus_settlements_v1';
     final totals = groupFocusStore.read(box, rewardDay);
-    final processed =
-        Set<String>.from(box.get(settlementsKey) as Iterable? ?? const []);
+    final processed = groupFocusStore.settled(box);
     if (!processed.add(settlementId)) return totals;
     for (final groupId in groupIds) {
       totals[groupId] = (totals[groupId] ?? 0) + focused.inSeconds;
     }
     await box.putAll({
       GroupFocusStore.keyFor(rewardDay): totals,
-      settlementsKey: processed
+      GroupFocusStore.settlementsKey: processed
           .toList(growable: false)
           .skip(max(0, processed.length - 500))
           .toList(growable: false),

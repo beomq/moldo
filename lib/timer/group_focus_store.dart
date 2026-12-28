@@ -6,6 +6,8 @@ import 'package:hive_ce/hive_ce.dart';
 class GroupFocusStore {
   const GroupFocusStore();
 
+  static const settlementsKey = 'group_focus_settlements_v1';
+
   static String keyFor(String day) => 'group_focus_seconds_$day';
 
   Map<String, int> read(Box<dynamic> box, String day) {
@@ -13,6 +15,10 @@ class GroupFocusStore {
     if (raw is! Map) return {};
     return raw.map((key, value) => MapEntry('$key', (value as num).toInt()));
   }
+
+  /// 집중한 시간을 이미 더한 정산.
+  Set<String> settled(Box<dynamic> box) =>
+      Set<String>.from(box.get(settlementsKey) as Iterable? ?? const []);
 }
 
 const groupFocusStore = GroupFocusStore();

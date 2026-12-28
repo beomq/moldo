@@ -171,6 +171,25 @@ void main() {
     await finish(tester, percent: '100%');
   }
 
+  /// 모임 시간까지 더하고 꺼지면, 다시 열 때 이어 가지 않고 정산을 마친다.
+  Future<void> stoppedWhileSettling(WidgetTester tester) async {
+    await startWithGroup(tester, interval: 30);
+    await reopenAfter(tester, 30);
+    expect(phase(tester), TimerPhase.breaking);
+    final saved = settings().get('active_timer_session_v1') as Map;
+    await settings().putAll({
+      'group_focus_seconds_${day(0)}': {'study': 1800},
+      'group_focus_settlements_v1': [saved['settlementId']],
+    });
+    await reopenAfter(tester, 0);
+    expect(phase(tester), TimerPhase.idle);
+    expect(find.text('50%'), findsOneWidget);
+    expect(settings().get('group_focus_seconds_${day(0)}'), {'study': 1800});
+    await tap(tester, '확인');
+    await closeTimer(tester);
+    await service.deleteGroup('study');
+  }
+
   /// 되살린 기록에 어느 모임인지 없으면 하루 전체가 아니라 이번 세션만 센다.
   Future<void> unknownGroup(WidgetTester tester) async {
     await startWithGroup(tester, interval: 30);
@@ -210,6 +229,7 @@ void main() {
     await fiftyMinutesAlone(tester, interval: 25, rounds: 3, percent: '125%');
     await fiftyMinutesAlone(tester, interval: 30, rounds: 2, percent: '100%');
     await secondSessionOfTheDay(tester);
+    await stoppedWhileSettling(tester);
     await unknownGroup(tester);
     await overMidnight(tester);
   });

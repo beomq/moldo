@@ -176,6 +176,26 @@ void main() {
       });
     });
   }
+
+  test('앞선 알림 작업이 멈춰 있어도 탈퇴하면 기기 기록을 지운다', () async {
+    scheduling = Completer<void>();
+    release = Completer<void>();
+    await finishFocus();
+    await scheduling!.future;
+    final erased = Completer<String>();
+    final leaving = AccountService.deleteAccount(
+      deleteRemote: () async {},
+      eraseLocal: (uid) async => erased.complete(uid),
+      clearWidget: () async {},
+    );
+    await Future.any([erased.future, pumpEventQueue(times: 200)]);
+    expect(erased.isCompleted, isTrue);
+    expect(await erased.future, _uid);
+
+    release!.complete();
+    await leaving;
+    expect(pending, isEmpty);
+  });
 }
 
 /// [release]가 있으면 기록을 저장하기 직전에 멈춰 기다린다.
