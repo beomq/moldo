@@ -105,6 +105,21 @@ void main() {
 
       // 100시간부터는 분을 뺀다.
       expect(find.text('1093시간').hitTestable(), findsOneWidget);
+
+      // 주 후반에는 오늘 카드가 처음부터 화면에 나오지 않는다.
+      final today = find.text('오늘');
+      await tester.scrollUntilVisible(
+        today,
+        100,
+        scrollable: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.right,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(today.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   }
 }
