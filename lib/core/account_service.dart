@@ -11,7 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 abstract final class AccountService {
   static Future<void> signOut({Future<void> Function()? endSession}) async {
     await (endSession ?? _endSession)();
-    await cancelMorningReminderOnSignOut();
+    await cancelRemindersOnSignOut();
   }
 
   static Future<void> _endSession() async {
@@ -42,7 +42,7 @@ abstract final class AccountService {
       await (endSession ?? _endSession)();
     } finally {
       // 서버 삭제가 끝났으므로 기기 세션 정리에 실패해도 알림은 취소한다.
-      await cancelMorningReminderOnSignOut();
+      await cancelRemindersOnSignOut();
     }
     await (eraseLocal ?? UserSession.erase)(uid);
     try {

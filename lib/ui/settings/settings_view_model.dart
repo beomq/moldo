@@ -52,7 +52,7 @@ class SettingsViewModel {
   // 켰는데 휴대폰이 알림을 보여 주지 않으면 false를 돌려준다.
   Future<bool> setMorningReminderEnabled(bool enabled) {
     final uid = _uid();
-    return updateMorningReminder(() async {
+    return updateReminder(() async {
       final box = await Hive.openBox('settings_$uid');
       final manager = NotificationManager();
       var arrives = true;

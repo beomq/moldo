@@ -9,6 +9,7 @@ class NotificationManager {
   static const backgroundFocusCompleteId = 101;
   static const breakCompleteId = 200;
   static const backgroundBreakCompleteId = 201;
+  static const eveningReminderId = 301;
   static const ongoingTimerId = 400;
   static const morningReminderId = 500;
   static const _scheduleProbeId = 900;

@@ -183,6 +183,7 @@
     "primary_group_locked": "Required because this group goal is selected.",
     "focusing": "Focusing",
     "resting": "On a break",
+    "paused": "Paused",
     "sharing_with": "Shared with · {}",
     "rhythm_title": "Focus rhythm",
     "rhythm_summary": "{} min focus · {}–{} min random break",

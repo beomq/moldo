@@ -19,7 +19,7 @@ class MateStatus {
   final Map<AvatarDecorationSlot, String> equippedAvatar;
 
   // 실시간 타이머 연동 추가 속성
-  final String timerState; // 'idle', 'focusing', 'breaking'
+  final String timerState; // 'idle', 'focusing', 'breaking', 'paused'
   final int targetDurationMinutes; // 목표 집중 또는 휴식 분
   final DateTime? currentSessionStartTime; // 현재 세션 시작 절대시각
   final List<String>? targetGroupIds; // null=구버전 전체 공개, []=모임 미반영
@@ -28,6 +28,27 @@ class MateStatus {
 
   bool targetsGroup(String groupId) =>
       targetGroupIds?.contains(groupId) ?? true;
+
+  static const _silenceLimit = Duration(hours: 3);
+
+  /// [now]에 보여 줄 상태. 예정된 끝에서 세 시간이 지나도록 소식이 없으면 대기
+  /// 중으로 본다.
+  ///
+  /// 잠긴 휴대폰은 저절로 끝난 집중과 휴식을 앱이 깨어날 때에야 알리므로 그 전까지는
+  /// 보낸 상태를 그대로 믿는다. 끝이 없는 멈춤은 멈춘 때부터 센다.
+  MateStatus asOf(DateTime now) {
+    final plannedEnd = (currentSessionStartTime ?? startTime)
+        .add(Duration(minutes: targetDurationMinutes));
+    if (timerState == 'idle' || now.difference(plannedEnd) < _silenceLimit) {
+      return this;
+    }
+    return copyWith(
+      timerState: 'idle',
+      isFocusing: false,
+      focusSubject: '',
+      statusMessage: '',
+    );
+  }
 
   /// 모임 날짜와 오늘 합계는 함께 전송된다. 날짜가 없던 구버전은 그대로 표시한다.
   int focusMinutesOn(String day) =>

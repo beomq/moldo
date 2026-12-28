@@ -32,6 +32,7 @@ import 'package:moldo/core/utils/meet_day_helper.dart';
 import 'package:moldo/ui/widget/app_scaffold.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/timer/session_choice.dart';
+import 'package:moldo/timer/group_focus_store.dart';
 import 'package:moldo/timer/group_goal_store.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/reward_engine.dart';
@@ -157,6 +158,20 @@ class _TimerScreenState extends State<TimerScreen> {
           ? _viewModel.targetGoalSeconds
           : null;
 
+  void _applyActiveGoal(
+    SessionGoal goal, {
+    required String day,
+    required int? dailyGoalSeconds,
+  }) {
+    _viewModel.applyActiveSessionGoal(
+      goal.targetSeconds,
+      isOneTime: goal.type == SessionGoalType.direct,
+      day: day,
+      dailyGoalSeconds: dailyGoalSeconds,
+      groupGoal: goal.type == SessionGoalType.group ? goal : null,
+    );
+  }
+
   Future<void> _persistActiveSession({bool force = false}) async {
     final plan = _activeSessionPlan;
     final settlementId = _activeSettlementId;
@@ -227,9 +242,8 @@ class _TimerScreenState extends State<TimerScreen> {
     _activeSettlementId = snapshot.settlementId;
     _activeRewardDay = snapshot.rewardDay;
     _snapshotGeneration++;
-    _viewModel.applyActiveSessionGoal(
-      plan.primaryGoal.targetSeconds,
-      isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
+    _applyActiveGoal(
+      plan.primaryGoal,
       day: snapshot.rewardDay,
       // 이 값을 저장하기 전의 앱에서 시작한 집중은 지금의 하루 목표로 센다.
       dailyGoalSeconds:
@@ -353,9 +367,7 @@ class _TimerScreenState extends State<TimerScreen> {
     final today = DateTime.now();
     final dayKey = today.toIso8601String().substring(0, 10);
     final todayFocus = await _viewModel.getGoalFocusForDay(dayKey);
-    final groupFocus = Map<String, int>.from(
-      settingsBox.get('group_focus_seconds_$dayKey') as Map? ?? const {},
-    );
+    final groupFocus = groupFocusStore.read(settingsBox, dayKey);
     final focusedSecondsByGoal = <String, int>{
       for (final goal in goals)
         goal.id: goal.type == SessionGoalType.group
@@ -505,18 +517,31 @@ class _TimerScreenState extends State<TimerScreen> {
       return;
     }
 
-    // 모임에는 집중과 휴식을 나눠 알린다. 잠금 중에 저절로 넘어간 휴식은 앱이
-    // 깨어날 때 반영된다.
+    // 끝내려고 멈춘 것은 알리지 않는다. 곧 정산이 끝난 상태를 보낸다.
+    if (!_isLastSocialFocusing || _isCompletingSession) return;
+
+    // 모임에는 집중과 휴식, 멈춤을 나눠 알린다. 잠금 중에 저절로 넘어간 단계는
+    // 앱이 깨어날 때 반영된다.
+    final paused = _viewModel.isPause;
     final resting = _viewModel.currentStatus == StudyStatus.breakTime;
-    // 직접 목표는 잠금 중 휴식을 통째로 지나 다음 집중을 기다리거나,
-    // 멈췄다 재개하면 집중/휴식 구분이 같아도 구간이나 시작 시각이 바뀐다.
-    final phase = _viewModel.activeSessionGoalIsOneTime && _viewModel.isPause
-        ? _viewModel.currentPhase
+    final phase = paused
+        ? TimerPhase.pausedFocus
         : resting
             ? TimerPhase.breaking
             : TimerPhase.focusing;
-    if (_isLastSocialFocusing && phase != _lastSocialPhase) {
-      _lastSocialPhase = phase;
+    if (phase == _lastSocialPhase) return;
+    _lastSocialPhase = phase;
+    if (paused) {
+      // 1.0.14까지의 앱은 모르는 상태도 시작 시각과 길이가 있으면 시계를 돌리므로
+      // 멈춘 동안에는 둘을 보내지 않는다.
+      unawaited(
+        _uploadSocialState(
+          isFocusing: false,
+          timerState: 'paused',
+          targetGroupIds: _activeSessionPlan?.targetGroupIds,
+        ),
+      );
+    } else {
       final clock = _socialClock(resting: resting);
       unawaited(
         _uploadSocialState(
@@ -585,9 +610,12 @@ class _TimerScreenState extends State<TimerScreen> {
     if (!mounted) return;
     final resolvedFocusSubject =
         focusSubject ?? _activeSessionPlan?.primaryGoal.title ?? '';
-    final resolvedStatusMessage = isFocusing
-        ? statusMessage ?? context.tr('session_start.focusing')
-        : context.tr('session_start.resting');
+    final resolvedStatusMessage = statusMessage ??
+        context.tr(switch (timerState) {
+          'focusing' => 'session_start.focusing',
+          'paused' => 'session_start.paused',
+          _ => 'session_start.resting',
+        });
     final uid = currentUserUid;
 
     // 같은 날의 목표·자유 집중을 모두 합친 뒤 분으로 바꾼다. 달력 날짜를 써서
@@ -619,12 +647,7 @@ class _TimerScreenState extends State<TimerScreen> {
     ) as String;
     final avatarLevel = settingsBox.get('garden_level', defaultValue: 1) as int;
     final equippedAvatar = AvatarShopRepository().readEquipped(settingsBox);
-    final rawGroupFocus = settingsBox.get('group_focus_seconds_$todayKey');
-    final groupFocusSeconds = rawGroupFocus is Map
-        ? rawGroupFocus.map(
-            (key, value) => MapEntry('$key', (value as num).toInt()),
-          )
-        : <String, int>{};
+    final groupFocusSeconds = groupFocusStore.read(settingsBox, todayKey);
 
     final myStatus = MateStatus(
       uid: uid,
@@ -665,14 +688,8 @@ class _TimerScreenState extends State<TimerScreen> {
     String rewardDay,
   ) async {
     final box = await Hive.openBox('settings_$currentUserUid');
-    final totalsKey = 'group_focus_seconds_$rewardDay';
     const settlementsKey = 'group_focus_settlements_v1';
-    final raw = box.get(totalsKey);
-    final totals = raw is Map
-        ? raw.map(
-            (key, value) => MapEntry('$key', (value as num).toInt()),
-          )
-        : <String, int>{};
+    final totals = groupFocusStore.read(box, rewardDay);
     final processed =
         Set<String>.from(box.get(settlementsKey) as Iterable? ?? const []);
     if (!processed.add(settlementId)) return totals;
@@ -680,7 +697,7 @@ class _TimerScreenState extends State<TimerScreen> {
       totals[groupId] = (totals[groupId] ?? 0) + focused.inSeconds;
     }
     await box.putAll({
-      totalsKey: totals,
+      GroupFocusStore.keyFor(rewardDay): totals,
       settlementsKey: processed
           .toList(growable: false)
           .skip(max(0, processed.length - 500))
@@ -1099,9 +1116,8 @@ class _TimerScreenState extends State<TimerScreen> {
           '${currentUserUid}_${DateTime.now().microsecondsSinceEpoch}';
       final startDay = DateTime.now().toIso8601String().substring(0, 10);
       _activeRewardDay = startDay;
-      _viewModel.applyActiveSessionGoal(
-        plan.primaryGoal.targetSeconds,
-        isOneTime: plan.primaryGoal.type == SessionGoalType.direct,
+      _applyActiveGoal(
+        plan.primaryGoal,
         day: startDay,
         dailyGoalSeconds: _dailyGoalFor(plan.primaryGoal),
       );

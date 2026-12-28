@@ -11,6 +11,7 @@ import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/status.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
 import 'package:moldo/data/model/study_data.dart';
+import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/timer/timer_snapshot.dart';
 import 'package:moldo/ui/timer/timer_view_model.dart';
 
@@ -785,6 +786,122 @@ void main() {
     });
   });
 
+  group('혼자 50분 집중한 날 1시간 모임으로 집중하면', () {
+    const day = '2026-12-22';
+    const hour = SessionGoal(
+      id: 'group:study',
+      type: SessionGoalType.group,
+      title: '공부 모임',
+      targetSeconds: 3600,
+      groupId: 'study',
+    );
+    const roulette = Duration(milliseconds: 1200);
+
+    void follow([SessionGoal goal = hour]) => timer.applyActiveSessionGoal(
+          goal.targetSeconds,
+          isOneTime: false,
+          day: day,
+          groupGoal: goal,
+        );
+
+    Future<void> focusedForGroup(int minutes, {String on = day}) =>
+        Hive.box<dynamic>('settings_$_uid')
+            .put('group_focus_seconds_$on', {'study': minutes * 60});
+
+    void lock() => timer.didChangeAppLifecycleState(AppLifecycleState.paused);
+    void unlock() =>
+        timer.didChangeAppLifecycleState(AppLifecycleState.resumed);
+
+    setUp(() async {
+      await Hive.box<StudyData>(_uid).add(StudyData(
+        date: day,
+        totalStudyTime: const Duration(minutes: 50).toString(),
+        targetedStudyTime: const Duration(hours: 2).toString(),
+        totalBreakTime: Duration.zero.toString(),
+        studyAndBreakTime: const [],
+      ));
+      follow();
+    });
+
+    test('화면을 켜 두면 1시간을 채운 25분 구간의 끝인 75분에 끝난다', () {
+      run((pass) {
+        timer.startStudy();
+        pass((_focus + roulette + _rest) * 2);
+        expect(timer.currentPhase, TimerPhase.focusing);
+        pass(_focus - const Duration(seconds: 1));
+        expect(timer.currentPhase, TimerPhase.focusing);
+        pass(const Duration(seconds: 1));
+        expect(timer.currentPhase, TimerPhase.completed);
+        expect(timer.getTotalStudyTime(), _focus * 3);
+      });
+    });
+
+    for (final (on, minutes, ended) in const [
+      ('2026-12-21', 60, TimerPhase.breakReady),
+      (day, 34, TimerPhase.breakReady),
+      (day, 35, TimerPhase.completed),
+    ]) {
+      test('$on에 그 모임에서 $minutes분 집중했으면 25분 뒤에 $ended', () async {
+        await focusedForGroup(minutes, on: on);
+        run((pass) {
+          timer.startStudy();
+          pass(_focus);
+          expect(timer.currentPhase, ended);
+        });
+      });
+    }
+
+    test('잠근 사이에는 목표를 채우는 구간에서만 목표 달성을 예약하고 끝낸다', () async {
+      timer.startStudy();
+      scheduled.clear();
+      lock();
+      await pumpEventQueue();
+      expect(scheduled.keys, [101, 201]);
+      expect(scheduled[101]!.title, '휴식 시간이에요 ☕');
+      now = now.add(_focus + const Duration(minutes: 1));
+      unlock();
+      expect(timer.currentPhase, TimerPhase.breaking);
+
+      await focusedForGroup(10);
+      timer.startStudy();
+      await pumpEventQueue();
+      scheduled.clear();
+      lock();
+      await pumpEventQueue();
+      expect(scheduled.keys, [101]);
+      expect(scheduled[101]!.title, '오늘 목표 달성!');
+      now = now.add(_focus + const Duration(minutes: 1));
+      unlock();
+      expect(timer.currentPhase, TimerPhase.completed);
+    });
+
+    for (final (name, goal) in const [
+      ('같은 모임을', hour),
+      (
+        '어느 모임인지 모르면 이번 세션만',
+        SessionGoal(
+          id: 'group:study',
+          type: SessionGoalType.group,
+          title: '공부 모임',
+          targetSeconds: 3600,
+        ),
+      ),
+    ]) {
+      test('꺼졌다가 되살린 세션도 $name 센다', () async {
+        timer.startStudy();
+        final saved = TimerSnapshot.fromMap(timer.snapshot().toMap());
+        timer.dispose();
+        now = now.add(_focus + const Duration(minutes: 1));
+        timer = TimerViewModel(now: () => now);
+        await timer.ready;
+        follow(goal);
+        timer.restore(saved);
+        expect(timer.currentPhase, TimerPhase.breaking);
+        expect(timer.getTotalStudyTime(), _focus);
+      });
+    }
+  });
+
   group('iOS 잠금화면', () {
     const channel = MethodChannel('com.random_break_timer/live_activity');
     final shown = <Map<Object?, Object?>>[];
@@ -831,6 +948,30 @@ void main() {
       timer.startStudy();
 
       expect(shown.single, isNot(contains('breakEndTimeStamp')));
+    });
+
+    test('모임 목표를 채우는 집중에만 휴식이 이어지지 않는다', () async {
+      final settings = Hive.box<dynamic>('settings_$_uid');
+      await settings.put('group_focus_seconds_2026-12-22', {'other': 3600});
+      timer.applyActiveSessionGoal(
+        3600,
+        isOneTime: false,
+        day: '2026-12-22',
+        groupGoal: const SessionGoal(
+          id: 'group:study',
+          type: SessionGoalType.group,
+          title: '공부 모임',
+          targetSeconds: 3600,
+          groupId: 'study',
+        ),
+      );
+      timer.startStudy();
+      expect(shown.last, contains('breakEndTimeStamp'));
+
+      timer.pause();
+      await settings.put('group_focus_seconds_2026-12-22', {'study': 2100});
+      timer.resume();
+      expect(shown.last, isNot(contains('breakEndTimeStamp')));
     });
 
     test('시계가 뒤로 간 뒤 잠금화면과 재실행도 새 마감을 쓴다', () async {

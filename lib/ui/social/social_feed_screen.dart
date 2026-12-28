@@ -632,107 +632,146 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
     int selectedGoalSeconds = group.targetStudySeconds;
     List<String> selectedFocusSchedules =
         List<String>.from(group.focusSchedules);
+    final nameKey = GlobalKey();
+    String? nameError;
+    var isSaving = false;
 
     showDialog(
       context: context,
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setStateDialog) {
-            return SegaDialog(
-              title: '모임 규칙 및 설정 수정',
-              kicker: 'GROUP SETTINGS',
-              actions: [
-                SegaButton(
-                  label: '취소',
-                  variant: SegaButtonVariant.ghost,
-                  onPressed: () => Navigator.pop(context),
+            Future<void> save() async {
+              // 버튼이 다시 그려지기 전에 한 번 더 눌러도 한 번만 보낸다.
+              if (isSaving) return;
+              final name = nameController.text.trim();
+              if (name.isEmpty) {
+                setStateDialog(() => nameError = '모임 이름을 입력해 주세요.');
+                // 아래까지 내린 채 눌러도 이유가 보이게 한다.
+                Scrollable.ensureVisible(
+                  nameKey.currentContext!,
+                  alignment: 0.5,
+                );
+                return;
+              }
+              setStateDialog(() {
+                isSaving = true;
+                nameError = null;
+              });
+              final saved = await runSocialAction(
+                this.context,
+                () => widget.socialService.updateGroupSettings(
+                  group.groupId,
+                  name: name,
+                  description: descController.text.trim(),
+                  meetTime: selectedMeetTime,
+                  penaltyGems: selectedPenalty,
+                  meetDays: selectedMeetDays,
+                  targetStudySeconds: selectedGoalSeconds,
+                  focusSchedules: selectedFocusSchedules,
                 ),
-                SegaButton(
-                  label: '변경 적용',
-                  variant: SegaButtonVariant.brand,
-                  onPressed: () async {
-                    Navigator.pop(context);
-                    final saved = await runSocialAction(
-                      this.context,
-                      () => widget.socialService.updateGroupSettings(
-                        group.groupId,
-                        name: nameController.text.trim(),
-                        description: descController.text.trim(),
-                        meetTime: selectedMeetTime,
-                        penaltyGems: selectedPenalty,
-                        meetDays: selectedMeetDays,
-                        targetStudySeconds: selectedGoalSeconds,
-                        focusSchedules: selectedFocusSchedules,
+              );
+              if (!mounted || !context.mounted) return;
+              if (!saved) {
+                setStateDialog(() => isSaving = false);
+                return;
+              }
+              Navigator.pop(context);
+              AppToast.show(this.context, '모임 설정 및 규칙이 변경되었습니다.',
+                  type: AppToastType.success);
+            }
+
+            return PopScope(
+              canPop: !isSaving,
+              child: SegaDialog(
+                title: '모임 규칙 및 설정 수정',
+                kicker: 'GROUP SETTINGS',
+                showCloseButton: !isSaving,
+                actions: [
+                  SegaButton(
+                    label: '취소',
+                    variant: SegaButtonVariant.ghost,
+                    onPressed: isSaving ? null : () => Navigator.pop(context),
+                  ),
+                  SegaButton(
+                    label: isSaving ? '저장 중' : '변경 적용',
+                    variant: SegaButtonVariant.brand,
+                    onPressed: isSaving ? null : save,
+                  ),
+                ],
+                body: AbsorbPointer(
+                  absorbing: isSaving,
+                  child: SizedBox(
+                    width: MediaQuery.of(context).size.width * 0.85,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SegaTextField(
+                            key: nameKey,
+                            controller: nameController,
+                            label: '모임 이름',
+                            hint: '모임 이름',
+                            errorText: nameError,
+                            enabled: !isSaving,
+                            onChanged: (_) {
+                              if (nameError == null) return;
+                              setStateDialog(() => nameError = null);
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          SegaTextField(
+                            controller: descController,
+                            label: '모임 소개글',
+                            hint: '모임 소개글',
+                            enabled: !isSaving,
+                          ),
+                          const SizedBox(height: 14),
+                          const SectionLabel('모임 요일'),
+                          const SizedBox(height: 6),
+                          WeekdaySelector(
+                            selectedDays: selectedMeetDays,
+                            onChanged: (days) {
+                              setStateDialog(() {
+                                selectedMeetDays = days;
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          const SectionLabel('일일 집중 목표'),
+                          const SizedBox(height: 6),
+                          FocusGoalTimeSelector(
+                            totalSeconds: selectedGoalSeconds,
+                            onChanged: (s) =>
+                                setStateDialog(() => selectedGoalSeconds = s),
+                          ),
+                          const SizedBox(height: 14),
+                          const SectionLabel('고정 집중 시간대'),
+                          const SizedBox(height: 6),
+                          FocusScheduleList(
+                            schedules: selectedFocusSchedules,
+                            onChanged: (list) => setStateDialog(
+                                () => selectedFocusSchedules = list),
+                          ),
+                          const SizedBox(height: 14),
+                          MeetTimeSelector(
+                            meetTime: selectedMeetTime,
+                            penaltyGems: selectedPenalty,
+                            onMeetTimeChanged: (t) {
+                              setStateDialog(() {
+                                selectedMeetTime = t;
+                              });
+                            },
+                            onPenaltyChanged: (p) {
+                              setStateDialog(() {
+                                selectedPenalty = p;
+                              });
+                            },
+                          ),
+                        ],
                       ),
-                    );
-                    if (saved && mounted) {
-                      AppToast.show(this.context, '모임 설정 및 규칙이 변경되었습니다.',
-                          type: AppToastType.success);
-                    }
-                  },
-                ),
-              ],
-              body: SizedBox(
-                width: MediaQuery.of(context).size.width * 0.85,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SegaTextField(
-                        controller: nameController,
-                        label: '모임 이름',
-                        hint: '모임 이름',
-                      ),
-                      const SizedBox(height: 14),
-                      SegaTextField(
-                        controller: descController,
-                        label: '모임 소개글',
-                        hint: '모임 소개글',
-                      ),
-                      const SizedBox(height: 14),
-                      const SectionLabel('모임 요일'),
-                      const SizedBox(height: 6),
-                      WeekdaySelector(
-                        selectedDays: selectedMeetDays,
-                        onChanged: (days) {
-                          setStateDialog(() {
-                            selectedMeetDays = days;
-                          });
-                        },
-                      ),
-                      const SizedBox(height: 14),
-                      const SectionLabel('일일 집중 목표'),
-                      const SizedBox(height: 6),
-                      FocusGoalTimeSelector(
-                        totalSeconds: selectedGoalSeconds,
-                        onChanged: (s) =>
-                            setStateDialog(() => selectedGoalSeconds = s),
-                      ),
-                      const SizedBox(height: 14),
-                      const SectionLabel('고정 집중 시간대'),
-                      const SizedBox(height: 6),
-                      FocusScheduleList(
-                        schedules: selectedFocusSchedules,
-                        onChanged: (list) =>
-                            setStateDialog(() => selectedFocusSchedules = list),
-                      ),
-                      const SizedBox(height: 14),
-                      MeetTimeSelector(
-                        meetTime: selectedMeetTime,
-                        penaltyGems: selectedPenalty,
-                        onMeetTimeChanged: (t) {
-                          setStateDialog(() {
-                            selectedMeetTime = t;
-                          });
-                        },
-                        onPenaltyChanged: (p) {
-                          setStateDialog(() {
-                            selectedPenalty = p;
-                          });
-                        },
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -2156,8 +2195,9 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
         final mates = snapshot.data!;
 
         // 랭킹 산출 (오늘 획득한 포인트 순)
-        final today = DateTime.now().toIso8601String().substring(0, 10);
-        final rankedMates = List<MateStatus>.from(mates);
+        final now = DateTime.now();
+        final today = now.toIso8601String().substring(0, 10);
+        final rankedMates = [for (final mate in mates) mate.asOf(now)];
         rankedMates.sort((a, b) {
           return b.focusMinutesOn(today).compareTo(a.focusMinutesOn(today));
         });
@@ -2544,10 +2584,11 @@ class _MeteGridItemState extends State<_MeteGridItem> {
 
   @override
   Widget build(BuildContext context) {
-    final mate = widget.mate;
+    final now = DateTime.now();
+    final mate = widget.mate.asOf(now);
     final isDifferentActivity =
         mate.timerState != 'idle' && !mate.targetsGroup(widget.groupId);
-    final todayKey = DateTime.now().toIso8601String().substring(0, 10);
+    final todayKey = now.toIso8601String().substring(0, 10);
     final groupFocusedSeconds = mate.groupFocusDate == todayKey
         ? (mate.groupFocusSeconds?[widget.groupId] ?? 0)
         : 0;
@@ -2561,7 +2602,7 @@ class _MeteGridItemState extends State<_MeteGridItem> {
     if (mate.timerState != 'idle' &&
         mate.currentSessionStartTime != null &&
         mate.targetDurationMinutes > 0) {
-      final elapsed = DateTime.now().difference(mate.currentSessionStartTime!);
+      final elapsed = now.difference(mate.currentSessionStartTime!);
       final totalSeconds = mate.targetDurationMinutes * 60;
       final remainingSeconds = totalSeconds - elapsed.inSeconds;
 
@@ -2689,13 +2730,14 @@ class _MeteGridItemState extends State<_MeteGridItem> {
               Text(
                 isDifferentActivity
                     ? '다른 활동 중'
-                    : mate.timerState == 'focusing'
-                        ? (mate.focusSubject.isNotEmpty
+                    : switch (mate.timerState) {
+                        'focusing' => mate.focusSubject.isNotEmpty
                             ? mate.focusSubject
-                            : '몰입 중 🔥')
-                        : (mate.timerState == 'breaking'
-                            ? '휴식 중 ☕'
-                            : '대기 중 💤'),
+                            : '몰입 중 🔥',
+                        'breaking' => '휴식 중 ☕',
+                        'paused' => '일시정지',
+                        _ => '대기 중 💤',
+                      },
                 style: TextStyle(
                   color: mate.timerState == 'focusing'
                       ? (isOverTime ? _c.warning : _c.fgBrand)

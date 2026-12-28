@@ -10,7 +10,7 @@ import 'package:moldo/data/service/social_service.dart';
 import 'timer_fixture.dart';
 
 void main() {
-  testWidgets('모임에 오늘과 주간 집중 합계를 보내고 휴식과 집중 상태를 구분한다', (tester) async {
+  testWidgets('모임에 오늘과 주간 집중 합계를 보내고 집중, 휴식, 멈춤을 구분한다', (tester) async {
     final uid = await prepareTimer(tester);
     final today = DateTime.now();
     Future<void> record(int daysAgo, Duration focus) async {
@@ -36,11 +36,13 @@ void main() {
     final service =
         (await tester.runAsync(() async => SocialServiceFactory.create()))!;
     var shared = '';
+    final states = <String>[];
     MateStatus? status;
     DateTime? startedAt;
     final watch = service.getGroupMembersStatusStream([uid]).listen((mates) {
       if (mates.isEmpty) return;
       shared = mates.single.timerState;
+      if (states.lastOrNull != shared) states.add(shared);
       status = mates.single;
       startedAt = mates.single.currentSessionStartTime;
     });
@@ -90,14 +92,36 @@ void main() {
     // 모임 카드는 시작한 때부터 지난 시간을 빼서 남은 시간을 보여 준다.
     int sinceStart() => DateTime.now().difference(startedAt!).inSeconds;
 
+    // 이전 앱은 모르는 상태에도 시작 시각과 길이가 있으면 시계를 돌린다.
+    void expectPaused() {
+      expect(shared, 'paused');
+      expect(status?.isFocusing, isFalse);
+      expect(status?.statusMessage, '일시정지');
+      expect(status?.focusSubject, '');
+      expect(status?.targetDurationMinutes, 0);
+      expect(status?.currentSessionStartTime, isNull);
+    }
+
     // 집중 10분째에 다시 연다.
     await reopenAfter(const Duration(minutes: 10));
     expect(shared, 'focusing');
     expect(sinceStart(), greaterThanOrEqualTo(590));
 
+    await tap('일시정지');
+    expectPaused();
+    await tap('집중 재개 ▶️');
+    expect(shared, 'focusing');
+    expect(status?.statusMessage, '집중 중');
+    expect(sinceStart(), greaterThanOrEqualTo(590));
+
     await tap('중단');
     await tap('휴식하기');
     expect(shared, 'breaking');
+    await tap('일시정지');
+    expectPaused();
+    await tap('휴식 재개');
+    expect(shared, 'breaking');
+    expect(status?.statusMessage, '쉬는 중');
 
     // 휴식 3분째에 다시 연다.
     await reopenAfter(const Duration(minutes: 3));
@@ -110,14 +134,21 @@ void main() {
     expect(shared, 'focusing');
     expect(sinceStart(), greaterThanOrEqualTo(590));
 
-    // 잠근 동안 휴식까지 끝나면 다음 집중은 새 구간을 멈춘 채 기다려서, 남은
-    // 시간은 전체 길이다. 모임에 '휴식 중'으로 남지 않는다.
+    // 잠근 동안 휴식까지 끝나면 다음 집중은 새 구간을 멈춘 채 기다린다. 모임에도
+    // 멈춘 것으로 보이고, 이어 하면 전체 길이부터 센다.
     await tap('중단');
     await tap('휴식하기');
     expect(shared, 'breaking');
     await reopenAfter(const Duration(minutes: 11));
+    expectPaused();
+    await tap('집중 재개 ▶️');
     expect(shared, 'focusing');
     expect(sinceStart(), lessThan(60));
+
+    // 끝내려고 멈춘 것은 모임에 일시정지로 보내지 않는다.
+    await tap('중단');
+    await tap('타이머 종료');
+    expect(states.sublist(states.length - 3), ['paused', 'focusing', 'idle']);
 
     // 화면을 내리고, 화면이 걸어 둔 타이머가 끝나게 둔다.
     await tester.pumpWidget(const SizedBox());
