@@ -89,7 +89,6 @@ class _TimerScreenState extends State<TimerScreen> {
   DateTime? _lastSnapshotDeadline;
   int _snapshotGeneration = 0;
   String _recommendedGoalId = 'default';
-  int _recommendedFocusSeconds = 25 * 60;
   Future<void> _socialStateTail = Future.value();
   Future<void> _syncOutboxTail = Future.value();
   Future<void>? _groupGoalRefresh;
@@ -420,7 +419,6 @@ class _TimerScreenState extends State<TimerScreen> {
       _sessionGoals = orderedGoals;
       _sessionChoice = recommendedChoice;
       _recommendedGoalId = recommendation.goalId ?? '';
-      _recommendedFocusSeconds = recommendation.focusSeconds;
     });
   }
 
@@ -882,6 +880,8 @@ class _TimerScreenState extends State<TimerScreen> {
   void _startStudyWithDialog() async {
     // 모임을 고르는 화면이라 새 목록을 잠깐 기다린다.
     await _refreshGoalState(groupWait: const Duration(seconds: 1));
+    // 마지막에 정한 집중 시간을 다 읽기 전에 기본값으로 열지 않는다.
+    await _viewModel.ready;
     if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) return;
 
     final result = await showDialog<SessionStartResult>(
@@ -891,8 +891,7 @@ class _TimerScreenState extends State<TimerScreen> {
         goals: _sessionGoals,
         initialChoice: _sessionChoice!,
         initialConfig:
-            (_viewModel.lastSessionConfig ?? SessionConfig.defaultConfig())
-                .copyWith(focusSeconds: _recommendedFocusSeconds),
+            _viewModel.lastSessionConfig ?? SessionConfig.defaultConfig(),
         recommendedGoalId: _recommendedGoalId,
       ),
     );
