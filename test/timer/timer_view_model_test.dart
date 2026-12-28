@@ -82,6 +82,29 @@ void main() {
     });
   }
 
+  test('추천에 쓰는 레벨을 읽지 못해도 저장된 집중 시간을 불러온다', () async {
+    final box = Hive.box<dynamic>('settings_$_uid');
+    await box.put('last_session_config', {'focusSeconds': 45 * 60});
+    await box.put('garden_level', '읽을 수 없는 값');
+
+    await timer.loadSessionConfig();
+
+    expect(timer.lastSessionConfig?.focusSeconds, 45 * 60);
+  });
+
+  test('설정을 한 번 읽지 못해도 다음에는 새로 읽는다', () async {
+    final box = Hive.box<dynamic>('settings_$_uid');
+    await box.put('last_session_config', '읽을 수 없는 값');
+    timer.dispose();
+    timer = TimerViewModel(now: () => now);
+    await expectLater(timer.ready, throwsA(isA<TypeError>()));
+
+    await box.put('last_session_config', {'focusSeconds': 45 * 60});
+    await timer.ready;
+
+    expect(timer.lastSessionConfig?.focusSeconds, 45 * 60);
+  });
+
   group('이번만 직접', () {
     const last = Duration(minutes: 15);
     const roulette = Duration(milliseconds: 1200);

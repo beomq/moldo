@@ -878,10 +878,29 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   void _startStudyWithDialog() async {
-    // 모임을 고르는 화면이라 새 목록을 잠깐 기다린다.
-    await _refreshGoalState(groupWait: const Duration(seconds: 1));
-    // 마지막에 정한 집중 시간을 다 읽기 전에 기본값으로 열지 않는다.
-    await _viewModel.ready;
+    try {
+      // 모임을 고르는 화면이라 새 목록을 잠깐 기다린다.
+      await _refreshGoalState(groupWait: const Duration(seconds: 1));
+      // 마지막에 정한 집중 시간을 다 읽기 전에 기본값으로 열지 않는다.
+      await _viewModel.ready;
+    } on Object catch (error, stackTrace) {
+      unawaited(SentryService.captureException(error, stackTrace: stackTrace));
+      if (!mounted) return;
+      AppToast.show(
+        context,
+        '집중 설정을 불러오지 못했습니다.',
+        type: AppToastType.error,
+        action: (
+          label: '다시 시도',
+          onPressed: () {
+            if (mounted && _viewModel.currentPhase == TimerPhase.idle) {
+              _startStudyWithDialog();
+            }
+          },
+        ),
+      );
+      return;
+    }
     if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) return;
 
     final result = await showDialog<SessionStartResult>(
