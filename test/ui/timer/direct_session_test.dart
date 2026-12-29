@@ -87,17 +87,17 @@ void main() {
     expect(find.text('집중 재개 ▶️'), findsOneWidget);
     expect(tester.widget<CustomTimeText>(find.byType(CustomTimeText)).time,
         const Duration(minutes: 15));
-    expect(status?.targetDurationMinutes, 15);
-    final beforeResume = status?.currentSessionStartTime;
+    expect(status?.timerState, 'paused');
+    final beforeResume = DateTime.now();
     await tap('집중 재개 ▶️');
     expect(status?.targetDurationMinutes, 15);
-    expect(status!.currentSessionStartTime!.isAfter(beforeResume!), isTrue);
+    final firstResume = status!.currentSessionStartTime!;
+    expect(firstResume.isAfter(beforeResume), isTrue);
     await tap('일시정지');
-    final beforeSecondResume = status?.currentSessionStartTime;
+    expect(status?.timerState, 'paused');
     await tap('집중 재개 ▶️');
     expect(status?.targetDurationMinutes, 15);
-    expect(
-        status!.currentSessionStartTime!.isAfter(beforeSecondResume!), isTrue);
+    expect(status!.currentSessionStartTime!.isAfter(firstResume), isTrue);
 
     // 30초 집중 후 먼저 쉬었다면 마지막 14분 30초의 종료 시각도 맞아야 한다.
     await tester.pumpWidget(const SizedBox());
@@ -110,6 +110,7 @@ void main() {
     const short = Duration(minutes: 14, seconds: 30);
     expect(
         tester.widget<CustomTimeText>(find.byType(CustomTimeText)).time, short);
+    await tap('집중 재개 ▶️');
     final sharedEnd = status!.currentSessionStartTime!
         .add(Duration(minutes: status!.targetDurationMinutes));
     expect(sharedEnd.difference(DateTime.now()).inSeconds,

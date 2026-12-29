@@ -8,6 +8,7 @@ import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/status.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/live_activity_manager.dart';
+import 'package:moldo/core/morning_reminder.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/model/weekly_routine.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -19,6 +20,7 @@ import 'package:moldo/timer/timer_engine.dart';
 import 'package:moldo/timer/timer_snapshot.dart';
 import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/timer/daily_progress.dart';
+import 'package:moldo/timer/group_focus_store.dart';
 import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/timer/reward_ledger.dart';
@@ -113,6 +115,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       activeSessionGoalSeconds ?? targetGoalSeconds;
   int get targetGoalMinutes => effectiveTargetGoalSeconds ~/ 60;
   String? _activeSessionDay;
+  SessionGoal? _activeGroupGoal;
 
   /// 목표를 채운 시간을 세는 날. 자정을 넘겨도 세션을 시작한 날로 센다.
   String get goalDay => _activeSessionDay ?? formatDate(_now());
@@ -257,25 +260,33 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// [dailyGoalSeconds]는 [seconds] 대신 달성률에만 쓰는 내 하루 목표다.
+  /// [groupGoal]이 있으면 목표를 채웠는지를 그 모임에서 집중한 시간으로만 센다.
   void applyActiveSessionGoal(
     int seconds, {
     required bool isOneTime,
     String? day,
     int? dailyGoalSeconds,
+    SessionGoal? groupGoal,
   }) {
     activeSessionGoalSeconds = seconds;
     activeSessionDailyGoalSeconds = dailyGoalSeconds;
     _activeSessionDay = day;
+    _activeGroupGoal = groupGoal;
     activeSessionGoalIsOneTime = isOneTime;
     notifyListeners();
   }
 
   void clearActiveSessionGoal() {
+    _forgetActiveGoal();
+    notifyListeners();
+  }
+
+  void _forgetActiveGoal() {
     activeSessionGoalSeconds = null;
     _activeSessionDay = null;
     activeSessionGoalIsOneTime = false;
     activeSessionDailyGoalSeconds = null;
-    notifyListeners();
+    _activeGroupGoal = null;
   }
 
   // 현재 스트릭 가져오기
@@ -332,10 +343,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     studyAndBreakTime = [];
     elapsedStudyTime = Duration.zero;
     elapsedBreakTime = Duration.zero;
-    activeSessionGoalSeconds = null;
-    _activeSessionDay = null;
-    activeSessionGoalIsOneTime = false;
-    activeSessionDailyGoalSeconds = null;
+    _forgetActiveGoal();
     loadSettings();
   }
 
@@ -365,10 +373,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     studyAndBreakTime.clear();
     elapsedStudyTime = Duration.zero;
     elapsedBreakTime = Duration.zero;
-    activeSessionGoalSeconds = null;
-    _activeSessionDay = null;
-    activeSessionGoalIsOneTime = false;
-    activeSessionDailyGoalSeconds = null;
+    _forgetActiveGoal();
 
     notifyListeners();
   }
@@ -386,7 +391,12 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // 공부 시작 (focusing 진입)
   void startStudy() {
-    _notificationManager.cancelNotification(301);
+    unawaited(
+      _changeEveningReminder(
+        () => _notificationManager
+            .cancelNotification(NotificationManager.eveningReminderId),
+      ),
+    );
     // 기록은 집중과 휴식이 번갈아 쌓인다. 휴식을 어느 상태에서 끝내더라도
     // 휴식 한 칸을 닫아야 다음 집중이 휴식으로 세어지지 않는다.
     final endsBreak = currentPhase == TimerPhase.breaking ||
@@ -623,20 +633,36 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> scheduleRetentionNotification() async {
-    final now = DateTime.now();
-    final tomorrow = now.add(const Duration(days: 1));
-    final scheduledTime =
-        DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 20, 0, 0);
-    final delay = scheduledTime.difference(now);
+  /// 집중을 마친 [uid]에게 다음 날 저녁 알림을 예약한다.
+  Future<void> scheduleRetentionNotification(String uid) {
+    return _changeEveningReminder(() async {
+      // 정산하는 사이에 로그아웃했으면 지운 알림을 되살리지 않는다.
+      if (getUserUid() != uid) return;
+      final now = DateTime.now();
+      final tomorrow = now.add(const Duration(days: 1));
+      final scheduledTime =
+          DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 20, 0, 0);
+      final delay = scheduledTime.difference(now);
 
-    await _notificationManager.cancelNotification(301);
-    await _notificationManager.scheduleNotification(
-      id: 301,
-      title: "오늘 아직 몰입하지 않으셨어요! 🔥",
-      body: "연속 스트릭이 깨지기 전에 25분만 집중해 볼까요? 🌱",
-      delay: delay,
-    );
+      const id = NotificationManager.eveningReminderId;
+      await _notificationManager.cancelNotification(id);
+      await _notificationManager.scheduleNotification(
+        id: id,
+        title: "오늘 아직 몰입하지 않으셨어요! 🔥",
+        body: "연속 스트릭이 깨지기 전에 25분만 집중해 볼까요? 🌱",
+        delay: delay,
+      );
+    });
+  }
+
+  /// 앞선 알림의 일이 늦어도 예약과 취소는 부른 순서대로 한다. 알림 때문에
+  /// 타이머가 멈추지 않게 실패는 여기서 끝낸다.
+  Future<void> _changeEveningReminder(Future<void> Function() change) async {
+    try {
+      await updateReminder(change);
+    } on Object catch (error) {
+      debugPrint('[Timer] 저녁 알림 변경 실패: $error');
+    }
   }
 
   int lastEarnedGems = 0;
@@ -664,6 +690,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     required String rewardDay,
     required List<GoalRewardInput> goals,
   }) async {
+    final uid = getUserUid();
     ++_timerGeneration;
     pause();
     _liveActivityManager.stopLiveActivity(); // 다이나믹 아일랜드 즉시 종료
@@ -812,7 +839,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     });
     unawaited(drainProfileSyncOutbox());
     await loadSettings();
-    await scheduleRetentionNotification();
+    // 앞서 줄 선 다른 알림의 일이 늦어도 정산은 기다리지 않는다.
+    unawaited(scheduleRetentionNotification(uid));
     _restoreFocusRhythm();
     breakTime = Duration.zero;
     currentBreakDuration = Duration.zero;
@@ -906,6 +934,17 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   Duration _savedGoalFocus(String day) =>
       _savedFocus((item) => item.date == day && item.hasGoal);
 
+  /// 이번 목표에 이미 저장된 집중. 모임으로 집중할 때는 출석과 같은 그 모임의
+  /// 기록이고, 모르는 만큼은 세지 않아 목표보다 일찍 끝나지 않는다.
+  int _savedSecondsForActiveGoal() {
+    final group = _activeGroupGoal;
+    if (group == null) return _savedGoalFocus(goalDay).inSeconds;
+    final boxName = 'settings_${getUserUid()}';
+    if (!Hive.isBoxOpen(boxName)) return 0;
+    final saved = groupFocusStore.read(Hive.box<dynamic>(boxName), goalDay);
+    return saved[group.groupId] ?? 0;
+  }
+
   Duration _savedFocus(bool Function(StudyData item) test) {
     final uid = getUserUid();
     if (!Hive.isBoxOpen(uid)) return Duration.zero;
@@ -922,7 +961,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     if (effectiveTargetGoalSeconds <= 0) return false;
     final accumulatedSeconds = accumulatedFocusSecondsForGoal(
       isOneTime: activeSessionGoalIsOneTime,
-      todaySavedSeconds: _savedGoalFocus(goalDay).inSeconds,
+      todaySavedSeconds: _savedSecondsForActiveGoal(),
       currentSessionSeconds: sessionFocus.inSeconds,
     );
     return accumulatedSeconds >= effectiveTargetGoalSeconds;
@@ -1071,10 +1110,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     time = targetStudyTime;
     breakTime = Duration.zero;
     currentBreakDuration = Duration.zero;
-    activeSessionGoalSeconds = null;
-    _activeSessionDay = null;
-    activeSessionGoalIsOneTime = false;
-    activeSessionDailyGoalSeconds = null;
+    _forgetActiveGoal();
     notifyListeners();
   }
 

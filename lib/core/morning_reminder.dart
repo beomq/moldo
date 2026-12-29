@@ -5,10 +5,10 @@ import 'package:moldo/core/notification_manager.dart';
 const _goalKey = 'morning_reminder_goal';
 const _secondsKey = 'morning_reminder_seconds';
 
-// 추천 갱신과 설정 변경, 계정 종료가 겹쳐도 마지막 요청이 남아야 한다.
+// 추천 갱신과 정산, 설정 변경, 계정 종료가 겹쳐도 마지막 요청이 남아야 한다.
 Future<void>? _pending;
 
-Future<T> updateMorningReminder<T>(Future<T> Function() change) {
+Future<T> updateReminder<T>(Future<T> Function() change) {
   final operation = (_pending ?? Future<void>.value()).then((_) => change());
   // 실패는 호출자에게 전달하되 다음 변경까지 막지는 않는다.
   final tail = operation.then<void>((_) {}, onError: (_, __) {});
@@ -19,13 +19,20 @@ Future<T> updateMorningReminder<T>(Future<T> Function() change) {
   return operation;
 }
 
-Future<void> cancelMorningReminderOnSignOut() async {
-  try {
-    await updateMorningReminder(() => NotificationManager()
-        .cancelNotification(NotificationManager.morningReminderId));
-  } on Object catch (error) {
-    debugPrint('[MorningReminder] 계정 종료 후 알림 취소 실패: $error');
-  }
+/// 계정이 끝나면 아침과 저녁 알림을 함께 지운다. 하나를 못 지워도 나머지는 지운다.
+Future<void> cancelRemindersOnSignOut() async {
+  await updateReminder(() async {
+    for (final id in const [
+      NotificationManager.morningReminderId,
+      NotificationManager.eveningReminderId,
+    ]) {
+      try {
+        await NotificationManager().cancelNotification(id);
+      } on Object catch (error) {
+        debugPrint('[Reminder] 계정 종료 후 알림 $id 취소 실패: $error');
+      }
+    }
+  });
 }
 
 /// 타이머가 고른 목표를 기억해 설정에서 다시 켤 때도 같은 알림을 쓰고, 켜져
@@ -36,7 +43,7 @@ Future<void> prepareMorningReminder(
   required int focusSeconds,
 }) async {
   try {
-    await updateMorningReminder(() async {
+    await updateReminder(() async {
       await settings.putAll({_goalKey: goalTitle, _secondsKey: focusSeconds});
       if (settings.get('morning_reminder_enabled', defaultValue: true)
           as bool) {

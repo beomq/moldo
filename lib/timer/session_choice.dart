@@ -208,13 +208,17 @@ Duration focusedDurationForGoal({
   required Duration sessionFocused,
   required Map<String, int> groupFocusSeconds,
 }) {
-  if (goal.groupId case final groupId?) {
-    return Duration(seconds: groupFocusSeconds[groupId] ?? 0);
+  switch (goal.type) {
+    case SessionGoalType.group:
+      // 모임의 기록을 모르면 하루 전체가 아니라 이번 세션만 센다.
+      final seconds = groupFocusSeconds[goal.groupId];
+      return seconds == null ? sessionFocused : Duration(seconds: seconds);
+    case SessionGoalType.direct:
+      return sessionFocused;
+    case SessionGoalType.defaultGoal:
+    case SessionGoalType.weeklyPlan:
+      return todayFocused;
   }
-  if (goal.type == SessionGoalType.direct) {
-    return sessionFocused;
-  }
-  return todayFocused;
 }
 
 int accumulatedFocusSecondsForGoal({

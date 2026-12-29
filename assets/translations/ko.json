@@ -183,6 +183,7 @@
     "primary_group_locked": "이 모임 목표를 선택해 필수로 반영됩니다.",
     "focusing": "집중 중",
     "resting": "쉬는 중",
+    "paused": "일시정지",
     "sharing_with": "반영 모임 · {}",
     "rhythm_title": "집중 리듬",
     "rhythm_summary": "집중 {}분 · 랜덤 휴식 {}~{}분",

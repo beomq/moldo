@@ -52,6 +52,44 @@ void main() {
     expect(status().targetsGroup('any-group'), isTrue);
   });
 
+  group('소식이 끊긴 상태', () {
+    final start = DateTime(2026, 9, 3, 9);
+    const limit = Duration(hours: 3);
+    const second = Duration(seconds: 1);
+
+    for (final (state, minutes) in const [('focusing', 25), ('breaking', 5)]) {
+      test('$state는 예정된 끝에서 세 시간이 지나면 대기 중이다', () {
+        final sent = status().copyWith(
+          timerState: state,
+          targetDurationMinutes: minutes,
+          currentSessionStartTime: start,
+        );
+        final end = start.add(Duration(minutes: minutes));
+
+        expect(sent.asOf(end.add(limit - second)), same(sent));
+        for (final late in [limit, const Duration(days: 2)]) {
+          final seen = sent.asOf(end.add(late));
+          expect(seen.timerState, 'idle');
+          expect(seen.isFocusing, isFalse);
+          expect(seen.focusSubject, isEmpty);
+          expect(seen.statusMessage, isEmpty);
+          expect(seen.todayFocusMinutes, sent.todayFocusMinutes);
+        }
+      });
+    }
+
+    test('멈춤은 알린 때부터 세 시간이 지나면 대기 중이다', () {
+      final paused = MateStatus.fromMap({
+        'uid': 'friend',
+        'timerState': 'paused',
+        'startTime': start.toIso8601String(),
+      });
+
+      expect(paused.asOf(start.add(limit - second)).timerState, 'paused');
+      expect(paused.asOf(start.add(limit)).timerState, 'idle');
+    });
+  });
+
   test('원석 레벨과 장착 ID를 멤버 스트림 문서에 직렬화한다', () {
     final restored = MateStatus.fromMap(
       status().copyWith(

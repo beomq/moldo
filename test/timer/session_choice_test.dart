@@ -205,6 +205,25 @@ void main() {
       );
     });
 
+    test('모임의 기록을 모르면 하루 전체가 아니라 이번 세션만 센다', () {
+      const unknown = SessionGoal(
+        id: 'group-study',
+        type: SessionGoalType.group,
+        title: '공부 모임',
+        targetSeconds: 3600,
+      );
+
+      expect(
+        focusedDurationForGoal(
+          goal: unknown,
+          todayFocused: const Duration(hours: 2),
+          sessionFocused: const Duration(minutes: 10),
+          groupFocusSeconds: const {'reading': 3000},
+        ),
+        const Duration(minutes: 10),
+      );
+    });
+
     test('같은 90분을 2시간과 1시간 목표에 각각 계산한다', () {
       final outcomes = calculateSessionOutcomes(
         focused: const Duration(minutes: 90),

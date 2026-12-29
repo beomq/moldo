@@ -19,8 +19,10 @@ class MateProfileDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    final now = DateTime.now();
+    final mate = this.mate.asOf(now);
     final weeklyMinutes = mate.weeklyFocusMinutes;
-    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final today = now.toIso8601String().substring(0, 10);
 
     return SegaDialog(
       title: mate.nickname,

@@ -46,7 +46,7 @@ void main() {
 
     // 가짜 시계 밖에서 초기화한 알림 채널의 취소 응답까지 기다린다.
     await tester.runAsync(() => SettingsViewModel().logout());
-    expect(cancelled, [NotificationManager.morningReminderId]);
+    expect(cancelled, [NotificationManager.morningReminderId, 301]);
 
     await tester.pumpWidget(const MaterialApp(home: AuthGate()));
 

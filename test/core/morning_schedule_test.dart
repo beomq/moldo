@@ -91,12 +91,12 @@ void main() {
     expect(pending[301]!['matchDateTimeComponents'], isNull);
   });
 
-  test('로그아웃하면 아침 알림만 지운다', () async {
-    pending[301] = {};
+  test('로그아웃하면 아침과 저녁 알림만 지우고 나머지는 남긴다', () async {
+    pending.addAll({301: {}, 101: {}, 400: {}});
     await prepare();
     expect(pending, contains(id));
     await settings().logout();
-    expect(pending.keys, [301]);
+    expect(pending.keys, [101, 400]);
   });
 
   test('서버 탈퇴가 실패하면 그대로 두고 성공하면 아침 알림을 지운다', () async {

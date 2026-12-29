@@ -11,7 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 abstract final class AccountService {
   static Future<void> signOut({Future<void> Function()? endSession}) async {
     await (endSession ?? _endSession)();
-    await cancelMorningReminderOnSignOut();
+    await cancelRemindersOnSignOut();
   }
 
   static Future<void> _endSession() async {
@@ -38,18 +38,23 @@ abstract final class AccountService {
   }) async {
     final uid = currentUserUid;
     await (deleteRemote ?? _deleteRemote)();
+    late final Future<void> reminders;
     try {
       await (endSession ?? _endSession)();
     } finally {
       // 서버 삭제가 끝났으므로 기기 세션 정리에 실패해도 알림은 취소한다.
-      await cancelMorningReminderOnSignOut();
+      reminders = cancelRemindersOnSignOut();
     }
+    // 앞선 알림 작업이 멈춰 있어도 지운 계정의 기록은 기기에 남기지 않는다.
     await (eraseLocal ?? UserSession.erase)(uid);
     try {
       await (clearWidget ?? IosHomeWidgetService.clearPrivateData)();
     } on Object catch (error) {
       debugPrint('[HomeWidget] 탈퇴 데이터 삭제 실패: $error');
     }
+    await reminders;
+    // 줄 서 있던 알림 작업이 그사이 지운 설정을 다시 썼을 수 있다.
+    await (eraseLocal ?? UserSession.erase)(uid);
   }
 
   /// 서버 함수가 네이버, 애플과의 연결을 끊은 다음 계정을 지운다.
