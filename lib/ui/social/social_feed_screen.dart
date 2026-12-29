@@ -62,6 +62,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
   late SocialService _socialService;
   String _selectedCategory = '전체';
   String _myUid = 'local_test_user';
+  bool _isJoining = false;
 
   final List<String> _categories = ['전체', '공부', '개발', '독서', '디자인', '기타'];
 
@@ -279,11 +280,21 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
   }
 
   // 모임방 가입 로직 (하이브리드 가입 룰 적용 및 최소 레벨 진입 장벽 적용)
-  void _handleGroupJoin(MoldoGroup group) async {
+  Future<void> _handleGroupJoin(MoldoGroup group) async {
+    if (_isJoining) return;
+    _isJoining = true;
+    try {
+      await _joinGroup(group);
+    } finally {
+      _isJoining = false;
+    }
+  }
+
+  Future<void> _joinGroup(MoldoGroup group) async {
     // 0) 강퇴 여부 체크
     if (group.kickedMembers.contains(_myUid)) {
       if (mounted) {
-        SegaConfirmDialog.show(
+        await SegaConfirmDialog.show(
           context: context,
           title: '가입 제한 안내',
           content: '이 모임방에서 강퇴당하여 다시 가입할 수 없습니다. 🚫',
@@ -303,7 +314,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
 
     if (myLevel < group.minLevel) {
       if (mounted) {
-        SegaConfirmDialog.show(
+        await SegaConfirmDialog.show(
           context: context,
           title: '가입 제한 안내',
           content:
@@ -329,7 +340,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
     } else {
       // 2) 승인 필요방 -> 초대코드 다이얼로그 노출
       final inviteController = TextEditingController();
-      showDialog(
+      await showDialog<void>(
         context: context,
         builder: (context) => SegaDialog(
           title: '비공개 방 가입 신청',

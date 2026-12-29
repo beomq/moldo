@@ -38,6 +38,7 @@ import 'package:moldo/timer/personal_goal_store.dart';
 import 'package:moldo/timer/reward_engine.dart';
 import 'package:moldo/timer/active_session_snapshot.dart';
 import 'package:moldo/timer/session_recovery.dart';
+import 'package:moldo/timer/timer_snapshot.dart';
 import 'package:moldo/timer/session_recommendation.dart';
 import 'package:moldo/timer/session_history.dart';
 import 'package:moldo/ui/timer/widget/session_start_sheet.dart';
@@ -83,6 +84,7 @@ class _TimerScreenState extends State<TimerScreen> {
   String? _activeSettlementId;
   String? _activeRewardDay;
   bool _isCompletingSession = false;
+  TimerSnapshot? _settlingTimer;
   bool _isStartingSession = false;
   bool _isRecoveringSession = true;
   String? _lastSnapshotPhase;
@@ -198,7 +200,8 @@ class _TimerScreenState extends State<TimerScreen> {
       userId: userId,
       settlementId: settlementId,
       rewardDay: rewardDay,
-      timer: _viewModel.snapshot(),
+      timer: _settlingTimer ??
+          _viewModel.snapshot(isSettling: _isCompletingSession),
       primaryGoal: plan.primaryGoal,
       targetGroups: plan.targetGroups,
       dailyGoalSeconds: _viewModel.activeSessionDailyGoalSeconds,
@@ -262,6 +265,8 @@ class _TimerScreenState extends State<TimerScreen> {
       await _persistActiveSession(force: true);
       return;
     }
+    // 복구 중에 다시 꺼져도 처음 끝낸 시각과 정산 표시를 유지한다.
+    if (snapshot.timer.isSettling) _settlingTimer = snapshot.timer;
     _viewModel.restoreForSettlement(snapshot.timer, decision.creditedFocus);
     await _completeSession();
   }
@@ -897,7 +902,7 @@ class _TimerScreenState extends State<TimerScreen> {
     );
   }
 
-  void _startStudyWithDialog() async {
+  Future<SessionStartResult?> _chooseSession() async {
     try {
       // 모임을 고르는 화면이라 새 목록을 잠깐 기다린다.
       await _refreshGoalState(groupWait: const Duration(seconds: 1));
@@ -905,7 +910,7 @@ class _TimerScreenState extends State<TimerScreen> {
       await _viewModel.ready;
     } on Object catch (error, stackTrace) {
       unawaited(SentryService.captureException(error, stackTrace: stackTrace));
-      if (!mounted) return;
+      if (!mounted) return null;
       AppToast.show(
         context,
         '집중 설정을 불러오지 못했습니다.',
@@ -919,11 +924,13 @@ class _TimerScreenState extends State<TimerScreen> {
           },
         ),
       );
-      return;
+      return null;
     }
-    if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) return;
+    if (!mounted || _sessionGoals.isEmpty || _sessionChoice == null) {
+      return null;
+    }
 
-    final result = await showDialog<SessionStartResult>(
+    return showDialog<SessionStartResult>(
       context: context,
       barrierColor: _c.black.withValues(alpha: 0.8),
       builder: (_) => SessionStartSheet(
@@ -934,7 +941,9 @@ class _TimerScreenState extends State<TimerScreen> {
         recommendedGoalId: _recommendedGoalId,
       ),
     );
-    if (result == null || !mounted) return;
+  }
+
+  Future<void> _startStudyWithDialog() async {
     if (_isStartingSession ||
         _isCompletingSession ||
         _activeSettlementId != null ||
@@ -943,6 +952,8 @@ class _TimerScreenState extends State<TimerScreen> {
     }
     _isStartingSession = true;
     try {
+      final result = await _chooseSession();
+      if (result == null || !mounted) return;
       final choice = SessionStartResolver.resolve(
         goals: result.goals,
         savedChoice: result.choice,
@@ -1513,6 +1524,7 @@ class _TimerScreenState extends State<TimerScreen> {
         }),
       );
     } finally {
+      _settlingTimer = null;
       _isCompletingSession = false;
     }
   }

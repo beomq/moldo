@@ -38,7 +38,8 @@ SessionRecoveryDecision decideSessionRecovery(
     TimerPhase.pausedFocus || TimerPhase.pausedBreak => timer.savedAt,
     TimerPhase.idle || TimerPhase.completed => null,
   };
-  final canResume = waitingSince != null &&
+  final canResume = !timer.isSettling &&
+      waitingSince != null &&
       (clockMovedBack || now.difference(waitingSince) <= recoveryWindow);
 
   return (
