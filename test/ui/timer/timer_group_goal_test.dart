@@ -194,6 +194,68 @@ void main() {
     await service.deleteGroup('study');
   }
 
+  Future<void> stoppedBeforeGroupSave(WidgetTester tester) async {
+    await startWithGroup(tester, interval: 30, aloneOn: 1);
+    await reopenAfter(tester, 12);
+    await tap(tester, '일시정지');
+    await closeTimer(tester);
+    await showTimer(tester);
+    await settle(tester);
+    expect(phase(tester), TimerPhase.pausedFocus);
+
+    await tap(tester, '중단');
+    // 종료 직전의 자료에 모임 시간이 쓰이기 전까지의 저장만 반영한다.
+    final before = settings().toMap();
+    final studies = UserSession.studies.values.toList();
+    final writes = settings().watch().listen((event) {
+      if (event.key == ActiveSessionStore.key &&
+          !event.deleted &&
+          !settings().containsKey('group_focus_settlements_v1')) {
+        before[event.key] = event.value;
+      }
+    });
+    await tap(tester, '타이머 종료');
+    unawaited(writes.cancel());
+    await closeTimer(tester);
+    await settings().clear();
+    await settings().putAll(before);
+    await UserSession.studies.clear();
+    await UserSession.studies.addAll(studies);
+    final saved =
+        ActiveSessionSnapshot.fromMap(before[ActiveSessionStore.key] as Map);
+    final timer = saved.timer;
+    final decision = decideSessionRecovery(
+      timer,
+      now: timer.savedAt.subtract(const Duration(minutes: 10)),
+    );
+    expect(decision.creditedFocus, timer.focusElapsed);
+    final recoveredTimes = <DateTime>[];
+    final recovery = settings().watch(key: ActiveSessionStore.key).listen((e) {
+      if (!e.deleted) {
+        recoveredTimes
+            .add(ActiveSessionSnapshot.fromMap(e.value as Map).timer.savedAt);
+      }
+    });
+    await showTimer(tester);
+    await settle(tester);
+    unawaited(recovery.cancel());
+    expect(phase(tester), TimerPhase.idle);
+    expect(recoveredTimes.toSet(), {timer.savedAt});
+    expect(decision.action, RecoveryAction.recordAndClose);
+    expect(settings().get('group_focus_seconds_${saved.rewardDay}'),
+        {'study': timer.focusElapsed.inSeconds});
+    expect(settings().get('group_focus_settlements_v1'), [saved.settlementId]);
+    expect(settings().containsKey(ActiveSessionStore.key), isFalse);
+    await closeTimer(tester);
+    await showTimer(tester);
+    await settle(tester);
+    expect(UserSession.studies.length, 2);
+    expect(UserSession.studies.values.last.totalStudyTime,
+        timer.focusElapsed.toString());
+    await closeTimer(tester);
+    await service.deleteGroup('study');
+  }
+
   /// 모임 시간을 더하는 순간 꺼지고 시계가 뒤로 가도, 끝난 시간 그대로 정산한다.
   Future<void> clockMovedWhileSettling(WidgetTester tester) async {
     await startWithGroup(tester, interval: 30);
@@ -259,5 +321,6 @@ void main() {
     await clockMovedWhileSettling(tester);
     await unknownGroup(tester);
     await overMidnight(tester);
+    await stoppedBeforeGroupSave(tester);
   });
 }

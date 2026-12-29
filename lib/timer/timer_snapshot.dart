@@ -4,6 +4,7 @@ import 'package:moldo/core/status.dart';
 class TimerSnapshot {
   const TimerSnapshot({
     required this.phase,
+    this.isSettling = false,
     required this.savedAt,
     required this.deadline,
     required this.timeline,
@@ -23,6 +24,7 @@ class TimerSnapshot {
     final deadline = map['deadline'] as String?;
     return TimerSnapshot(
       phase: TimerPhase.values.byName(map['phase'] as String),
+      isSettling: map['isSettling'] == true,
       savedAt: DateTime.parse(map['savedAt'] as String),
       deadline: deadline == null ? null : DateTime.parse(deadline),
       timeline: [
@@ -42,6 +44,7 @@ class TimerSnapshot {
   }
 
   final TimerPhase phase;
+  final bool isSettling;
   final DateTime savedAt;
 
   /// 진행 중인 페이즈가 끝나는 시각. 멈춰 있으면 null이다.
@@ -61,6 +64,7 @@ class TimerSnapshot {
 
   Map<String, dynamic> toMap() => {
         'phase': phase.name,
+        if (isSettling) 'isSettling': true,
         'savedAt': savedAt.toUtc().toIso8601String(),
         'deadline': deadline?.toUtc().toIso8601String(),
         'timeline': [for (final item in timeline) item.inMilliseconds],

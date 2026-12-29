@@ -1036,7 +1036,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// 앱이 종료돼도 이어갈 수 있도록 현재 상태를 옮겨 담는다.
-  TimerSnapshot snapshot() => TimerSnapshot(
+  TimerSnapshot snapshot({bool isSettling = false}) => TimerSnapshot(
+        isSettling: isSettling,
         phase: currentPhase,
         savedAt: _now(),
         deadline: _phaseDeadline,
