@@ -533,6 +533,8 @@ class _TimerScreenState extends State<TimerScreen> {
 
     // 끝내려고 멈춘 것은 알리지 않는다. 곧 정산이 끝난 상태를 보낸다.
     if (!_isLastSocialFocusing || _isCompletingSession) return;
+    // 룰렛이 끝나고 실제 휴식이 시작돼야 마감 시각이 정해진다.
+    if (_viewModel.currentPhase == TimerPhase.breakReady) return;
 
     // 모임에는 집중과 휴식, 멈춤을 나눠 알린다. 잠금 중에 저절로 넘어간 단계는
     // 앱이 깨어날 때 반영된다.
@@ -570,18 +572,15 @@ class _TimerScreenState extends State<TimerScreen> {
     }
   }
 
-  // 모임은 정수 분만 받는다. 직접 목표에서 먼저 쉬어 초가 남으면 분은
-  // 올리고 그 차이만큼 시작을 앞당겨 화면과 같은 시각에 끝나게 한다.
+  // 모임은 정수 분만 받는다. 무작위 휴식이나 짧은 집중도 같은 시각에
+  // 끝나도록 분은 올리고, 실제 마감에서 그만큼 거슬러 시작 시각을 정한다.
   ({int minutes, DateTime start}) _socialClock({required bool resting}) {
     final total =
         resting ? _viewModel.currentBreakDuration : _viewModel.targetStudyTime;
-    final remaining = resting ? _viewModel.breakTime : _viewModel.time;
-    final shared = !resting && _viewModel.activeSessionGoalIsOneTime
-        ? Duration(minutes: (total.inSeconds + 59) ~/ 60)
-        : total;
+    final shared = Duration(minutes: (total.inSeconds + 59) ~/ 60);
     return (
       minutes: shared.inMinutes,
-      start: DateTime.now().subtract(shared - remaining),
+      start: _viewModel.phaseDeadline!.subtract(shared),
     );
   }
 
