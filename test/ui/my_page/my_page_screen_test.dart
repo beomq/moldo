@@ -233,7 +233,7 @@ void main() {
     expect(shownTexts(tester), before);
   });
 
-  testWidgets('기록을 밀어 지우면 정산된 몰두에서도 사라진다', (tester) async {
+  testWidgets('기록을 밀어 지우면 정산된 집중에서도 사라진다', (tester) async {
     await records.add(record(20, 25));
     await Hive.box<dynamic>('settings_$uid').put('session_summary_v1_a', {
       'version': 1,
@@ -242,14 +242,14 @@ void main() {
       'goals': <Map<String, Object?>>[],
     });
     await open(tester);
-    expect(find.text('정산된 몰두'), findsOneWidget);
+    expect(find.text('정산된 집중'), findsOneWidget);
 
     await swipe(tester, find.text('2026-12-20').last);
 
-    expect(find.text('정산된 몰두'), findsNothing);
+    expect(find.text('정산된 집중'), findsNothing);
   });
 
-  testWidgets('가운데 기록을 밀고 되돌리면 순서, 합계, 정산된 몰두가 지우기 전과 같다', (tester) async {
+  testWidgets('가운데 기록을 밀고 되돌리면 순서, 합계, 정산된 집중가 지우기 전과 같다', (tester) async {
     for (final (day, minutes) in [(20, 11), (21, 22), (22, 15)]) {
       await records.add(record(day, minutes));
     }
@@ -262,7 +262,7 @@ void main() {
     await open(tester);
     final before = shownTexts(tester);
     expect(find.text('48분'), findsWidgets);
-    expect(find.text('정산된 몰두'), findsOneWidget);
+    expect(find.text('정산된 집중'), findsOneWidget);
 
     await swipeKeepingToast(
       tester,
@@ -272,7 +272,7 @@ void main() {
       ),
     );
     expect(find.text('48분'), findsNothing);
-    expect(find.text('정산된 몰두'), findsNothing);
+    expect(find.text('정산된 집중'), findsNothing);
     expect(find.text('기록을 지웠어요'), findsOneWidget);
 
     await tester.tap(find.text('되돌리기'));

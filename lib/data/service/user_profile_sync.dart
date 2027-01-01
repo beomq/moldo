@@ -148,7 +148,7 @@ Future<ResolvedUserProfile> synchronizeUserProfileData({
         (serverProfile['level'] ?? serverProfile['avatarLevel']) is! int ||
         serverProfile['streak'] is! int ||
         !serverProfile.containsKey('lastSuccessDate')) {
-      throw StateError('서버 프로필이 불완전합니다.');
+      throw StateError('서버 프로필이 불완전해요.');
     }
   } on Object catch (error) {
     debugPrint('[ProfileSync] 서버 프로필 조회 실패: $error');

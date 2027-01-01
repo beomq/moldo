@@ -69,7 +69,7 @@ void main() {
     final languageTitle =
         tester.widget<Text>(find.text('앱 표시 언어 / App Language'));
     final themeDescription =
-        tester.widget<Text>(find.text('시스템 설정에 따라 자동으로 전환됩니다'));
+        tester.widget<Text>(find.text('시스템 설정에 따라 자동으로 전환돼요'));
 
     expect(languageTitle.overflow, isNot(TextOverflow.ellipsis));
     expect(themeDescription.overflow, isNot(TextOverflow.ellipsis));
@@ -322,8 +322,8 @@ class _TestAssetLoader extends AssetLoader {
         'app_language_desc': isEnglish ? 'Set to English' : '한국어로 설정됨',
         'logout': isEnglish ? 'Log out' : '로그아웃',
         'unregister': isEnglish ? 'Delete account' : '회원 탈퇴',
-        'logout_confirm': isEnglish ? 'Do you want to log out?' : '로그아웃하시겠습니까?',
-        'unregister_confirm': isEnglish ? 'Delete your account?' : '탈퇴하시겠습니까?',
+        'logout_confirm': isEnglish ? 'Do you want to log out?' : '로그아웃할까요?',
+        'unregister_confirm': isEnglish ? 'Delete your account?' : '탈퇴할까요?',
       },
       'settings': {
         'title': isEnglish ? 'Settings' : '설정',
@@ -335,7 +335,7 @@ class _TestAssetLoader extends AssetLoader {
         'theme_label': isEnglish ? 'Theme' : '화면 모드',
         'theme_desc': isEnglish
             ? 'Follows the system appearance by default'
-            : '시스템 설정에 따라 자동으로 전환됩니다',
+            : '시스템 설정에 따라 자동으로 전환돼요',
         'theme_system': isEnglish ? 'System' : '시스템',
         'theme_light': isEnglish ? 'Light' : '라이트',
         'theme_dark': isEnglish ? 'Dark' : '다크',

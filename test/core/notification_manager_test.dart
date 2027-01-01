@@ -51,7 +51,7 @@ void main() {
 
     await NotificationManager().showOngoingTimerNotification(
       id: NotificationManager.ongoingTimerId,
-      title: '몰입 집중 진행 중',
+      title: '집중 진행 중',
       body: '남은 집중 시간:',
       remaining: const Duration(minutes: 25),
     );

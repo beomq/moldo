@@ -46,7 +46,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="오늘의 몰두"
+                android:text="오늘의 집중"
                 android:textColor="#B8B5C4"
                 android:textSize="10sp" />
         </LinearLayout>
@@ -117,7 +117,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="몰두를 시작해 보세요"
+            android:text="집중을 시작해 보세요"
             android:textColor="#F7F3EE"
             android:textSize="16sp"
             android:textStyle="bold" />

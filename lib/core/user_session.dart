@@ -11,7 +11,7 @@ abstract final class UserSession {
   static Box<StudyData> get studies {
     final box = _studies;
     if (box == null || !box.isOpen) {
-      throw StateError('UserSession.open()을 먼저 호출해야 합니다.');
+      throw StateError('UserSession.open()을 먼저 호출해야 해요.');
     }
     return box;
   }

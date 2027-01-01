@@ -181,7 +181,7 @@ class SocialAuthService {
   }) async {
     if (idToken == null) {
       // 카카오는 개발자 콘솔에서 OpenID Connect를 켜야 ID 토큰을 준다.
-      throw AuthException('${provider.name} ID 토큰을 받지 못했습니다.');
+      throw AuthException('${provider.name} ID 토큰을 받지 못했어요.');
     }
     await _auth.signInWithIdToken(
       provider: provider,

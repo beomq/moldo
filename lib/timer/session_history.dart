@@ -42,7 +42,7 @@ class SettledSessionSummary {
     Map<dynamic, dynamic> map,
   ) {
     if (map['version'] != version) {
-      throw const FormatException('지원하지 않는 세션 기록 버전입니다.');
+      throw const FormatException('지원하지 않는 세션 기록 버전이에요.');
     }
     try {
       final goals = (map['goals'] as Iterable)
@@ -62,7 +62,7 @@ class SettledSessionSummary {
             .toList(growable: false),
       );
     } on Object catch (error) {
-      throw FormatException('세션 기록이 손상되었습니다.', error);
+      throw FormatException('세션 기록이 손상됐어요.', error);
     }
   }
 }

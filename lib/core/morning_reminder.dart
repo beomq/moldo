@@ -59,7 +59,7 @@ Future<void> scheduleMorningFocusReminder(Box<dynamic> settings) {
   final goal = settings.get(_goalKey, defaultValue: '오늘의') as String;
   final seconds = settings.get(_secondsKey, defaultValue: 25 * 60) as int;
   return NotificationManager().scheduleMorningReminder(
-    title: '오늘도 몰두할 시간이에요',
-    body: '$goal 목표로 ${seconds ~/ 60}분 몰두를 시작해 보세요.',
+    title: '오늘도 집중할 시간이에요',
+    body: '$goal 목표로 ${seconds ~/ 60}분 집중을 시작해 보세요.',
   );
 }

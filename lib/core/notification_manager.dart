@@ -58,7 +58,7 @@ class NotificationManager {
         AndroidNotificationDetails(
       'timer_channel',
       '타이머 알림',
-      channelDescription: '집중 시간 및 휴식 시간 종료 알림 채널입니다.',
+      channelDescription: '집중 시간 및 휴식 시간 종료 알림 채널이에요.',
       importance: Importance.max,
       priority: Priority.high,
       showWhen: true,
@@ -96,7 +96,7 @@ class NotificationManager {
         AndroidNotificationDetails(
       'timer_ongoing_channel',
       '진행 중인 타이머',
-      channelDescription: '백그라운드에서 진행 상태를 표시합니다.',
+      channelDescription: '백그라운드에서 진행 상태를 표시해요.',
       importance: Importance.low,
       priority: Priority.low,
       showWhen: true,
@@ -144,7 +144,7 @@ class NotificationManager {
         AndroidNotificationDetails(
       'timer_channel_schedule',
       '예약 타이머 알림',
-      channelDescription: '예약된 타이머 종료 알림 채널입니다.',
+      channelDescription: '예약된 타이머 종료 알림 채널이에요.',
       importance: Importance.max,
       priority: Priority.high,
     );
@@ -214,7 +214,7 @@ class NotificationManager {
     return AndroidNotificationDetails(
       'timer_alarm_channel',
       '타이머 전환 알람',
-      channelDescription: '집중·휴식 전환을 알람처럼 알려주는 채널입니다.',
+      channelDescription: '집중·휴식 전환을 알람처럼 알려주는 채널이에요.',
       importance: Importance.max,
       priority: Priority.high,
       category: AndroidNotificationCategory.alarm,
