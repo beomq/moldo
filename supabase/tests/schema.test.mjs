@@ -1,54 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { before, beforeEach, test } from 'node:test';
-import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import { beforeEach, test } from 'node:test';
+import { openDatabase } from './database.mjs';
 
 const migrations = new URL('../migrations/', import.meta.url);
 const A = '00000000-0000-4000-8000-00000000000a';
 const B = '00000000-0000-4000-8000-00000000000b';
 const C = '00000000-0000-4000-8000-00000000000c';
-let db;
-
-// Supabase가 기본으로 제공하는 역할, auth 스키마, 기본 권한을 재현한다.
-const bootstrap = `
-  create role anon nologin; create role authenticated nologin;
-  create role service_role nologin bypassrls;
-  grant usage on schema public to anon, authenticated, service_role;
-  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-  alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
-  create schema auth; grant usage on schema auth to anon, authenticated;
-  create table auth.users (id uuid primary key, raw_user_meta_data jsonb);
-  create function auth.uid() returns uuid language sql stable as
-    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  create publication supabase_realtime;
-`;
-
-async function as(uid, sql, params = []) {
-  return db.transaction(async (tx) => {
-    await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [uid ?? '']);
-    await tx.exec(`set local role ${uid ? 'authenticated' : 'anon'}`);
-    return (await tx.query(sql, params)).rows;
-  });
-}
-const rpc = async (uid, fn, args = {}) => {
-  const keys = Object.keys(args);
-  const list = keys.map((k, i) => `${k} => $${i + 1}`).join(', ');
-  const rows = await as(uid, `select public.${fn}(${list}) as r`, keys.map((k) => args[k]));
-  return rows[0]?.r;
-};
-const admin = async (sql, params) => (await db.query(sql, params)).rows;
+const { db, as, rpc, admin } = await openDatabase();
 const rejects = (promise, pattern) => assert.rejects(promise, pattern);
 const today = async () => (await admin("select private.today_kst()::text as d"))[0].d;
 const newGroup = async (uid = A, extra = {}) =>
   rpc(uid, 'create_group', { p_group: { groupName: '테스트', category: '개발', ...extra } });
-
-before(async () => {
-  db = new PGlite();
-  await db.exec(bootstrap);
-  for (const file of readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort()) {
-    await db.exec(readFileSync(new URL(file, migrations), 'utf8'));
-  }
-});
 
 beforeEach(async () => {
   await db.exec('delete from auth.users');

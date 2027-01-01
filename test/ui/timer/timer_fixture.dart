@@ -22,7 +22,12 @@ Future<String> prepareTimer(WidgetTester tester) async {
   ]) {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       MethodChannel(name),
-      (call) async => call.method == 'getAll' ? <String, Object>{} : true,
+      (call) async => switch (call.method) {
+        'getAll' => <String, Object>{},
+        'pendingNotificationRequests' => <Object>[],
+        'getNotificationAppLaunchDetails' => {'notificationLaunchedApp': false},
+        _ => true,
+      },
     );
   }
   tester.view.physicalSize = const Size(390, 2400);

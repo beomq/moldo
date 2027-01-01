@@ -30,6 +30,7 @@ import 'package:moldo/ui/social/widget/group_form/weekday_selector.dart';
 import 'package:moldo/ui/social/widget/group_form/meet_time_selector.dart';
 import 'package:moldo/ui/social/widget/group_form/focus_goal_time_selector.dart';
 import 'package:moldo/ui/social/widget/group_form/focus_schedule_list.dart';
+import 'package:moldo/ui/social/widget/group_notice_offer.dart';
 import 'package:moldo/ui/social/widget/mate_profile_dialog.dart';
 import 'package:moldo/ui/my_page/widget/avatar_preview.dart';
 import 'package:moldo/ui/social/widget/group_create_dialog.dart';
@@ -94,6 +95,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
       builder: (context) => GroupCreateDialog(
         onCreated: () {
           setState(() {}); // 리프레시
+          unawaited(offerGroupNotices(this.context));
         },
       ),
     );
@@ -272,12 +274,10 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
   void _enterGroup(MoldoGroup group) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => GroupDetailBoardScreen(
-          groupId: group.groupId,
-          socialService: _socialService,
-          myUid: _myUid,
-        ),
+      GroupDetailBoardScreen.route(
+        groupId: group.groupId,
+        socialService: _socialService,
+        myUid: _myUid,
       ),
     );
   }
@@ -343,6 +343,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
               args: [sampleLabel(group.groupId, group.groupName).toString()]),
           type: AppToastType.success);
       setState(() {});
+      await offerGroupNotices(context);
     } else {
       // 2) 승인 필요방 -> 초대코드 다이얼로그 노출
       final inviteController = TextEditingController();
@@ -365,6 +366,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
                   AppToast.show(this.context, 'groups.requested'.tr(),
                       type: AppToastType.success);
                   setState(() {});
+                  await offerGroupNotices(this.context);
                 }
               },
             ),
@@ -391,6 +393,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
                         ]),
                         type: AppToastType.success);
                     setState(() {});
+                    await offerGroupNotices(this.context);
                   } else {
                     AppToast.show(this.context, 'groups.invalid_code'.tr(),
                         type: AppToastType.error);
@@ -585,12 +588,32 @@ class GroupDetailBoardScreen extends StatefulWidget {
   final SocialService socialService;
   final String myUid;
 
+  /// 방장이 가입 신청 알림을 눌러 들어오면 신청 목록까지 연다.
+  final bool opensRequests;
+
   const GroupDetailBoardScreen({
     super.key,
     required this.groupId,
     required this.socialService,
     required this.myUid,
+    this.opensRequests = false,
   });
+
+  static Route<void> route({
+    required String groupId,
+    required SocialService socialService,
+    required String myUid,
+    bool opensRequests = false,
+  }) =>
+      MaterialPageRoute(
+        settings: RouteSettings(name: 'group/$groupId'),
+        builder: (context) => GroupDetailBoardScreen(
+          groupId: groupId,
+          socialService: socialService,
+          myUid: myUid,
+          opensRequests: opensRequests,
+        ),
+      );
 
   @override
   State<GroupDetailBoardScreen> createState() => _GroupDetailBoardScreenState();
@@ -602,6 +625,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
   final _guestbookController = TextEditingController();
   int _selectedGameTabIndex = 0;
   bool _didPromptReminder = false;
+  late bool _opensRequests = widget.opensRequests;
   bool _leaving = false;
 
   @override
@@ -653,6 +677,18 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
         });
       }
     }
+  }
+
+  /// 신청 알림으로 들어왔으면 처음 받은 모임 정보로 신청 목록을 한 번만 연다.
+  void _openRequestsOnce(MoldoGroup group) {
+    if (!_opensRequests) return;
+    _opensRequests = false;
+    if (group.creatorUid != widget.myUid || group.waitingMembers.isEmpty) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showWaitingMembersDialog(group);
+    });
   }
 
   void _showGroupSettingsDialog(MoldoGroup group) {
@@ -1436,6 +1472,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
         }
         final group = snapshot.data!;
         _promptMeetReminderOnce(group);
+        _openRequestsOnce(group);
         final isCreator = group.creatorUid == widget.myUid;
 
         return AppScaffold(

@@ -27,6 +27,7 @@ import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/morning_reminder.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/notification_permission_flow.dart';
+import 'package:moldo/core/push_service.dart';
 import 'package:moldo/core/sentry_service.dart';
 import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/core/utils/meet_day_helper.dart';
@@ -1084,6 +1085,7 @@ class _TimerScreenState extends State<TimerScreen> {
     }
     // 권한을 받기 전에 예약한 아침 알림은 iOS가 버리므로 다시 예약한다.
     unawaited(_loadSessionChoices());
+    unawaited(refreshGroupNotices());
     if (!await manager.canScheduleExactAlarms()) await _warnLateAlarm(box);
     await _warnIfAlarmRejected(manager);
   }

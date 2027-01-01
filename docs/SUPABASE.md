@@ -98,8 +98,29 @@ private.provider_tokens에 보관하고, 탈퇴하면 함께 지운다.
 
 ~~~bash
 (cd supabase/tests && npm test)
-npx supabase functions deploy link-provider delete-account --use-api --remote
+npx supabase functions deploy link-provider delete-account send-push --use-api --remote
 ~~~
+
+## 푸시 알림
+
+가입 신청은 방장에게, 승인은 신청한 사람에게 알린다.
+
+1. request_join_group과 approve_member가 일을 적는 트랜잭션에서 private.push_notices에
+   한 줄을 적는다. 한 사람의 신청은 한 시간에 모임마다 한 번, 같은 방장의 모임을 모두
+   합쳐 세 번까지만 적는다.
+2. 앱은 일이 끝난 뒤 send-push를 부르고 결과를 기다리지 않는다. 함수는 한 시간 안의
+   아직 보내지 않은 줄을 모두 집으므로, 앞선 부름을 잃었어도 다음 부름에 함께 간다.
+3. 신청이나 가입이 끝나면 아직 보내지 않은 그 알림도 지운다. 보내는 순간에는 아직
+   방장인지를 다시 본다.
+
+집은 줄은 다시 보내지 않는다. FCM에 장애가 나면 그 알림은 사라지고 함수 로그에
+이유가 남는다. 신청과 승인은 모임방에서 그대로 볼 수 있다.
+
+기기는 private.push_devices에 있다. FCM이 UNREGISTERED라고 답하면 지우고, 탈퇴하면 함께
+지운다.
+
+Firebase 콘솔의 프로젝트 설정 > 서비스 계정에서 만든 키의 JSON 전체를 Edge Functions >
+Secrets에 FIREBASE_SERVICE_ACCOUNT_KEY로 넣는다. 값이 없으면 알림만 가지 않는다.
 
 ## 관리자 권한
 

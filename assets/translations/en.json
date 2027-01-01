@@ -707,5 +707,22 @@
     "note1": "Let’s focus on coding for 50 minutes!",
     "note2": "No more late mornings!",
     "sleepy": "Sleep Fairy 🛌"
+  },
+  "group_notice": {
+    "label": "Group notifications",
+    "offer_title": "Group updates",
+    "offer_body": "We'll tell you about join requests, approvals, and when your group starts. You can turn this off anytime in Settings.",
+    "later": "Not now",
+    "accept": "Turn on",
+    "blocked": "Notifications are off on this phone, so group updates won't arrive. Allow them in system settings.",
+    "all_label": "Group notifications",
+    "all_desc": "Updates from the groups you're in",
+    "join_request_label": "Join requests",
+    "join_request_desc": "When someone asks to join a group you lead",
+    "join_approved_label": "Approvals",
+    "join_approved_desc": "When your request to join is approved",
+    "meet_start_label": "Group start",
+    "meet_start_desc": "At your group's meeting time. A changed time is picked up when you open the app, and reminders stop if you don't open it for a week.",
+    "meet_start": "It's time to meet. Start focusing with your mates."
   }
 }

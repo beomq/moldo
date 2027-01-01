@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/core/account_service.dart';
 import 'package:moldo/core/current_user.dart';
+import 'package:moldo/core/group_notice.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/morning_reminder.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/core/notification_permission_flow.dart';
+import 'package:moldo/core/push_service.dart';
 import 'package:moldo/core/theme/theme_mode_service.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -36,6 +40,7 @@ class SettingsViewModel {
       final granted = await NotificationManager().requestPermissions();
       // 권한이 거부되면 토글을 켜지 않는다.
       await box.put('realtime_notification_enabled', granted);
+      if (granted) unawaited(refreshGroupNotices());
       return granted;
     }
     await box.put('realtime_notification_enabled', false);
@@ -68,8 +73,32 @@ class SettingsViewModel {
     });
   }
 
+  // 모임 알림 설정. 키가 없으면 켜진 것으로 본다.
+  Future<Map<String, bool>> groupNoticeSettings() async {
+    final box = await Hive.openBox('settings_${_uid()}');
+    return {
+      for (final key in [
+        groupNoticesEnabledKey,
+        for (final kind in GroupNoticeKind.values) kind.settingKey,
+      ])
+        key: box.get(key, defaultValue: true) as bool,
+    };
+  }
+
+  // 켰는데 휴대폰이 알림을 보여 주지 않으면 false를 돌려준다.
+  Future<bool> setGroupNotice(String key, bool enabled) async {
+    final box = await Hive.openBox('settings_${_uid()}');
+    await box.put(key, enabled);
+    final arrives = !enabled ||
+        await _allowNotifications(box, NotificationManager(),
+            exactAlarms: false);
+    unawaited(refreshGroupNotices());
+    return arrives;
+  }
+
   Future<bool> _allowNotifications(
-      Box<dynamic> box, NotificationManager manager) async {
+      Box<dynamic> box, NotificationManager manager,
+      {bool exactAlarms = true}) async {
     final action = notificationPermissionAction(
       hasPrompted: box.get('notification_permission_prompted',
           defaultValue: false) as bool,
@@ -81,7 +110,7 @@ class SettingsViewModel {
       return action == NotificationPermissionAction.proceed;
     }
     await box.put('notification_permission_prompted', true);
-    return manager.requestPermissions();
+    return manager.requestPermissions(exactAlarms: exactAlarms);
   }
 
   // 현재 로그아웃 처리

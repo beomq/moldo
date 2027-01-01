@@ -3,6 +3,7 @@ import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/ui/timer/timer_screen.dart';
 import 'package:moldo/ui/my_page/my_page_screen.dart';
 import 'package:moldo/ui/garden/garden_screen.dart';
+import 'package:moldo/ui/social/group_notice_host.dart';
 import 'package:moldo/ui/social/social_feed_screen.dart';
 import 'package:moldo/ui/widget/sega_bottom_nav.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -78,6 +79,13 @@ class _TabPageState extends State<TabPage> {
     // 다국어 실시간 갱신을 위해 BuildContext locale 구독
     context.locale;
 
+    return GroupNoticeHost(
+      onOpen: () => setState(() => _currentIndex = 1),
+      child: _buildTabs(context),
+    );
+  }
+
+  Widget _buildTabs(BuildContext context) {
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,

@@ -41,7 +41,10 @@ done
 codesign --force --sign - \
   --entitlements ios/TimerWidget/TimerWidget.entitlements \
   "$app/PlugIns/TimerWidget.appex"
-codesign --force --sign - --entitlements ios/Runner/Runner.entitlements "$app"
+# 저장소의 권한 파일은 개발용 푸시를 가리킨다. 스토어 앱은 운영용으로 받는다.
+cp ios/Runner/Runner.entitlements "$work/Runner.entitlements"
+plutil -replace aps-environment -string production "$work/Runner.entitlements"
+codesign --force --sign - --entitlements "$work/Runner.entitlements" "$app"
 
 cat > "$work/ExportOptions.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -77,6 +80,7 @@ require_entitlement() {
   }
 }
 require_entitlement "$signed" com.apple.developer.applesignin
+require_entitlement "$signed" '<key>aps-environment</key><string>production</string>'
 require_entitlement "$signed" group.com.beomseok.moldo.shared
 require_entitlement "$signed/PlugIns/TimerWidget.appex" group.com.beomseok.moldo.shared
 # --deep은 안쪽 번들의 서명 조건이 어긋난 것을 놓치므로 하나씩 확인한다.

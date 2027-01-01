@@ -1,5 +1,7 @@
 // 네이버, 애플과의 로그인 연결을 다룬다. 비밀키는 Edge Function 환경 변수로만 받는다.
 
+import { signJwt } from './jwt.ts';
+
 export type Provider = 'naver' | 'apple';
 export type Env = (name: string) => string | undefined;
 
@@ -55,48 +57,24 @@ export async function exchangeAppleCode(code: string, env: Env): Promise<string>
 export async function appleClientSecret(env: Env, now = Date.now()): Promise<string> {
   const keyId = required(env, 'APPLE_KEY_ID');
   const pem = required(env, 'APPLE_PRIVATE_KEY');
-  let key: CryptoKey;
-  try {
-    // 대시보드에 붙여 넣으면 줄바꿈이 사라지거나 \n 글자로 들어올 수 있다.
-    const der = pem.replace(/\\n/g, '').replace(/-----[^-]+-----/g, '').replace(/\s/g, '');
-    key = await crypto.subtle.importKey(
-      'pkcs8',
-      Uint8Array.from(atob(der), (c) => c.charCodeAt(0)),
-      { name: 'ECDSA', namedCurve: 'P-256' },
-      false,
-      ['sign'],
-    );
-  } catch {
-    throw new ProviderError('APPLE_PRIVATE_KEY 형식이 잘못됨', false);
-  }
   const issuedAt = Math.floor(now / 1000);
-  const body = [
-    { alg: 'ES256', kid: keyId },
-    {
+  try {
+    return await signJwt({ alg: 'ES256', kid: keyId }, {
       iss: APPLE_TEAM_ID,
       iat: issuedAt,
       exp: issuedAt + 300,
       aud: APPLE_ISSUER,
       sub: APPLE_CLIENT_ID,
-    },
-  ].map((part) => base64Url(new TextEncoder().encode(JSON.stringify(part)))).join('.');
-  const signature = await crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    key,
-    new TextEncoder().encode(body),
-  );
-  return body + '.' + base64Url(new Uint8Array(signature));
+    }, pem);
+  } catch {
+    throw new ProviderError('APPLE_PRIVATE_KEY 형식이 잘못됨', false);
+  }
 }
 
 function required(env: Env, name: string): string {
   const value = env(name)?.trim();
   if (!value) throw new ProviderError(name + ' 미설정', false);
   return value;
-}
-
-function base64Url(bytes: Uint8Array): string {
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
 
 async function postForm(

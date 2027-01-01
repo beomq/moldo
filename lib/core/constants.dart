@@ -13,5 +13,5 @@ final bool isMockMode = !appEnvironment.usesBackend;
 /// Supabase 초기화 상태. main.dart에서 설정됨.
 bool isBackendReady = false;
 
-/// Firebase 초기화 상태. 분석(Analytics, Performance)에만 사용함.
+/// Firebase 초기화 상태. 분석(Analytics, Performance)과 푸시에만 사용함.
 bool isFirebaseInitialized = false;

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/core/meet_start_reminder.dart';
 import 'package:moldo/core/notification_manager.dart';
 
 const _goalKey = 'morning_reminder_goal';
@@ -19,7 +20,7 @@ Future<T> updateReminder<T>(Future<T> Function() change) {
   return operation;
 }
 
-/// 계정이 끝나면 아침과 저녁 알림을 함께 지운다. 하나를 못 지워도 나머지는 지운다.
+/// 계정이 끝나면 아침과 저녁, 모임 시작 알림을 함께 지운다. 하나를 못 지워도 나머지는 지운다.
 Future<void> cancelRemindersOnSignOut() async {
   await updateReminder(() async {
     for (final id in const [
@@ -31,6 +32,11 @@ Future<void> cancelRemindersOnSignOut() async {
       } on Object catch (error) {
         debugPrint('[Reminder] 계정 종료 후 알림 $id 취소 실패: $error');
       }
+    }
+    try {
+      await MeetStartReminder.clear();
+    } on Object catch (error) {
+      debugPrint('[Reminder] 계정 종료 후 모임 시작 알림 취소 실패: $error');
     }
   });
 }
