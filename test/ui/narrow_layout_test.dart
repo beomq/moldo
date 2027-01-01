@@ -17,16 +17,16 @@ void main() {
   setUpAll(loadAppFonts);
   tearDown(() => Hive.close());
 
-  for (final scale in [1.0, 1.6]) {
+  for (final (width, scale) in [(320, 1.0), (320, 1.6), (390, 1.0)]) {
     for (final (name, screen, action) in const [
       ('게임', GameZoneScreen(), '시작'),
       ('정원', GardenScreen(), '젬 상점 💎'),
       ('모임', SocialFeedScreen(), '모임 가입'),
     ]) {
-      testWidgets('320 폭에서 $name의 글씨와 단추가 들어간다 ($scale배)', (tester) async {
+      testWidgets('$width 폭에서 $name의 글씨와 단추가 들어간다 ($scale배)', (tester) async {
         await prepareTimer(tester);
         await tester.runAsync(() async => SocialServiceFactory.create());
-        tester.view.physicalSize = const Size(320, 700);
+        tester.view.physicalSize = Size(width.toDouble(), 700);
         await tester.pumpWidget(EasyLocalization(
           supportedLocales: const [Locale('ko')],
           startLocale: const Locale('ko'),
@@ -54,7 +54,16 @@ void main() {
         await tester.pumpAndSettle();
         final bounds = tester.getRect(button);
         expect(bounds.left, greaterThanOrEqualTo(0));
-        expect(bounds.right, lessThanOrEqualTo(320));
+        expect(bounds.right, lessThanOrEqualTo(width));
+        if (width == 390) {
+          // 줄을 나눌 필요가 없을 때는 기존 카드의 오른쪽 정렬을 유지한다.
+          if (screen is GameZoneScreen) {
+            final score = tester.getRect(find.text('최고점: 0').first);
+            expect(score.right, closeTo(339, 0.5));
+          } else if (screen is GardenScreen) {
+            expect(bounds.right, closeTo(341, 0.5));
+          }
+        }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       });

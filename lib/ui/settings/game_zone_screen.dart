@@ -281,42 +281,45 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: SegaSpacing.xs,
-                  runSpacing: SegaSpacing.xs,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(SegaSpacing.xs),
-                          decoration: BoxDecoration(
-                            color: game.themeColor.withValues(alpha: 0.1),
-                            shape: BoxShape.circle,
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: SegaSpacing.xs,
+                    runSpacing: SegaSpacing.xs,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(SegaSpacing.xs),
+                            decoration: BoxDecoration(
+                              color: game.themeColor.withValues(alpha: 0.1),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(game.icon,
+                                color: game.themeColor, size: 20),
                           ),
-                          child:
-                              Icon(game.icon, color: game.themeColor, size: 20),
-                        ),
-                        const SizedBox(width: SegaSpacing.xs),
-                        Flexible(
-                          child: Text(
-                            game.title,
-                            style: SegaTextStyles.bodySmall.copyWith(
-                              color: c.heading,
-                              fontWeight: FontWeight.bold,
+                          const SizedBox(width: SegaSpacing.xs),
+                          Flexible(
+                            child: Text(
+                              game.title,
+                              style: SegaTextStyles.bodySmall.copyWith(
+                                color: c.heading,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    SegaBadge(
-                      label: '최고점: $bestScore',
-                      variant: game.badgeVariant,
-                      size: SegaBadgeSize.defaultSize,
-                    ),
-                  ],
+                        ],
+                      ),
+                      SegaBadge(
+                        label: '최고점: $bestScore',
+                        variant: game.badgeVariant,
+                        size: SegaBadgeSize.defaultSize,
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: SegaSpacing.sm),
                 Text(
