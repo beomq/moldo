@@ -404,15 +404,19 @@ class MockSocialService implements SocialService {
 
   @override
   Stream<MoldoGroup> getGroupDetailStream(String groupId) {
-    if (!_groupDetailControllers.containsKey(groupId)) {
-      _groupDetailControllers[groupId] =
-          StreamController<MoldoGroup>.broadcast();
+    if (!_mockGroups.any((g) => g.groupId == groupId)) {
+      return const Stream.empty();
     }
+    final controller = _groupDetailControllers.putIfAbsent(
+      groupId,
+      () => StreamController<MoldoGroup>.broadcast(),
+    );
     Future.microtask(() {
+      if (controller.isClosed) return;
       final grp = _mockGroups.firstWhere((g) => g.groupId == groupId);
-      _groupDetailControllers[groupId]!.add(grp);
+      controller.add(grp);
     });
-    return _groupDetailControllers[groupId]!.stream;
+    return controller.stream;
   }
 
   @override
@@ -729,8 +733,8 @@ class MockSocialService implements SocialService {
   @override
   Future<void> deleteGroup(String groupId) async {
     _mockGroups.removeWhere((g) => g.groupId == groupId);
+    unawaited(_groupDetailControllers.remove(groupId)?.close());
     _broadcastGroups();
-    _triggerGroupDetailUpdate(groupId);
   }
 
   @override
