@@ -34,6 +34,8 @@ returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_uid uuid := private.require_user();
 begin
+  -- 두 기기가 함께 등록해도 10대를 넘지 않게 여기서 차례를 기다린다.
+  perform 1 from public.profiles where id = v_uid for no key update;
   insert into private.push_devices (token, uid, locale, kinds)
   values (p_token, v_uid, p_locale, p_kinds)
   on conflict (token) do update set
