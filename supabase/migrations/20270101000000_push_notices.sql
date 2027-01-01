@@ -21,6 +21,7 @@ create table private.push_notices (
   claimed_at timestamptz
 );
 create index push_notices_group_idx on private.push_notices (group_id, actor);
+create index push_notices_recipient_idx on private.push_notices (recipient, actor);
 
 alter table private.push_devices enable row level security;
 alter table private.push_notices enable row level security;
@@ -48,16 +49,23 @@ language plpgsql security definer set search_path = '' as $$
 declare v_uid uuid := private.require_user();
 begin
   if private.check_can_join(p_group_id, v_uid) then
+    -- 한 사람의 신청이 겹치면 여기서 차례를 기다려, 아래의 수를 빠짐없이 센다.
+    perform 1 from public.profiles where id = v_uid for no key update;
     insert into public.group_join_requests (group_id, uid)
     values (p_group_id, v_uid) on conflict do nothing;
     if not found then return; end if;
-    -- 거절당하고 거듭 신청해도 방장에게는 한 시간에 한 번만 알린다.
+    -- 거절당하고 거듭 신청해도 한 모임에서 한 시간에 한 번, 같은 방장의 모임을
+    -- 모두 합쳐도 세 번까지만 알린다.
     insert into private.push_notices (kind, group_id, recipient, actor)
     select 'join_request', g.id, g.creator_uid, v_uid
     from public.groups g
     where g.id = p_group_id and not exists (
       select 1 from private.push_notices n
       where n.group_id = g.id and n.actor = v_uid and n.kind = 'join_request'
+        and n.created_at > now() - interval '1 hour')
+    and 3 > (
+      select count(*) from private.push_notices n
+      where n.recipient = g.creator_uid and n.actor = v_uid and n.kind = 'join_request'
         and n.created_at > now() - interval '1 hour');
   end if;
 end $$;

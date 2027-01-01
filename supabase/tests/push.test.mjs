@@ -148,6 +148,25 @@ test('거절당하고 거듭 신청해도 한 사람이 한 모임에서 한 시
   assert.equal((await again()).length, 1);
 });
 
+test('한 사람이 같은 방장의 여러 모임에 신청해도 한 시간에 세 번까지만 알린다', async () => {
+  await register(A, 'a-phone');
+  await register(C, 'c-phone');
+  for (let i = 0; i < 5; i++) await rpc(B, 'request_join_group', await approvalGroup());
+  assert.equal((await push()).length, 3);
+  await rpc(B, 'request_join_group', await approvalGroup());
+  assert.deepEqual(await push(), [], '이미 보낸 것도 센다');
+
+  await rpc(C, 'request_join_group', await approvalGroup());
+  assert.deepEqual(await push(), [['a-phone', 'join_request']], '다른 사람의 신청은 막지 않는다');
+  const other = await rpc(C, 'create_group', { p_group: { groupName: '저녁 독서', isApprovalRequired: true } });
+  await rpc(B, 'request_join_group', { p_group_id: other.groupId });
+  assert.deepEqual(await push(), [['c-phone', 'join_request']], '다른 방장에게는 따로 센다');
+
+  await admin("update private.push_notices set created_at = created_at - interval '61 minutes'");
+  await rpc(B, 'request_join_group', await approvalGroup());
+  assert.deepEqual(await push(), [['a-phone', 'join_request']]);
+});
+
 test('보내기 전에 사정이 달라진 알림은 보내지 않는다', async () => {
   for (const [uid, token] of [[A, 'a-phone'], [B, 'b-phone'], [C, 'c-phone']]) await register(uid, token);
 

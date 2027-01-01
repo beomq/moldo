@@ -106,7 +106,8 @@ npx supabase functions deploy link-provider delete-account send-push --use-api -
 가입 신청은 방장에게, 승인은 신청한 사람에게 알린다.
 
 1. request_join_group과 approve_member가 일을 적는 트랜잭션에서 private.push_notices에
-   한 줄을 적는다. 한 사람이 한 모임에 낸 신청은 한 시간에 한 번만 적는다.
+   한 줄을 적는다. 한 사람의 신청은 한 시간에 모임마다 한 번, 같은 방장의 모임을 모두
+   합쳐 세 번까지만 적는다.
 2. 앱은 일이 끝난 뒤 send-push를 부르고 결과를 기다리지 않는다. 함수는 한 시간 안의
    아직 보내지 않은 줄을 모두 집으므로, 앞선 부름을 잃었어도 다음 부름에 함께 간다.
 3. 신청이나 가입이 끝나면 아직 보내지 않은 그 알림도 지운다. 보내는 순간에는 아직
