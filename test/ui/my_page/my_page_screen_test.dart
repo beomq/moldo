@@ -104,6 +104,24 @@ void main() {
     expect(find.text('main.detail_target'.tr()), findsOneWidget);
   });
 
+  testWidgets('닉네임을 쓰다 취소하면 키보드가 닫히는 동안에도 오류가 없다', (tester) async {
+    await open(tester);
+    await tester.tap(find.byKey(const ValueKey('edit_nickname_button')));
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.enterText(find.byType(TextField), '몰두');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('취소'));
+    for (final inset in [200.0, 100.0, 0.0]) {
+      tester.view.viewInsets = FakeViewPadding(bottom: inset);
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('nickname_field')), findsNothing);
+  });
+
   testWidgets('같은 날짜가 두 번 있어도 민 행만 사라지고 펼친 행은 그대로다', (tester) async {
     // 이전 계정에서 가져온 기록은 같은 날짜가 두 번 있을 수 있다.
     for (final r in [
