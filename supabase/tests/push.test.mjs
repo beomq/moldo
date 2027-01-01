@@ -177,6 +177,53 @@ test('보내기 전에 사정이 달라진 알림은 보내지 않는다', async
   assert.deepEqual(await push(), [], '한 시간이 지난 일');
 });
 
+test('나갔다 다시 들어와도 지난 가입의 승인 알림은 오지 않는다', async () => {
+  await register(B, 'b-phone');
+  for (const end of ['leave_group', 'kick_member']) {
+    const id = await approvalGroup();
+    const approve = async () => {
+      await rpc(B, 'request_join_group', id);
+      await rpc(A, 'approve_member', { ...id, p_target: B });
+    };
+    await approve();
+    if (end === 'leave_group') await rpc(B, end, id);
+    else {
+      await rpc(A, end, { ...id, p_target: B });
+      await admin('delete from public.group_bans');
+    }
+    const { inviteCode } = await rpc(A, 'get_group', id);
+    await rpc(B, 'join_group_by_code', { ...id, p_code: inviteCode });
+    assert.deepEqual(await push(), [], end + ' 뒤 초대 코드로 들어옴');
+
+    await rpc(B, 'leave_group', id);
+    await approve();
+    await rpc(B, 'leave_group', id);
+    await approve();
+    assert.deepEqual(await push(), [['b-phone', 'join_approved']], '마지막 승인만');
+  }
+});
+
+test('끝난 신청의 알림은 다시 신청해도 겹쳐 오지 않는다', async () => {
+  await register(A, 'a-phone');
+  const id = await approvalGroup();
+  const { inviteCode } = await rpc(A, 'get_group', id);
+  await rpc(B, 'request_join_group', id);
+  await rpc(C, 'request_join_group', id);
+  await rpc(A, 'reject_member', { ...id, p_target: B });
+  assert.deepEqual((await admin('select actor from private.push_notices')).map((row) => row.actor), [C],
+    '다른 사람의 신청은 건드리지 않는다');
+  await rpc(A, 'reject_member', { ...id, p_target: C });
+  await rpc(B, 'request_join_group', id);
+  await rpc(B, 'join_group_by_code', { ...id, p_code: inviteCode });
+  await rpc(B, 'leave_group', id);
+  await rpc(B, 'request_join_group', id);
+  assert.deepEqual(await push(), [['a-phone', 'join_request']]);
+
+  await rpc(A, 'reject_member', { ...id, p_target: B });
+  await rpc(B, 'request_join_group', id);
+  assert.deepEqual(await push(), [], '이미 알린 뒤에는 한 시간을 지킨다');
+});
+
 test('기기마다 켜 둔 종류만 보낸다', async () => {
   const id = await approvalGroup();
   await register(A, 'a-phone');

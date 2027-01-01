@@ -78,8 +78,24 @@ begin
   values ('join_approved', p_group_id, p_target, v_uid);
 end $$;
 
--- 한 시간 안의 아직 보내지 않은 알림을 집어, 지금도 맞는 것만 기기별로 돌려준다.
--- 집은 알림은 다시 나오지 않는다.
+-- 신청이나 가입이 끝나면 아직 보내지 않은 그 알림도 없앤다. 남겨 두면 다시 들어온
+-- 사람에게 지난 승인이 함께 간다.
+create function private.void_push_notices() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from private.push_notices
+  where claimed_at is null and group_id = old.group_id and kind = tg_argv[0]
+    and old.uid = case kind when 'join_request' then actor else recipient end;
+  return null;
+end $$;
+create trigger void_push_notices after delete on public.group_join_requests
+  for each row execute function private.void_push_notices('join_request');
+create trigger void_push_notices after delete on public.group_members
+  for each row execute function private.void_push_notices('join_approved');
+revoke all on function private.void_push_notices() from public, anon, authenticated;
+
+-- 한 시간 안의 아직 보내지 않은 알림을 집어 기기별로 돌려준다. 집은 알림은 다시
+-- 나오지 않는다. 신청은 지금도 방장인 사람에게만 알린다.
 create function public.claim_push_notices() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v_messages jsonb;
@@ -102,14 +118,7 @@ begin
   join public.groups g on g.id = c.group_id
   join public.profiles a on a.id = c.actor
   join private.push_devices d on d.uid = c.recipient and c.kind = any (d.kinds)
-  where case c.kind
-    when 'join_request' then g.creator_uid = c.recipient and exists (
-      select 1 from public.group_join_requests r
-      where r.group_id = c.group_id and r.uid = c.actor)
-    when 'join_approved' then exists (
-      select 1 from public.group_members m
-      where m.group_id = c.group_id and m.uid = c.recipient)
-  end;
+  where c.kind <> 'join_request' or g.creator_uid = c.recipient;
   return v_messages;
 end $$;
 
