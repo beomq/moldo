@@ -305,7 +305,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('다른 멤버').last);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('위임 후 나가기'));
+        await tester.tap(find.text('넘기고 나가기'));
       } else {
         await tester.tap(find.text('나가기').last);
       }

@@ -95,10 +95,10 @@ void main() {
         BreatheSyncScreen(groupId: 'g', myUid: 'me', onGameComplete: (_) {}),
       );
 
-      final guide = tester.getRect(find.textContaining('완벽히 정렬'));
+      final guide = tester.getRect(find.textContaining('바깥 점선에 딱'));
       final score = tester.getRect(find.textContaining('호흡 점수'));
       final count = tester.getRect(find.textContaining('남은 횟수'));
-      final hint = tester.getRect(find.textContaining('맞닿았을 때'));
+      final hint = tester.getRect(find.textContaining('점선에 닿았을 때'));
       final sphere = _game<BreatheSyncGame>(tester).guide;
       final board = tester.getRect(find.byType(GameWidget<BreatheSyncGame>));
 
