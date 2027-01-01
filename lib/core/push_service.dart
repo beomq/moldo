@@ -56,10 +56,6 @@ class FirebasePushMessaging implements PushMessaging {
 
   @override
   Stream<RemoteMessage> get opened async* {
-    await _messaging.setForegroundNotificationPresentationOptions(
-      alert: true,
-      sound: true,
-    );
     final initial = await _messaging.getInitialMessage();
     if (initial != null) yield initial;
     yield* FirebaseMessaging.onMessageOpenedApp;
@@ -99,7 +95,7 @@ class PushService {
     messaging.tokenChanges.listen((_) => unawaited(sync()));
     messaging.received.listen((message) => unawaited(_showWhileOpen(message)));
     messaging.opened.listen((message) {
-      final notice = GroupNotice.fromData(message.data);
+      final notice = _noticeForMe(message);
       if (notice != null) tappedGroupNotice.value = notice;
     });
     return sync();
@@ -153,13 +149,24 @@ class PushService {
     _registered = registration;
   }
 
-  /// iOS는 시스템이 배너를 띄우지만, Android는 앱이 직접 띄워야 한다.
+  /// 로그아웃하거나 계정을 바꾼 뒤에 늦게 온, 앞 계정의 알림은 null이다.
+  GroupNotice? _noticeForMe(RemoteMessage message) {
+    final uid = _uid();
+    return uid != null && message.data['recipient'] == uid
+        ? GroupNotice.fromData(message.data)
+        : null;
+  }
+
+  /// 앱을 보고 있을 때는 시스템이 알림을 띄우지 않는다. 받을 사람과 지금의
+  /// 설정을 확인하고 앱이 띄운다.
   Future<void> _showWhileOpen(RemoteMessage message) async {
-    final notice = GroupNotice.fromData(message.data);
     final content = message.notification;
-    if (defaultTargetPlatform != TargetPlatform.android ||
-        notice == null ||
-        content == null) {
+    if (content == null || _noticeForMe(message) == null) return;
+    final settings = await Hive.openBox<dynamic>('settings_${_uid()}');
+    // 설정을 여는 동안 계정이 바뀌었을 수 있다.
+    final notice = _noticeForMe(message);
+    if (notice == null ||
+        !enabledGroupNotices(settings).contains(notice.kind)) {
       return;
     }
     await NotificationManager().showGroupNotice(

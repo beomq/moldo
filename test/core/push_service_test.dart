@@ -149,38 +149,71 @@ void main() {
     expect(registered, hasLength(1));
   });
 
-  test('누른 알림의 모임만 전하고 모르는 종류는 무시한다', () async {
+  const approved = RemoteMessage(
+    data: {'kind': 'join_approved', 'groupId': 'g_1', 'recipient': 'me'},
+    notification: RemoteNotification(title: '아침 코딩', body: '승인했어요'),
+  );
+
+  Future<List<Object?>> shownAfter(Future<void> Function() change) async {
     await service().start(messaging);
-    messaging.taps.add(const RemoteMessage(data: {'kind': 'new_kind'}));
+    await change();
+    messaging.messages.add(approved);
     await pumpEventQueue();
-    expect(tappedGroupNotice.value, isNull);
+    return [
+      for (final call in local)
+        if (call.method == 'show') call.arguments,
+    ];
+  }
 
-    messaging.taps.add(
-        const RemoteMessage(data: {'kind': 'join_request', 'groupId': 'g_1'}));
-    await pumpEventQueue();
-    expect(tappedGroupNotice.value?.groupId, 'g_1');
-    expect(tappedGroupNotice.value?.kind, GroupNoticeKind.joinRequest);
-  });
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    group('${platform.name}에서 앱을 보고 있을 때', () {
+      setUp(() {
+        debugDefaultTargetPlatformOverride = platform;
+        if (platform == TargetPlatform.iOS) {
+          IOSFlutterLocalNotificationsPlugin.registerWith();
+        }
+      });
 
-  test('앱을 보고 있을 때 Android는 직접 띄우고 iOS는 시스템에 맡긴다', () async {
-    const message = RemoteMessage(
-      data: {'kind': 'join_approved', 'groupId': 'g_1'},
-      notification: RemoteNotification(title: '아침 코딩', body: '승인했어요'),
-    );
+      test('온 알림을 한 번 띄우고, 누르면 그 모임이 열리게 한다', () async {
+        final shown = (await shownAfter(() async {})).single! as Map;
+        expect(shown['title'], '아침 코딩');
+        expect(GroupNotice.fromPayload(shown['payload'] as String)?.groupId,
+            'g_1');
+        if (platform == TargetPlatform.android) {
+          expect((shown['platformSpecifics'] as Map)['channelId'],
+              'group_channel');
+        }
+      });
+
+      for (final (name, change) in <(String, Future<void> Function())>[
+        ('로그아웃한 뒤', () async => uid = null),
+        ('다른 계정으로 바꾼 뒤', () async => uid = 'other'),
+        ('모임 알림을 끈 뒤', () => settings.put(groupNoticesEnabledKey, false)),
+        (
+          '그 종류를 끈 뒤',
+          () => settings.put(GroupNoticeKind.joinApproved.settingKey, false)
+        ),
+      ]) {
+        test('$name 늦게 온 알림은 띄우지 않는다', () async {
+          expect(await shownAfter(change), isEmpty);
+        });
+      }
+    });
+  }
+
+  test('지금 로그인한 사람에게 온, 아는 종류의 알림만 눌렀을 때 연다', () async {
     await service().start(messaging);
-    messaging.messages.add(message);
-    await pumpEventQueue();
-    final shown = local.singleWhere((call) => call.method == 'show').arguments
-        as Map<Object?, Object?>;
-    expect(shown['title'], '아침 코딩');
-    expect((shown['platformSpecifics']! as Map)['channelId'], 'group_channel');
-    expect(
-        GroupNotice.fromPayload(shown['payload']! as String)?.groupId, 'g_1');
+    Future<GroupNotice?> tap(String kind, String recipient) async {
+      messaging.taps.add(RemoteMessage(
+          data: {'kind': kind, 'groupId': 'g_1', 'recipient': recipient}));
+      await pumpEventQueue();
+      return tappedGroupNotice.value;
+    }
 
-    local.clear();
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    messaging.messages.add(message);
-    await pumpEventQueue();
-    expect(local.where((call) => call.method == 'show'), isEmpty);
+    expect(await tap('new_kind', 'me'), isNull);
+    expect(await tap('join_request', 'other'), isNull);
+    final notice = await tap('join_request', 'me');
+    expect(notice?.groupId, 'g_1');
+    expect(notice?.kind, GroupNoticeKind.joinRequest);
   });
 }
