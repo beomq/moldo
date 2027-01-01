@@ -114,8 +114,9 @@ class MateProfileDialog extends StatelessWidget {
           SegaCard(
             backgroundColor: c.neutralPrimarySoft,
             padding: const EdgeInsets.all(12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
+            child: Wrap(
+              alignment: WrapAlignment.spaceAround,
+              runSpacing: SegaSpacing.sm,
               children: List.generate(7, (index) {
                 final intensity = mate.weeklyGardenData[index];
                 final date = DateTime.now().subtract(Duration(days: 6 - index));
