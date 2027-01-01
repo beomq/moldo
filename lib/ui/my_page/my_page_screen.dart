@@ -848,71 +848,19 @@ class _MyPageScreenState extends State<MyPageScreen> {
     );
   }
 
-  void _showNicknameDialog(BuildContext context) {
-    final controller = TextEditingController(text: _nickname);
-    String? errorText;
-    var isSaving = false;
-    showDialog<void>(
+  Future<void> _showNicknameDialog(BuildContext context) async {
+    final nickname = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => SegaDialog(
-          title: 'profile.edit_name'.tr(),
-          body: SegaTextField(
-            key: const ValueKey('nickname_field'),
-            controller: controller,
-            label: 'profile.nickname'.tr(),
-            hint: 'profile.name_hint'.tr(),
-            errorText: errorText,
-            enabled: !isSaving,
-            textInputAction: TextInputAction.done,
-          ),
-          actions: [
-            SegaButton(
-              label: 'common.cancel'.tr(),
-              variant: SegaButtonVariant.ghost,
-              onPressed: isSaving ? null : () => Navigator.pop(dialogContext),
-            ),
-            SegaButton(
-              key: const ValueKey('save_nickname_button'),
-              label: isSaving ? 'profile.saving'.tr() : 'profile.save'.tr(),
-              variant: SegaButtonVariant.brand,
-              onPressed: isSaving
-                  ? null
-                  : () async {
-                      final nickname = controller.text.trim();
-                      if (nickname.isEmpty || nickname.characters.length > 12) {
-                        setDialogState(() {
-                          errorText = 'profile.name_error'.tr();
-                        });
-                        return;
-                      }
-                      setDialogState(() {
-                        isSaving = true;
-                        errorText = null;
-                      });
-                      try {
-                        await model.updateNickname(nickname);
-                        if (!mounted || !dialogContext.mounted) return;
-                        setState(() => _nickname = nickname);
-                        Navigator.pop(dialogContext);
-                        AppToast.show(
-                          this.context,
-                          'profile.updated'.tr(),
-                          type: AppToastType.success,
-                        );
-                      } on Object catch (_) {
-                        if (!dialogContext.mounted) return;
-                        setDialogState(() {
-                          isSaving = false;
-                          errorText = 'profile.save_error'.tr();
-                        });
-                      }
-                    },
-            ),
-          ],
-        ),
-      ),
-    ).whenComplete(controller.dispose);
+      builder: (_) =>
+          _NicknameDialog(nickname: _nickname, onSave: model.updateNickname),
+    );
+    if (nickname == null || !mounted) return;
+    setState(() => _nickname = nickname);
+    AppToast.show(
+      this.context,
+      'profile.updated'.tr(),
+      type: AppToastType.success,
+    );
   }
 
   void _showTargetGoalDialog(BuildContext context) {
@@ -1717,4 +1665,76 @@ class _MyPageScreenState extends State<MyPageScreen> {
       },
     );
   }
+}
+
+/// 닫히는 동안에도 입력 칸이 다시 그려지므로 글자는 창이 사라질 때까지 들고 있는다.
+class _NicknameDialog extends StatefulWidget {
+  const _NicknameDialog({required this.nickname, required this.onSave});
+
+  final String nickname;
+  final Future<void> Function(String nickname) onSave;
+
+  @override
+  State<_NicknameDialog> createState() => _NicknameDialogState();
+}
+
+class _NicknameDialogState extends State<_NicknameDialog> {
+  late final _controller = TextEditingController(text: widget.nickname);
+  String? _errorText;
+  bool _isSaving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final nickname = _controller.text.trim();
+    if (nickname.isEmpty || nickname.characters.length > 12) {
+      setState(() => _errorText = 'profile.name_error'.tr());
+      return;
+    }
+    setState(() {
+      _isSaving = true;
+      _errorText = null;
+    });
+    try {
+      await widget.onSave(nickname);
+      if (mounted) Navigator.pop(context, nickname);
+    } on Object catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _errorText = 'profile.save_error'.tr();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SegaDialog(
+        title: 'profile.edit_name'.tr(),
+        body: SegaTextField(
+          key: const ValueKey('nickname_field'),
+          controller: _controller,
+          label: 'profile.nickname'.tr(),
+          hint: 'profile.name_hint'.tr(),
+          errorText: _errorText,
+          enabled: !_isSaving,
+          textInputAction: TextInputAction.done,
+        ),
+        actions: [
+          SegaButton(
+            label: 'common.cancel'.tr(),
+            variant: SegaButtonVariant.ghost,
+            onPressed: _isSaving ? null : () => Navigator.pop(context),
+          ),
+          SegaButton(
+            key: const ValueKey('save_nickname_button'),
+            label: _isSaving ? 'profile.saving'.tr() : 'profile.save'.tr(),
+            variant: SegaButtonVariant.brand,
+            onPressed: _isSaving ? null : _save,
+          ),
+        ],
+      );
 }
