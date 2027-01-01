@@ -8,7 +8,7 @@ class CustomConfirmDialog extends StatelessWidget {
   final String title;
   final String content;
   final String confirmText;
-  final String cancelText;
+  final String? cancelText;
   final VoidCallback onConfirm;
   final VoidCallback? onCancel;
   final bool isDangerous;
@@ -18,7 +18,7 @@ class CustomConfirmDialog extends StatelessWidget {
     required this.title,
     required this.content,
     required this.confirmText,
-    this.cancelText = '취소',
+    this.cancelText,
     required this.onConfirm,
     this.onCancel,
     this.isDangerous = false,
@@ -29,7 +29,7 @@ class CustomConfirmDialog extends StatelessWidget {
     required String title,
     required String content,
     required String confirmText,
-    String cancelText = '취소',
+    String? cancelText,
     required VoidCallback onConfirm,
     VoidCallback? onCancel,
     bool isDangerous = false,

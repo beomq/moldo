@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
@@ -83,7 +84,7 @@ class LoadFailureView extends StatelessWidget {
             ),
             const SizedBox(height: SegaSpacing.sm),
             SegaButton(
-              label: '다시 시도',
+              label: 'focus_ui.retry'.tr(),
               size: SegaButtonSize.sm,
               onPressed: onRetry,
             ),

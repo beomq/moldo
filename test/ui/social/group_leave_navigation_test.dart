@@ -13,6 +13,7 @@ import 'package:moldo/ui/settings/game_zone_screen.dart';
 import 'package:moldo/ui/social/social_feed_screen.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 
+import '../../support/localized_widget.dart';
 import '../../support/app_fonts.dart';
 
 void main() {
@@ -38,7 +39,7 @@ void main() {
       createdAt: DateTime(2026, 9, 12),
     );
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpKorean(MaterialApp(
       home: GroupDetailBoardScreen(
         groupId: group.groupId,
         socialService: _NamedGroupService(group),
@@ -74,7 +75,7 @@ void main() {
       createdAt: DateTime(2026, 9, 12),
     );
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpKorean(MaterialApp(
       home: GroupDetailBoardScreen(
         groupId: group.groupId,
         socialService: _NamelessGroupService(group),
@@ -111,7 +112,7 @@ void main() {
       createdAt: DateTime(2026, 9, 12),
     );
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpKorean(MaterialApp(
       home: GroupDetailBoardScreen(
         groupId: group.groupId,
         socialService: _NamedGroupService(group),
@@ -156,7 +157,7 @@ void main() {
         meetDays: meetDays,
         focusSchedules: focusSchedules,
       );
-      await tester.pumpWidget(MaterialApp(
+      await tester.pumpKorean(MaterialApp(
         home: GroupDetailBoardScreen(
           groupId: group.groupId,
           socialService: _GroupService(group),
@@ -218,7 +219,7 @@ void main() {
 
   Future<void> openExit(WidgetTester tester, _GroupService service,
       {String option = '모임 나가기'}) async {
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpKorean(MaterialApp(
       home: Builder(builder: (context) {
         return Scaffold(
           body: TextButton(

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/ui/social/social_feed_screen.dart';
 
+import '../../support/localized_widget.dart';
 import '../../support/app_fonts.dart';
 
 void main() {
@@ -11,7 +12,7 @@ void main() {
   Future<void> open(WidgetTester tester) async {
     // 모의 서비스의 반복 타이머는 위젯 테스트의 가짜 시간 밖에서 시작한다.
     await tester.runAsync(() async => SocialServiceFactory.create());
-    await tester.pumpWidget(const MaterialApp(home: SocialFeedScreen()));
+    await tester.pumpKorean(const MaterialApp(home: SocialFeedScreen()));
     await tester.pumpAndSettle();
   }
 

@@ -7,6 +7,8 @@ import 'package:moldo/core/current_user.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/ui/social/social_feed_screen.dart';
 
+import '../../support/localized_widget.dart';
+
 void main() {
   tearDown(() => Hive.close());
 
@@ -17,7 +19,7 @@ void main() {
           bytes: Uint8List(0));
       await box.put('garden_level', level);
       await tester.runAsync(() async => SocialServiceFactory.create());
-      await tester.pumpWidget(const MaterialApp(home: SocialFeedScreen()));
+      await tester.pumpKorean(const MaterialApp(home: SocialFeedScreen()));
       await tester.pumpAndSettle();
       // 공부 모임은 2레벨부터 가입을 신청할 수 있다.
       await tester.tap(find.text('공부').first);

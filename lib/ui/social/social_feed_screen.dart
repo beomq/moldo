@@ -1,3 +1,7 @@
+import 'package:moldo/ui/social/sample_labels.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:moldo/ui/timer/goal_target_label.dart';
+import 'package:moldo/ui/widget/display_labels.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/ui/widget/sega_text_field.dart';
@@ -17,7 +21,6 @@ import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/core/utils/meet_day_helper.dart';
-import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/ui/widget/section_label.dart';
 import 'package:moldo/ui/widget/app_chip.dart';
 import 'package:moldo/ui/widget/app_scaffold.dart';
@@ -99,7 +102,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
   @override
   Widget build(BuildContext context) {
     return AppScaffold(
-      title: '몰두 모임 스퀘어',
+      title: 'groups.title'.tr(),
       bottom: TabBar(
         controller: _tabController,
         indicatorColor: _c.tertiaryBrandStrong,
@@ -112,9 +115,9 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
         ),
         unselectedLabelStyle:
             SegaTextStyles.bodySmall.copyWith(color: _c.bodySubtle),
-        tabs: const [
-          Tab(text: '모임 둘러보기'),
-          Tab(text: '내 모임방'),
+        tabs: [
+          Tab(text: 'groups.explore'.tr()),
+          Tab(text: 'groups.mine'.tr()),
         ],
       ),
       body: Column(
@@ -135,7 +138,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
                   padding: const EdgeInsets.only(right: 8),
                   child: Center(
                     child: AppChip(
-                      label: cat,
+                      label: categoryLabel(cat),
                       selected: isSelected,
                       accentColor: _c.brand,
                       backgroundColor: Colors.transparent,
@@ -165,7 +168,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
         onPressed: _showCreateGroupDialog,
         backgroundColor: _c.brand,
         child: Icon(Icons.group_add_rounded,
-            color: _c.heading, semanticLabel: '모임 만들기'),
+            color: _c.heading, semanticLabel: 'groups.create'.tr()),
       ),
     );
   }
@@ -181,7 +184,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
               child: CircularProgressIndicator(color: _c.tertiaryBrandStrong));
         }
         if (snapshot.data!.isEmpty) {
-          return _buildEmptyWidget('탐색할 모임이 없습니다.');
+          return _buildEmptyWidget('groups.empty'.tr());
         }
 
         final groups = snapshot.data!;
@@ -225,7 +228,7 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
             .toList();
 
         if (myGroups.isEmpty) {
-          return _buildEmptyWidget('가입한 모임방이 없습니다.\n상단 탭에서 모임을 찾아 가입해 보세요!');
+          return _buildEmptyWidget('groups.empty_mine'.tr());
         }
 
         return RefreshIndicator(
@@ -296,9 +299,9 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
       if (mounted) {
         await SegaConfirmDialog.show(
           context: context,
-          title: '가입 제한 안내',
-          content: '이 모임방에서 강퇴당하여 다시 가입할 수 없습니다. 🚫',
-          confirmText: '확인',
+          title: 'groups.restricted'.tr(),
+          content: 'groups.kicked'.tr(),
+          confirmText: 'common.confirm'.tr(),
           cancelText: '',
           onConfirm: () {},
         );
@@ -316,10 +319,10 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
       if (mounted) {
         await SegaConfirmDialog.show(
           context: context,
-          title: '가입 제한 안내',
-          content:
-              '이 방은 몰두 레벨 Lv.${group.minLevel} 이상만 가입할 수 있습니다.\n현재 레벨: Lv.$myLevel\n\n정원에서 미션을 완료하고 레벨을 더 올린 뒤 도전하세요! 🌱',
-          confirmText: '확인',
+          title: 'groups.restricted'.tr(),
+          content: 'groups.level'
+              .tr(args: [group.minLevel.toString(), myLevel.toString()]),
+          confirmText: 'common.confirm'.tr(),
           cancelText: '',
           onConfirm: () {},
         );
@@ -334,7 +337,10 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
         () => _socialService.joinGroupDirectly(group.groupId, _myUid),
       );
       if (!joined || !mounted) return;
-      AppToast.show(context, '${group.groupName}에 성공적으로 가입되었습니다! 🎉',
+      AppToast.show(
+          context,
+          'groups.joined'.tr(
+              args: [sampleLabel(group.groupId, group.groupName).toString()]),
           type: AppToastType.success);
       setState(() {});
     } else {
@@ -343,11 +349,11 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
       await showDialog<void>(
         context: context,
         builder: (context) => SegaDialog(
-          title: '비공개 방 가입 신청',
+          title: 'groups.private'.tr(),
           kicker: 'INVITE CODE',
           actions: [
             SegaButton(
-              label: '승인 신청하기',
+              label: 'groups.request'.tr(),
               variant: SegaButtonVariant.ghost,
               onPressed: () async {
                 Navigator.pop(context);
@@ -356,14 +362,14 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
                   () => _socialService.requestJoinGroup(group.groupId, _myUid),
                 );
                 if (requested && mounted) {
-                  AppToast.show(this.context, '가입 신청을 본냈습니다. 방장의 승인을 기다려주세요.',
+                  AppToast.show(this.context, 'groups.requested'.tr(),
                       type: AppToastType.success);
                   setState(() {});
                 }
               },
             ),
             SegaButton(
-              label: '코드 가입',
+              label: 'groups.join_code'.tr(),
               variant: SegaButtonVariant.brand,
               onPressed: () async {
                 final code = inviteController.text.trim();
@@ -379,11 +385,14 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
                   Navigator.pop(this.context);
                   if (success) {
                     AppToast.show(
-                        this.context, '${group.groupName}에 초대코드로 즉시 가입 완료! 🎉',
+                        this.context,
+                        'groups.invited'.tr(args: [
+                          sampleLabel(group.groupId, group.groupName).toString()
+                        ]),
                         type: AppToastType.success);
                     setState(() {});
                   } else {
-                    AppToast.show(this.context, '올바르지 않은 초대코드입니다. 다시 확인해 주세요.',
+                    AppToast.show(this.context, 'groups.invalid_code'.tr(),
                         type: AppToastType.error);
                   }
                 }
@@ -395,13 +404,13 @@ class _SocialFeedScreenState extends State<SocialFeedScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '초대 코드를 입력하시면 즉시 가입되며,\n코드 없이 신청 시 방장의 승인이 필요합니다.',
+                'groups.code_help'.tr(),
                 style: SegaTextStyles.bodySmall.copyWith(color: _c.bodySubtle),
               ),
               const SizedBox(height: 14),
               SegaTextField(
                 controller: inviteController,
-                hint: '초대 코드 입력 (예: DEV123)',
+                hint: 'groups.code_hint'.tr(),
               ),
             ],
           ),
@@ -443,7 +452,7 @@ class _GroupCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  group.groupName,
+                  sampleLabel(group.groupId, group.groupName),
                   style: SegaTextStyles.bodySmall.copyWith(
                     color: c.heading,
                     fontWeight: FontWeight.bold,
@@ -454,7 +463,7 @@ class _GroupCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               SegaBadge(
-                label: group.category,
+                label: categoryLabel(group.category),
                 variant: SegaBadgeVariant.alternative,
                 size: SegaBadgeSize.defaultSize,
               ),
@@ -464,7 +473,7 @@ class _GroupCard extends StatelessWidget {
 
           // 한 줄 설명
           Text(
-            group.description,
+            sampleLabel(group.groupId, group.description),
             style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -490,8 +499,10 @@ class _GroupCard extends StatelessWidget {
                         Flexible(
                           child: Text(
                             group.targetStudySeconds > 0
-                                ? '하루 목표 ${formatDurationShort(group.targetStudySeconds)}'
-                                : '자유 집중',
+                                ? 'groups.goal'.tr(args: [
+                                    focusDurationLabel(group.targetStudySeconds)
+                                  ])
+                                : 'session_start.free_focus'.tr(),
                             style: SegaTextStyles.caption.copyWith(
                                 color: c.tertiaryBrandStrong,
                                 fontWeight: FontWeight.bold),
@@ -507,7 +518,8 @@ class _GroupCard extends StatelessWidget {
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(
-                            '${group.members.length}명 참여 중',
+                            'groups.members'
+                                .tr(args: [group.members.length.toString()]),
                             style: SegaTextStyles.caption
                                 .copyWith(color: c.bodySubtle),
                           ),
@@ -515,15 +527,16 @@ class _GroupCard extends StatelessWidget {
                       ],
                     ),
                     if (group.isApprovalRequired)
-                      const SegaBadge(
-                        label: '승인제',
+                      SegaBadge(
+                        label: 'groups.approval'.tr(),
                         variant: SegaBadgeVariant.secondary,
                         size: SegaBadgeSize.defaultSize,
                         icon: Icon(Icons.lock_outline_rounded, size: 12),
                       ),
                     if (group.minLevel > 1)
                       SegaBadge(
-                        label: 'Lv.${group.minLevel} 이상',
+                        label: 'groups.level_min'
+                            .tr(args: [group.minLevel.toString()]),
                         variant: SegaBadgeVariant.warning,
                         size: SegaBadgeSize.defaultSize,
                       ),
@@ -542,20 +555,20 @@ class _GroupCard extends StatelessWidget {
   Widget _buildActionButton() {
     if (isJoined) {
       return SegaButton(
-        label: '입장하기',
+        label: 'groups.enter'.tr(),
         variant: SegaButtonVariant.brand,
         size: SegaButtonSize.sm,
         onPressed: onEnterTap,
       );
     } else if (isWaiting) {
-      return const SegaBadge(
-        label: '승인 대기 중',
+      return SegaBadge(
+        label: 'groups.pending'.tr(),
         variant: SegaBadgeVariant.gray,
         size: SegaBadgeSize.defaultSize,
       );
     } else {
       return SegaButton(
-        label: '모임 가입',
+        label: 'groups.join'.tr(),
         variant: SegaButtonVariant.brand,
         size: SegaButtonSize.sm,
         onPressed: onJoinTap,
@@ -629,8 +642,12 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
       if (difference >= -10 && difference <= 5) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
-            AppToast.show(context,
-                '⏰ 모임 약속 리마인더 알림\n약속 시각 [${group.meetTime}] 임박! 지각 벌금 💎${group.penaltyGems}이 부과될 수 있으니 얼른 출석하세요!',
+            AppToast.show(
+                context,
+                'groups.meet_soon'.tr(args: [
+                  group.meetTime.toString(),
+                  group.penaltyGems.toString()
+                ]),
                 type: AppToastType.error);
           }
         });
@@ -661,7 +678,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
               if (isSaving) return;
               final name = nameController.text.trim();
               if (name.isEmpty) {
-                setStateDialog(() => nameError = '모임 이름을 입력해 주세요.');
+                setStateDialog(() => nameError = 'groups.name_required'.tr());
                 // 아래까지 내린 채 눌러도 이유가 보이게 한다.
                 Scrollable.ensureVisible(
                   nameKey.currentContext!,
@@ -692,24 +709,25 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                 return;
               }
               Navigator.pop(context);
-              AppToast.show(this.context, '모임 설정 및 규칙이 변경되었습니다.',
+              AppToast.show(this.context, 'groups.edited'.tr(),
                   type: AppToastType.success);
             }
 
             return PopScope(
               canPop: !isSaving,
               child: SegaDialog(
-                title: '모임 규칙 및 설정 수정',
+                title: 'groups.edit'.tr(),
                 kicker: 'GROUP SETTINGS',
                 showCloseButton: !isSaving,
                 actions: [
                   SegaButton(
-                    label: '취소',
+                    label: 'common.cancel'.tr(),
                     variant: SegaButtonVariant.ghost,
                     onPressed: isSaving ? null : () => Navigator.pop(context),
                   ),
                   SegaButton(
-                    label: isSaving ? '저장 중' : '변경 적용',
+                    label:
+                        isSaving ? 'profile.saving'.tr() : 'groups.apply'.tr(),
                     variant: SegaButtonVariant.brand,
                     onPressed: isSaving ? null : save,
                   ),
@@ -726,8 +744,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                           SegaTextField(
                             key: nameKey,
                             controller: nameController,
-                            label: '모임 이름',
-                            hint: '모임 이름',
+                            label: 'groups.name'.tr(),
+                            hint: 'groups.name'.tr(),
                             errorText: nameError,
                             enabled: !isSaving,
                             onChanged: (_) {
@@ -738,12 +756,12 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                           const SizedBox(height: 14),
                           SegaTextField(
                             controller: descController,
-                            label: '모임 소개글',
-                            hint: '모임 소개글',
+                            label: 'groups.description'.tr(),
+                            hint: 'groups.description'.tr(),
                             enabled: !isSaving,
                           ),
                           const SizedBox(height: 14),
-                          const SectionLabel('모임 요일'),
+                          SectionLabel('groups.days'.tr()),
                           const SizedBox(height: 6),
                           WeekdaySelector(
                             selectedDays: selectedMeetDays,
@@ -754,7 +772,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                             },
                           ),
                           const SizedBox(height: 14),
-                          const SectionLabel('일일 집중 목표'),
+                          SectionLabel('groups.daily'.tr()),
                           const SizedBox(height: 6),
                           FocusGoalTimeSelector(
                             totalSeconds: selectedGoalSeconds,
@@ -762,7 +780,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                 setStateDialog(() => selectedGoalSeconds = s),
                           ),
                           const SizedBox(height: 14),
-                          const SectionLabel('고정 집중 시간대'),
+                          SectionLabel('groups.schedule'.tr()),
                           const SizedBox(height: 6),
                           FocusScheduleList(
                             schedules: selectedFocusSchedules,
@@ -822,14 +840,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
   void _showDeleteConfirmDialog(MoldoGroup group) {
     SegaConfirmDialog.show(
       context: context,
-      title: '모임 해체',
-      content:
-          '정말로 [${group.groupName}] 모임을 해체하시겠습니까?\n해체 시 모임 정보와 방명록 등 모든 데이터가 완전히 삭제됩니다.',
-      confirmText: '해체하기',
+      title: 'groups.delete'.tr(),
+      content: 'groups.delete_confirm'
+          .tr(args: [sampleLabel(group.groupId, group.groupName).toString()]),
+      confirmText: 'groups.dissolve'.tr(),
       isDangerous: true,
       onConfirm: () => _exitGroup(
         () => widget.socialService.deleteGroup(group.groupId),
-        '${group.groupName} 모임이 해체되었습니다.',
+        'groups.dissolved'
+            .tr(args: [sampleLabel(group.groupId, group.groupName).toString()]),
       ),
     );
   }
@@ -867,7 +886,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                       children: [
                         Icon(Icons.warning_amber_rounded, color: _c.danger),
                         const SizedBox(width: 8),
-                        Text('방장 권한 위임 후 나가기',
+                        Text('groups.transfer'.tr(),
                             style: TextStyle(
                                 color: _c.heading,
                                 fontSize: 14,
@@ -879,7 +898,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          '방장은 모임을 그냥 나갈 수 없습니다.\n새로운 방장으로 위임할 메이트를 아래에서 선택해 주세요.',
+                          'groups.transfer_info'.tr(),
                           style: TextStyle(
                               color: _c.bodySubtle, fontSize: 12, height: 1.4),
                         ),
@@ -889,7 +908,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                               child: CircularProgressIndicator(
                                   color: _c.tertiaryBrandStrong))
                         else if (otherMates.isEmpty)
-                          Text('위임할 수 있는 다른 멤버 정보 로딩 중...',
+                          Text('groups.loading'.tr(),
                               style:
                                   TextStyle(color: _c.bodySubtle, fontSize: 11))
                         else
@@ -906,14 +925,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                 borderSide: BorderSide.none,
                               ),
                             ),
-                            hint: Text('위임할 메이트 선택',
+                            hint: Text('groups.select'.tr(),
                                 style: TextStyle(
                                     color: _c.bodySubtle, fontSize: 12)),
                             style: TextStyle(color: _c.heading, fontSize: 12),
                             items: otherMates.map((mate) {
                               return DropdownMenuItem<String>(
                                 value: mate.uid,
-                                child: Text(mate.nickname),
+                                child:
+                                    Text(sampleLabel(mate.uid, mate.nickname)),
                               );
                             }).toList(),
                             onChanged: (val) {
@@ -927,8 +947,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(context),
-                        child:
-                            Text('취소', style: TextStyle(color: _c.bodySubtle)),
+                        child: Text('common.cancel'.tr(),
+                            style: TextStyle(color: _c.bodySubtle)),
                       ),
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
@@ -947,9 +967,14 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                       selectedMemberUid!);
                                   await widget.socialService
                                       .leaveGroup(group.groupId, widget.myUid);
-                                }, '방장 권한을 위임하고 ${group.groupName}에서 퇴장했습니다.');
+                                },
+                                    'groups.left_transfer'.tr(args: [
+                                      sampleLabel(
+                                              group.groupId, group.groupName)
+                                          .toString()
+                                    ]));
                               },
-                        child: Text('위임 후 나가기',
+                        child: Text('groups.leave_transfer'.tr(),
                             style: TextStyle(
                                 color: _c.heading,
                                 fontSize: 12,
@@ -964,12 +989,17 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
         } else {
           // 방장이 아니거나, 멤버가 나 한 명뿐인 경우
           final exitMsg = isCreator
-              ? '회원님이 유일한 멤버이므로 나가면 모임방이 완전히 해체(삭제)됩니다. 나가시겠습니까?'
-              : '${group.groupName} 모임방에서 나가시겠습니까?\n모임 룰 동기화 설정이 해제됩니다.';
-          final actionBtnText = isCreator ? '해체 및 나가기' : '나가기';
+              ? 'groups.last_member'.tr()
+              : 'groups.leave_text'.tr(args: [
+                  sampleLabel(group.groupId, group.groupName).toString()
+                ]);
+          final actionBtnText =
+              isCreator ? 'groups.delete_leave'.tr() : 'groups.leave'.tr();
 
           return SegaConfirmDialog(
-            title: isCreator ? '모임 해체 및 나가기' : '모임방 나가기',
+            title: isCreator
+                ? 'groups.leave_title'.tr()
+                : 'groups.exit_title'.tr(),
             content: exitMsg,
             confirmText: actionBtnText,
             isDangerous: true,
@@ -979,8 +1009,12 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                   : widget.socialService
                       .leaveGroup(group.groupId, widget.myUid),
               isCreator
-                  ? '${group.groupName} 모임이 해체 및 종료되었습니다.'
-                  : '${group.groupName}에서 정상 탈퇴 처리되었습니다.',
+                  ? 'groups.closed'.tr(args: [
+                      sampleLabel(group.groupId, group.groupName).toString()
+                    ])
+                  : 'groups.left'.tr(args: [
+                      sampleLabel(group.groupId, group.groupName).toString()
+                    ]),
             ),
           );
         }
@@ -997,10 +1031,9 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
       if (mounted) {
         SegaConfirmDialog.show(
           context: context,
-          title: '게시 차단 알림 🚫',
-          content:
-              '개인정보(전화번호, 카톡 ID, 이메일) 또는 상업적 홍보 및 음란성 내용이 감지되어 등록할 수 없습니다.',
-          confirmText: '확인',
+          title: 'groups.blocked'.tr(),
+          content: 'groups.blocked_reason'.tr(),
+          confirmText: 'common.confirm'.tr(),
           cancelText: '',
           isDangerous: true,
           onConfirm: () {},
@@ -1054,15 +1087,16 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                 Widget dialog(AsyncSnapshot<List<MateStatus>> mates) {
                   final names = {
                     for (final mate in mates.data ?? const <MateStatus>[])
-                      if (mate.nickname.isNotEmpty) mate.uid: mate.nickname,
+                      if (sampleLabel(mate.uid, mate.nickname).isNotEmpty)
+                        mate.uid: sampleLabel(mate.uid, mate.nickname),
                   };
                   return SegaDialog(
-                    title: '모임 멤버 관리 👑',
+                    title: 'groups.manage'.tr(),
                     kicker: 'MEMBERS',
                     showCloseButton: true,
                     actions: [
                       SegaButton(
-                        label: '닫기',
+                        label: 'groups.close'.tr(),
                         variant: SegaButtonVariant.ghost,
                         onPressed: () => Navigator.pop(context),
                       ),
@@ -1095,7 +1129,9 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                       ),
                                     ),
                                     child: Text(
-                                      '가입 신청 (${waitingList.length})',
+                                      'groups.requests'.tr(args: [
+                                        waitingList.length.toString()
+                                      ]),
                                       style: TextStyle(
                                         color: activeTab == 0
                                             ? _c.tertiaryBrandStrong
@@ -1126,7 +1162,9 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                       ),
                                     ),
                                     child: Text(
-                                      '참여 멤버 (${membersList.length})',
+                                      'groups.participants'.tr(args: [
+                                        membersList.length.toString()
+                                      ]),
                                       style: TextStyle(
                                         color: activeTab == 1
                                             ? _c.tertiaryBrandStrong
@@ -1147,7 +1185,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                 ? (waitingList.isEmpty
                                     ? Center(
                                         child: Text(
-                                          '승인 대기 중인 유저가 없습니다.',
+                                          'groups.no_requests'.tr(),
                                           style: TextStyle(
                                               color: _c.bodySubtle,
                                               fontSize: 11),
@@ -1159,8 +1197,11 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                           final waitUid = waitingList[index];
                                           final waitNickname = names[waitUid] ??
                                               (waitUid.startsWith('mock_user_')
-                                                  ? '신청 메이트 $index'
-                                                  : '신규 몰두러 (신청자)');
+                                                  ? 'groups.applicant_number'
+                                                      .tr(args: [
+                                                      index.toString()
+                                                    ])
+                                                  : 'groups.applicant'.tr());
                                           return Container(
                                             margin: const EdgeInsets.symmetric(
                                                 vertical: 4),
@@ -1205,7 +1246,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                                         }
                                                         setModalState(() {});
                                                       },
-                                                      child: const Text('거절',
+                                                      child: Text(
+                                                          'groups.reject'.tr(),
                                                           style: TextStyle(
                                                               color: Colors
                                                                   .redAccent,
@@ -1244,7 +1286,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                                         }
                                                         setModalState(() {});
                                                       },
-                                                      child: Text('승인',
+                                                      child: Text(
+                                                          'groups.approve'.tr(),
                                                           style: TextStyle(
                                                               color: _c.heading,
                                                               fontSize: 11)),
@@ -1265,14 +1308,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                       final isMe = memberUid == widget.myUid;
 
                                       String memberNickname = isMe
-                                          ? '나'
+                                          ? 'groups.me'.tr()
                                           : names[memberUid] ??
                                               (memberUid
                                                       .startsWith('mock_user_')
-                                                  ? '메이트 $index'
-                                                  : '팀원 메이트');
+                                                  ? 'groups.member_number'.tr(
+                                                      args: [index.toString()])
+                                                  : 'groups.teammate'.tr());
                                       if (isCreator) {
-                                        memberNickname += ' 👑(방장)';
+                                        memberNickname += 'groups.owner'.tr();
                                       }
 
                                       return Container(
@@ -1316,14 +1360,16 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                                 padding: EdgeInsets.zero,
                                                 constraints:
                                                     const BoxConstraints(),
-                                                tooltip: '강퇴하기',
+                                                tooltip: 'groups.kick'.tr(),
                                                 onPressed: () async {
                                                   SegaConfirmDialog.show(
                                                     context: context,
-                                                    title: '멤버 강퇴 경고 ⚠️',
+                                                    title: 'groups.kick_title'
+                                                        .tr(),
                                                     content:
-                                                        '이 멤버를 정말 강퇴하시겠습니까?\n강퇴되는 유저는 이 모임방에 다시 가입할 수 없습니다.',
-                                                    confirmText: '강퇴',
+                                                        'groups.kick_text'.tr(),
+                                                    confirmText:
+                                                        'groups.remove'.tr(),
                                                     isDangerous: true,
                                                     onConfirm: () async {
                                                       await runSocialAction(
@@ -1390,15 +1436,16 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
         final isCreator = group.creatorUid == widget.myUid;
 
         return AppScaffold(
-          title: group.groupName,
+          title: sampleLabel(group.groupId, group.groupName),
           actions: [
             if (isCreator)
               TextButton(
                 onPressed: () => _showWaitingMembersDialog(group),
                 child: Text(
                   group.waitingMembers.isEmpty
-                      ? '승인'
-                      : '승인 ${group.waitingMembers.length}',
+                      ? 'groups.approve'.tr()
+                      : 'groups.approve_number'
+                          .tr(args: [group.waitingMembers.length.toString()]),
                   style: TextStyle(
                     color: _c.brand,
                     fontSize: 12,
@@ -1408,7 +1455,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
               ),
             PopupMenuButton<String>(
               color: _c.neutralPrimaryMedium,
-              tooltip: '모임 메뉴',
+              tooltip: 'groups.menu_hint'.tr(),
               onSelected: (value) {
                 switch (value) {
                   case 'settings':
@@ -1426,23 +1473,26 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                 if (isCreator)
                   PopupMenuItem(
                     value: 'settings',
-                    child: Text('모임 설정', style: TextStyle(color: _c.heading)),
+                    child: Text('groups.settings'.tr(),
+                        style: TextStyle(color: _c.heading)),
                   ),
                 if (isCreator)
                   PopupMenuItem(
                     value: 'delete',
-                    child: Text('모임 해체', style: TextStyle(color: _c.danger)),
+                    child: Text('groups.delete'.tr(),
+                        style: TextStyle(color: _c.danger)),
                   ),
                 PopupMenuItem(
                   value: 'leave',
-                  child: Text('모임 나가기', style: TextStyle(color: _c.body)),
+                  child: Text('groups.leave_group'.tr(),
+                      style: TextStyle(color: _c.body)),
                 ),
               ],
               child: Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Text(
-                  '메뉴',
+                  'groups.menu'.tr(),
                   style: TextStyle(
                     color: _c.body,
                     fontSize: 12,
@@ -1487,12 +1537,12 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
             .copyWith(fontWeight: FontWeight.bold, color: _c.brand),
         unselectedLabelStyle:
             SegaTextStyles.bodySmall.copyWith(color: _c.bodySubtle),
-        tabs: const [
-          Tab(text: '실시간'),
-          Tab(text: '몬스터'),
-          Tab(text: '한줄 각오'),
-          Tab(text: '몰두 랭킹'),
-          Tab(text: '게임 랭킹'),
+        tabs: [
+          Tab(text: 'groups.live'.tr()),
+          Tab(text: 'groups.boss'.tr()),
+          Tab(text: 'groups.notes'.tr()),
+          Tab(text: 'groups.ranking'.tr()),
+          Tab(text: 'groups.scores'.tr()),
         ],
       ),
     );
@@ -1546,7 +1596,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
   }
 
   String _weekdayBadge(List<int> days) {
-    final names = ['월', '화', '수', '목', '금', '토', '일'];
+    final names = weekdayLabels;
     final sorted = List<int>.from(days)..sort();
     return sorted.map((d) => names[d - 1]).join('·');
   }
@@ -1597,7 +1647,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
               ),
               const SizedBox(width: 8),
               Text(
-                '오늘 출석',
+                'groups.attendance'.tr(),
                 style: TextStyle(
                   color: _c.heading,
                   fontWeight: FontWeight.w700,
@@ -1606,7 +1656,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
               ),
               const Spacer(),
               Text(
-                '출석 $attendanceCount · 패스 $passCount',
+                'groups.counts'.tr(
+                    args: [attendanceCount.toString(), passCount.toString()]),
                 style: TextStyle(color: _c.bodySubtle, fontSize: 10.5),
               ),
             ],
@@ -1621,8 +1672,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
               ),
               child: Text(
                 group.meetDays.isEmpty
-                    ? '약속 ⏰${group.meetTime} (매일) / 패널티 💎${group.penaltyGems}'
-                    : '약속 ⏰${group.meetTime} (${_weekdayBadge(group.meetDays)}) / 패널티 💎${group.penaltyGems}',
+                    ? 'groups.meet_daily'.tr(args: [
+                        group.meetTime.toString(),
+                        group.penaltyGems.toString()
+                      ])
+                    : 'groups.meet_days'.tr(args: [
+                        group.meetTime.toString(),
+                        _weekdayBadge(group.meetDays).toString(),
+                        group.penaltyGems.toString()
+                      ]),
                 style: TextStyle(
                   color: _c.body,
                   fontSize: 11,
@@ -1634,7 +1692,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
           const SizedBox(height: 12),
           if (!hasAttendanceHistory)
             Text(
-              '아직 출석한 멤버가 없습니다. 지금 바로 체크할 수 있어요.',
+              'groups.check_first'.tr(),
               style: TextStyle(color: _c.bodySubtle, fontSize: 11),
             )
           else
@@ -1646,12 +1704,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                   ...group.checkedInMembers.map((memberUid) {
                     final index = group.checkedInMembers.indexOf(memberUid) + 1;
                     final nickname = memberUid.startsWith('mock_user_')
-                        ? '메이트 $index'
-                        : (memberUid == widget.myUid ? '나' : '팀원');
+                        ? 'groups.member_number'.tr(args: [index.toString()])
+                        : (memberUid == widget.myUid
+                            ? 'groups.me'.tr()
+                            : 'groups.member'.tr());
                     return Container(
                       margin: const EdgeInsets.only(right: 8),
                       child: Tooltip(
-                        message: '$nickname 출석',
+                        message:
+                            'groups.present'.tr(args: [nickname.toString()]),
                         child: CircleAvatar(
                           radius: 17,
                           backgroundColor: _c.success.withValues(alpha: 0.14),
@@ -1670,12 +1731,14 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                   ...group.excusedMembers.map((memberUid) {
                     final index = group.excusedMembers.indexOf(memberUid) + 1;
                     final nickname = memberUid.startsWith('mock_user_')
-                        ? '패스 $index'
-                        : (memberUid == widget.myUid ? '나' : '팀원');
+                        ? 'groups.pass_number'.tr(args: [index.toString()])
+                        : (memberUid == widget.myUid
+                            ? 'groups.me'.tr()
+                            : 'groups.member'.tr());
                     return Container(
                       margin: const EdgeInsets.only(right: 8),
                       child: Tooltip(
-                        message: '$nickname 패스',
+                        message: 'groups.away'.tr(args: [nickname.toString()]),
                         child: CircleAvatar(
                           radius: 17,
                           backgroundColor: _c.brand.withValues(alpha: 0.16),
@@ -1705,7 +1768,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                 border: Border.all(color: accentColor.withValues(alpha: 0.28)),
               ),
               child: Text(
-                isCheckedIn ? '출석 완료' : '오늘 패스 완료',
+                isCheckedIn ? 'groups.checked'.tr() : 'groups.passed'.tr(),
                 style: TextStyle(
                   color: accentColor,
                   fontSize: 12,
@@ -1721,17 +1784,16 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                     isMeetDayToday(group.meetDays, DateTime.now())) ...[
                   Expanded(
                     child: SegaButton(
-                      label: '오늘 패스',
+                      label: 'groups.pass'.tr(),
                       variant: SegaButtonVariant.brand,
                       size: SegaButtonSize.sm,
                       fullWidth: true,
                       onPressed: () async {
                         SegaConfirmDialog.show(
                           context: context,
-                          title: '오늘 약속 패스',
-                          content:
-                              '오늘 출석이 어렵다면 미리 패스를 등록할 수 있어요. 지각 벌금은 면제되고 모임 피드에 공유됩니다.',
-                          confirmText: '등록',
+                          title: 'groups.pass_title'.tr(),
+                          content: 'groups.pass_info'.tr(),
+                          confirmText: 'groups.post'.tr(),
                           onConfirm: () async {
                             await runSocialAction(
                               context,
@@ -1749,7 +1811,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                 ],
                 Expanded(
                   child: SegaButton(
-                    label: isLate ? '지각 출석' : '출석',
+                    label: isLate ? 'groups.late'.tr() : 'groups.check'.tr(),
                     variant: isLate
                         ? SegaButtonVariant.danger
                         : SegaButtonVariant.success,
@@ -1759,10 +1821,12 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                       if (isLate && group.penaltyGems > 0) {
                         SegaConfirmDialog.show(
                           context: context,
-                          title: '지각 출석 확인',
-                          content:
-                              '약속 시각 ${group.meetTime}을 넘겼습니다. 지각으로 ${group.penaltyGems}젬이 차감됩니다. 계속 출석하시겠습니까?',
-                          confirmText: '지각 출석',
+                          title: 'groups.late_title'.tr(),
+                          content: 'groups.late_body'.tr(args: [
+                            group.meetTime.toString(),
+                            group.penaltyGems.toString()
+                          ]),
+                          confirmText: 'groups.late'.tr(),
                           isDangerous: true,
                           onConfirm: () async {
                             await runSocialAction(
@@ -1858,7 +1922,9 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                     Row(
                       children: [
                         Text(
-                          hasBossDefeated ? '보스 퇴치 성공!' : group.bossName,
+                          hasBossDefeated
+                              ? 'groups.won'.tr()
+                              : monsterLabel(group.bossName),
                           style: TextStyle(
                               color: _c.heading,
                               fontWeight: FontWeight.bold,
@@ -1873,7 +1939,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            '보상 💎${group.bossRewardGems}',
+                            'groups.reward'
+                                .tr(args: [group.bossRewardGems.toString()]),
                             style: TextStyle(
                                 color: _c.warning,
                                 fontSize: 9,
@@ -1885,8 +1952,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                     const SizedBox(height: 4),
                     Text(
                       hasBossDefeated
-                          ? '새로운 게으름 몬스터 소환 대기 중..'
-                          : '모임원의 몰두 포인트가 보스에게 데미지로 들어갑니다.',
+                          ? 'groups.waiting'.tr()
+                          : 'groups.damage'.tr(),
                       style: TextStyle(color: _c.bodySubtle, fontSize: 10),
                     ),
                   ],
@@ -1894,7 +1961,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
               ),
               if (hasBossDefeated && isCreator)
                 SegaButton(
-                  label: '새 소환',
+                  label: 'groups.summon'.tr(),
                   variant: SegaButtonVariant.success,
                   size: SegaButtonSize.xs,
                   onPressed: () => runSocialAction(
@@ -1921,7 +1988,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('게으름 지수 HP',
+                Text('groups.hp'.tr(),
                     style: TextStyle(color: _c.bodySubtle, fontSize: 9)),
                 Text(
                   '${group.bossCurrentHp} / ${group.bossMaxHp}',
@@ -1935,7 +2002,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
             ),
             const SizedBox(height: 6),
             SegaButton(
-              label: '두뇌 게임 하기',
+              label: 'groups.play'.tr(),
               variant: SegaButtonVariant.danger,
               size: SegaButtonSize.sm,
               icon: const Icon(Icons.sports_esports_rounded, size: 16),
@@ -1955,14 +2022,18 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(group.description,
+          Text(sampleLabel(group.groupId, group.description),
               style: TextStyle(color: _c.bodySubtle, fontSize: 11.5)),
           if (group.focusSchedules.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
-              '고정 집중 시간대 '
-              '${group.meetDays.isEmpty ? '매일' : _weekdayBadge(group.meetDays)} '
-              '${group.focusSchedules.join(', ')}',
+              'groups.schedule_info'.tr(args: [
+                (group.meetDays.isEmpty
+                        ? 'groups.daily_meet'.tr()
+                        : _weekdayBadge(group.meetDays))
+                    .toString(),
+                group.focusSchedules.join(', ').toString()
+              ]),
               style: TextStyle(color: _c.body, fontSize: 11.5),
             ),
           ],
@@ -1973,24 +2044,27 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
             children: [
               SegaBadge(
                 label: group.targetStudySeconds > 0
-                    ? '하루 목표 ${formatDurationShort(group.targetStudySeconds)}'
-                    : '자유 집중',
+                    ? 'groups.goal'.tr(
+                        args: [focusDurationLabel(group.targetStudySeconds)])
+                    : 'session_start.free_focus'.tr(),
                 variant: SegaBadgeVariant.tertiary,
                 size: SegaBadgeSize.defaultSize,
               ),
               SegaBadge(
-                label: '멤버 ${group.members.length}명',
+                label:
+                    'groups.count'.tr(args: [group.members.length.toString()]),
                 variant: SegaBadgeVariant.alternative,
                 size: SegaBadgeSize.defaultSize,
               ),
               GestureDetector(
                 onTap: () {
                   Clipboard.setData(ClipboardData(text: group.inviteCode));
-                  AppToast.show(context, '초대 코드가 클립보드에 복사되었습니다!',
+                  AppToast.show(context, 'groups.copied'.tr(),
                       type: AppToastType.success);
                 },
                 child: SegaBadge(
-                  label: '초대코드: ${group.inviteCode}',
+                  label:
+                      'groups.invite'.tr(args: [group.inviteCode.toString()]),
                   variant: SegaBadgeVariant.brand,
                   size: SegaBadgeSize.defaultSize,
                   icon: const Icon(Icons.copy_rounded, size: 12),
@@ -2018,7 +2092,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                   color: _c.tertiaryBrandStrong, size: 14),
               const SizedBox(width: 6),
               Text(
-                '오늘의 멤버 각오',
+                'groups.guestbook'.tr(),
                 style: TextStyle(
                     color: _c.heading,
                     fontSize: 13,
@@ -2036,13 +2110,13 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                   height: 44,
                   child: SegaTextField(
                     controller: _guestbookController,
-                    hint: '오늘 나의 몰두 각오 한 줄 남기기...',
+                    hint: 'groups.post_hint'.tr(),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               SegaButton(
-                label: '등록',
+                label: 'groups.post'.tr(),
                 variant: SegaButtonVariant.brand,
                 size: SegaButtonSize.sm,
                 onPressed: () => _postGuestbook(group),
@@ -2062,7 +2136,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                       color: _c.bodySubtle, size: 36),
                   const SizedBox(height: 8),
                   Text(
-                    '아직 남겨진 각오가 없습니다.\n오늘 첫 마디를 작성해 보세요!',
+                    'groups.first'.tr(),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                         color: _c.bodySubtle, fontSize: 11, height: 1.4),
@@ -2077,11 +2151,15 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
               itemCount: guestbookList.length,
               itemBuilder: (context, index) {
                 final gb = guestbookList[index];
+                final author = gb['uid'] as String? ?? '';
+                final nickname = author == 'system'
+                    ? 'groups.system'.tr()
+                    : sampleLabel(author, gb['nickname'] as String? ?? '');
                 final reportCount = gb['reportCount'] ?? 0;
                 final isBlind = reportCount >= 3;
                 final messageText = isBlind
-                    ? '신고 누적으로 블라인드 처리된 메시지입니다.'
-                    : (gb['message'] ?? '');
+                    ? 'groups.hidden'.tr()
+                    : sampleLabel(author, gb['message'] as String? ?? '');
 
                 return SegaCard(
                   backgroundColor: _c.neutralPrimaryMedium,
@@ -2091,7 +2169,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Text(
-                        '${gb['nickname']}: ',
+                        '$nickname: ',
                         style: SegaTextStyles.caption.copyWith(
                           color:
                               isBlind ? _c.bodySubtle : _c.tertiaryBrandStrong,
@@ -2116,14 +2194,13 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                               color: _c.bodySubtle, size: 14),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
-                          tooltip: '신고하기',
+                          tooltip: 'groups.report_hint'.tr(),
                           onPressed: () async {
                             SegaConfirmDialog.show(
                               context: context,
-                              title: '방명록 신고',
-                              content:
-                                  '이 한마디 글을 부적절한 유해 컨텐츠로 신고하시겠습니까?\n신고가 3회 이상 누적되면 글이 자동으로 블라인드 처리됩니다.',
-                              confirmText: '신고',
+                              title: 'groups.report_title'.tr(),
+                              content: 'groups.report_body'.tr(),
+                              confirmText: 'groups.report'.tr(),
                               isDangerous: true,
                               onConfirm: () async {
                                 final reported = await runSocialAction(
@@ -2135,7 +2212,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                   ),
                                 );
                                 if (reported && mounted) {
-                                  AppToast.show(this.context, '신고가 접수되었습니다.',
+                                  AppToast.show(
+                                      this.context, 'groups.reported'.tr(),
                                       type: AppToastType.success);
                                 }
                               },
@@ -2165,7 +2243,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
 
         if (mates.isEmpty) {
           return Center(
-              child: Text('참여 중인 멤버 정보가 없습니다.',
+              child: Text('groups.no_members'.tr(),
                   style: TextStyle(color: _c.bodySubtle)));
         }
 
@@ -2249,23 +2327,25 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                     equipped: mate.equippedAvatar,
                     size: 32,
                     backgroundColor: _c.neutralPrimaryMedium,
-                    semanticLabel: '${mate.nickname} 원석 캐릭터',
+                    semanticLabel: 'profile.avatar'.tr(args: [
+                      sampleLabel(mate.uid, mate.nickname).toString()
+                    ]),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(mate.nickname,
+                        Text(sampleLabel(mate.uid, mate.nickname),
                             style: TextStyle(
                                 color: _c.heading,
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold)),
                         const SizedBox(height: 2),
                         Text(
-                          mate.focusSubject.isNotEmpty
-                              ? mate.focusSubject
-                              : '대기 중',
+                          sampleLabel(mate.uid, mate.focusSubject).isNotEmpty
+                              ? sampleLabel(mate.uid, mate.focusSubject)
+                              : 'groups.idle'.tr(),
                           style: TextStyle(color: _c.bodySubtle, fontSize: 11),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -2281,7 +2361,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                               color: _c.tertiaryBrandStrong,
                               fontWeight: FontWeight.bold,
                               fontSize: 13)),
-                      Text('$points분 집중',
+                      Text('groups.focused'.tr(args: [points.toString()]),
                           style: TextStyle(color: _c.bodySubtle, fontSize: 10)),
                     ],
                   ),
@@ -2311,8 +2391,10 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
             ? 'slasher'
             : (_selectedGameTabIndex == 1 ? 'stroop' : 'breathe');
         final gameTitle = _selectedGameTabIndex == 0
-            ? '잡념 브레이커'
-            : (_selectedGameTabIndex == 1 ? '스트루프 컬러 매처' : '평온 호흡 플로우');
+            ? 'groups.slasher_game'.tr()
+            : (_selectedGameTabIndex == 1
+                ? 'groups.stroop_game'.tr()
+                : 'groups.breathe_game'.tr());
         final gameColor = _selectedGameTabIndex == 0
             ? _c.tertiaryBrandStrong
             : (_selectedGameTabIndex == 1
@@ -2340,7 +2422,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                   children: [
                     Expanded(
                       child: Text(
-                        '종목별 최고 점수 랭킹',
+                        'groups.best'.tr(),
                         style: TextStyle(
                             color: _c.body,
                             fontSize: 12,
@@ -2348,7 +2430,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                       ),
                     ),
                     SegaButton(
-                      label: '게임 존',
+                      label: 'groups.games'.tr(),
                       variant: SegaButtonVariant.tertiary,
                       size: SegaButtonSize.xs,
                       icon: const Icon(Icons.sports_esports_rounded, size: 14),
@@ -2366,9 +2448,12 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                   padding: const EdgeInsets.all(4),
                   child: Row(
                     children: [
-                      _buildGameTabButton(0, '잡념브레이커', _c.tertiaryBrandStrong),
-                      _buildGameTabButton(1, '스트루프', _c.secondaryBrand),
-                      _buildGameTabButton(2, '호흡플로우', _c.tertiaryBrand),
+                      _buildGameTabButton(
+                          0, 'groups.slash'.tr(), _c.tertiaryBrandStrong),
+                      _buildGameTabButton(
+                          1, 'groups.stroop'.tr(), _c.secondaryBrand),
+                      _buildGameTabButton(
+                          2, 'groups.breathe'.tr(), _c.tertiaryBrand),
                     ],
                   ),
                 ),
@@ -2385,7 +2470,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                           color: _c.bodySubtle, size: 40),
                       const SizedBox(height: 8),
                       Text(
-                        '아직 \'$gameTitle\'에 도전한\n메이트가 없습니다.',
+                        'groups.no_score'.tr(args: [gameTitle.toString()]),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             color: _c.bodySubtle, fontSize: 11.5, height: 1.4),
@@ -2405,7 +2490,9 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                     final uid = entry.key;
                     final score = entry.value;
                     final mate = mateMap[uid];
-                    final nickname = mate?.nickname ?? '탈퇴한 메이트';
+                    final nickname = mate == null
+                        ? 'groups.former'.tr()
+                        : sampleLabel(mate.uid, mate.nickname);
                     final rank = index + 1;
 
                     return SegaCard(
@@ -2432,7 +2519,8 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                             equipped: mate?.equippedAvatar ?? const {},
                             size: 28,
                             backgroundColor: _c.neutralPrimaryMedium,
-                            semanticLabel: '$nickname 원석 캐릭터',
+                            semanticLabel: 'profile.avatar'
+                                .tr(args: [nickname.toString()]),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -2447,7 +2535,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                             ),
                           ),
                           Text(
-                            '$score 점',
+                            'groups.points'.tr(args: [score.toString()]),
                             style: TextStyle(
                                 color: gameColor,
                                 fontWeight: FontWeight.bold,
@@ -2624,19 +2712,24 @@ class _MeteGridItemState extends State<_MeteGridItem> {
       if (remainingSeconds > 0) {
         final m = remainingSeconds ~/ 60;
         final s = remainingSeconds % 60;
-        timeLabel =
-            '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')} 남음';
+        timeLabel = 'groups.remaining'.tr(args: [
+          m.toString().padLeft(2, '0').toString(),
+          s.toString().padLeft(2, '0').toString()
+        ]);
         progress = (totalSeconds - remainingSeconds) / totalSeconds;
       } else {
         isOverTime = true;
         final overSeconds = elapsed.inSeconds - totalSeconds;
         final m = overSeconds ~/ 60;
         final s = overSeconds % 60;
-        timeLabel =
-            '+${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')} 초과';
+        timeLabel = 'groups.over'.tr(args: [
+          m.toString().padLeft(2, '0').toString(),
+          s.toString().padLeft(2, '0').toString()
+        ]);
 
         final achievedPercentage = (elapsed.inSeconds / totalSeconds) * 100;
-        percentageLabel = '${achievedPercentage.toStringAsFixed(0)}% 달성 🔥';
+        percentageLabel = 'groups.achieved'
+            .tr(args: [achievedPercentage.toStringAsFixed(0).toString()]);
         progress = 1.0;
       }
     }
@@ -2715,13 +2808,15 @@ class _MeteGridItemState extends State<_MeteGridItem> {
                     equipped: mate.equippedAvatar,
                     size: 36,
                     backgroundColor: _c.neutralPrimaryMedium,
-                    semanticLabel: '${mate.nickname} 원석 캐릭터',
+                    semanticLabel: 'profile.avatar'.tr(args: [
+                      sampleLabel(mate.uid, mate.nickname).toString()
+                    ]),
                   ),
                 ],
               ),
               const SizedBox(height: 4),
               Text(
-                mate.nickname,
+                sampleLabel(mate.uid, mate.nickname),
                 style: TextStyle(
                     color: _c.heading,
                     fontWeight: FontWeight.bold,
@@ -2732,8 +2827,8 @@ class _MeteGridItemState extends State<_MeteGridItem> {
               const SizedBox(height: 2),
               Text(
                 widget.groupTargetSeconds > 0
-                    ? '${formatDurationShort(groupFocusedSeconds)} / ${formatDurationShort(widget.groupTargetSeconds)}'
-                    : formatDurationShort(groupFocusedSeconds),
+                    ? '${focusDurationLabel(groupFocusedSeconds)} / ${focusDurationLabel(widget.groupTargetSeconds)}'
+                    : focusDurationLabel(groupFocusedSeconds),
                 style: TextStyle(
                   color: _c.bodySubtle,
                   fontSize: 9,
@@ -2744,14 +2839,15 @@ class _MeteGridItemState extends State<_MeteGridItem> {
               const SizedBox(height: 2),
               Text(
                 isDifferentActivity
-                    ? '다른 활동 중'
+                    ? 'groups.other'.tr()
                     : switch (mate.timerState) {
-                        'focusing' => mate.focusSubject.isNotEmpty
-                            ? mate.focusSubject
-                            : '몰입 중 🔥',
-                        'breaking' => '휴식 중 ☕',
-                        'paused' => '일시정지',
-                        _ => '대기 중 💤',
+                        'focusing' =>
+                          sampleLabel(mate.uid, mate.focusSubject).isNotEmpty
+                              ? sampleLabel(mate.uid, mate.focusSubject)
+                              : 'groups.focused_state'.tr(),
+                        'breaking' => 'groups.break'.tr(),
+                        'paused' => 'session_start.paused'.tr(),
+                        _ => 'groups.waiting_state'.tr(),
                       },
                 style: TextStyle(
                   color: mate.timerState == 'focusing'

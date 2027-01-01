@@ -8,6 +8,8 @@ import 'package:moldo/ui/settings/game/card_match_game.dart';
 import 'package:moldo/ui/settings/game/distraction_slasher_game.dart';
 import 'package:moldo/ui/settings/game/stroop_matcher_game.dart';
 
+import '../../support/localized_widget.dart';
+
 const _foldedDuo = Size(466, 678);
 const _unfoldedDuo = Size(951, 669);
 const _sizes = [Size(360, 640), Size(402, 874), _foldedDuo, _unfoldedDuo];
@@ -24,7 +26,7 @@ void _resize(WidgetTester tester, Size size) {
 Future<void> _pump(WidgetTester tester, Size size, Widget game) async {
   _resize(tester, size);
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(theme: SegaAppTheme.dark(), home: game));
+  await tester.pumpKorean(MaterialApp(theme: SegaAppTheme.dark(), home: game));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 100));
 }

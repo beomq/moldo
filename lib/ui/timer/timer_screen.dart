@@ -1,3 +1,4 @@
+import 'package:moldo/ui/social/sample_labels.dart';
 import 'dart:async';
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
@@ -302,7 +303,7 @@ class _TimerScreenState extends State<TimerScreen> {
         groups.map(
           (group) => GroupGoal(
             groupId: group.groupId,
-            title: group.groupName,
+            title: sampleLabel(group.groupId, group.groupName),
             targetSeconds: group.targetStudySeconds,
             meetDays: group.meetDays,
           ),
@@ -856,7 +857,7 @@ class _TimerScreenState extends State<TimerScreen> {
           kicker: context.tr('session_result.kicker'),
           title: context.tr(
             'session_result.title',
-            args: [formatDurationShort(focused.inSeconds)],
+            args: [focusDurationLabel(focused.inSeconds)],
           ),
           showCloseButton: false,
           body: SizedBox(
@@ -875,11 +876,11 @@ class _TimerScreenState extends State<TimerScreen> {
                     ),
                     _RewardChip(
                       label: '+${reward.earnedGems}',
-                      caption: '젬',
+                      caption: 'focus_ui.gems'.tr(),
                     ),
                     _RewardChip(
                       label: '+${reward.earnedFocusPoints}',
-                      caption: '몰두 P',
+                      caption: 'focus_ui.points'.tr(),
                     ),
                   ],
                 ),
@@ -922,10 +923,10 @@ class _TimerScreenState extends State<TimerScreen> {
       if (!mounted) return null;
       AppToast.show(
         context,
-        '집중 설정을 불러오지 못했습니다.',
+        'focus_ui.load_failed'.tr(),
         type: AppToastType.error,
         action: (
-          label: '다시 시도',
+          label: 'focus_ui.retry'.tr(),
           onPressed: () {
             if (mounted && _viewModel.currentPhase == TimerPhase.idle) {
               _startStudyWithDialog();
@@ -1020,7 +1021,7 @@ class _TimerScreenState extends State<TimerScreen> {
     if (action == NotificationPermissionAction.warnAppDisabled) {
       AppToast.show(
         context,
-        '실시간 진행 알림이 꺼진 상태로 타이머를 시작합니다.',
+        'focus_ui.live_off'.tr(),
         type: AppToastType.info,
       );
       return;
@@ -1029,7 +1030,7 @@ class _TimerScreenState extends State<TimerScreen> {
     if (action == NotificationPermissionAction.warnSystemDisabled) {
       AppToast.show(
         context,
-        '알림이 꺼져 있어 종료 알림 없이 타이머를 시작합니다.',
+        'focus_ui.alerts_off'.tr(),
         type: AppToastType.info,
       );
       return;
@@ -1044,22 +1045,21 @@ class _TimerScreenState extends State<TimerScreen> {
           context: context,
           barrierDismissible: false,
           builder: (dialogContext) => SegaDialog(
-            kicker: '집중 종료 알림',
-            title: '몰두가 끝나면 알려드릴게요',
+            kicker: 'focus_ui.alert_name'.tr(),
+            title: 'focus_ui.alert_title'.tr(),
             body: Text(
               canAlarmExactly
-                  ? '화면을 꺼두거나 다른 앱을 사용해도 집중 시간과 휴식 종료를 놓치지 않도록 알림을 켜 주세요.'
-                  : '화면을 꺼두거나 다른 앱을 사용해도 집중 시간과 휴식 종료를 놓치지 않도록 알림을 켜 주세요. '
-                      '이어서 열리는 설정에서 "알람 및 리마인더"도 허용하면 정한 시각에 바로 알려드려요.',
+                  ? 'focus_ui.alerts_body'.tr()
+                  : 'focus_ui.alarm_body'.tr(),
             ),
             actions: [
               SegaButton(
-                label: '알림 없이 시작',
+                label: 'focus_ui.skip_alert'.tr(),
                 variant: SegaButtonVariant.ghost,
                 onPressed: () => Navigator.pop(dialogContext, false),
               ),
               SegaButton(
-                label: '알림 켜기',
+                label: 'focus_ui.enable_alert'.tr(),
                 variant: SegaButtonVariant.brand,
                 onPressed: () => Navigator.pop(dialogContext, true),
               ),
@@ -1077,7 +1077,7 @@ class _TimerScreenState extends State<TimerScreen> {
     if (!granted) {
       AppToast.show(
         context,
-        '알림이 꺼져 있어 종료 알림 없이 타이머를 시작합니다.',
+        'focus_ui.alerts_off'.tr(),
         type: AppToastType.info,
       );
       return;
@@ -1098,7 +1098,7 @@ class _TimerScreenState extends State<TimerScreen> {
     if (!mounted) return;
     AppToast.show(
       context,
-      '지금은 종료 알림이 오지 않아요. 기기를 다시 시작하면 해결돼요.',
+      'focus_ui.alert_error'.tr(),
       type: AppToastType.error,
     );
   }
@@ -1109,7 +1109,7 @@ class _TimerScreenState extends State<TimerScreen> {
     if (!mounted) return;
     AppToast.show(
       context,
-      '종료 알림이 몇 분 늦을 수 있어요. 기기 설정에서 "알람 및 리마인더"를 허용해 주세요.',
+      'focus_ui.alert_late'.tr(),
       type: AppToastType.info,
     );
   }
@@ -1155,7 +1155,8 @@ class _TimerScreenState extends State<TimerScreen> {
           category: '기타',
           focusSubject: plan.primaryGoal.title,
           statusMessage: plan.primaryGoal.targetSeconds > 0
-              ? '${formatDurationShort(plan.primaryGoal.targetSeconds)} 목표로 집중 중'
+              ? 'focus_ui.working_toward'.tr(
+                  args: [focusDurationLabel(plan.primaryGoal.targetSeconds)])
               : null,
           timerState: 'focusing',
           targetDurationMinutes: clock.minutes,
@@ -1307,8 +1308,10 @@ class _TimerScreenState extends State<TimerScreen> {
     if (_viewModel.currentPhase != phase || _isCompletingSession) return;
     final bool isBreakPhase =
         phase == TimerPhase.breaking || phase == TimerPhase.pausedBreak;
-    final String title = isBreakPhase ? '휴식을 중단할까요?' : '집중을 중단할까요?';
-    final String continueText = isBreakPhase ? '집중 다시 시작' : '휴식하기';
+    final String title =
+        isBreakPhase ? 'focus_ui.stop_break'.tr() : 'focus_ui.stop_focus'.tr();
+    final String continueText =
+        isBreakPhase ? 'focus_ui.back'.tr() : 'focus_ui.take_break'.tr();
     final SegaButtonVariant continueVariant =
         isBreakPhase ? SegaButtonVariant.warning : SegaButtonVariant.secondary;
 
@@ -1338,7 +1341,7 @@ class _TimerScreenState extends State<TimerScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              '지금까지의 집중 기록은 저장돼요.',
+              'focus_ui.save_notice'.tr(),
               textAlign: TextAlign.center,
               style: SegaTextStyles.bodySmall.copyWith(color: _c.bodySubtle),
             ),
@@ -1358,7 +1361,7 @@ class _TimerScreenState extends State<TimerScreen> {
             ),
             const SizedBox(height: 10),
             SegaButton(
-              label: '타이머 종료',
+              label: 'focus_ui.stop_timer'.tr(),
               variant: SegaButtonVariant.danger,
               fullWidth: true,
               onPressed: () {
@@ -1367,7 +1370,9 @@ class _TimerScreenState extends State<TimerScreen> {
             ),
             const SizedBox(height: 4),
             SegaButton(
-              label: isBreakPhase ? '계속 휴식' : '계속 집중',
+              label: isBreakPhase
+                  ? 'focus_ui.keep_rest'.tr()
+                  : 'focus_ui.keep_focus'.tr(),
               variant: SegaButtonVariant.ghost,
               size: SegaButtonSize.sm,
               fullWidth: true,
@@ -1415,7 +1420,7 @@ class _TimerScreenState extends State<TimerScreen> {
         if (mounted) {
           AppToast.show(
             context,
-            '1분 이상 몰두한 세션부터 기록됩니다.',
+            'focus_ui.minimum'.tr(),
             type: AppToastType.info,
           );
         }
@@ -1534,7 +1539,7 @@ class _TimerScreenState extends State<TimerScreen> {
   Widget _buildActionButtons(TimerPhase phase) {
     final isLight = Theme.of(context).brightness == Brightness.light;
 
-    String primaryText = '집중 시작';
+    String primaryText = 'session_start.start'.tr();
     VoidCallback? primaryAction;
     SegaButtonVariant primaryVariant = SegaButtonVariant.brand;
 
@@ -1544,71 +1549,71 @@ class _TimerScreenState extends State<TimerScreen> {
 
     switch (phase) {
       case TimerPhase.idle:
-        primaryText = '바로 시작';
+        primaryText = 'focus_ui.quick'.tr();
         primaryAction = () => _quickStartStudy();
         primaryVariant = SegaButtonVariant.brand;
-        secondaryText = '목표 선택';
+        secondaryText = 'focus_ui.choose'.tr();
         secondaryAction = () => _startStudyWithDialog();
         secondaryVariant =
             isLight ? SegaButtonVariant.brand : SegaButtonVariant.dark;
         break;
 
       case TimerPhase.focusing:
-        primaryText = '일시정지';
+        primaryText = 'session_start.paused'.tr();
         primaryAction = () => _viewModel.pause();
         primaryVariant = SegaButtonVariant.warning;
 
-        secondaryText = '중단';
+        secondaryText = 'focus_ui.interrupt'.tr();
         secondaryAction = () => _showInterruptDialog(context, phase);
         secondaryVariant = SegaButtonVariant.dark;
         break;
 
       case TimerPhase.pausedFocus:
-        primaryText = '집중 재개 ▶️';
+        primaryText = 'focus_ui.resume'.tr();
         primaryAction = () => _viewModel.resume();
         primaryVariant = SegaButtonVariant.brand;
 
-        secondaryText = '중단';
+        secondaryText = 'focus_ui.interrupt'.tr();
         secondaryAction = () => _showInterruptDialog(context, phase);
         secondaryVariant = SegaButtonVariant.dark;
         break;
 
       case TimerPhase.breakReady:
-        primaryText = '휴식 시작';
+        primaryText = 'timer.break_start'.tr();
         primaryAction = () => _viewModel.startBreakTime();
         primaryVariant = SegaButtonVariant.secondary;
 
-        secondaryText = '중단';
+        secondaryText = 'focus_ui.interrupt'.tr();
         secondaryAction = () => _showInterruptDialog(context, phase);
         secondaryVariant = SegaButtonVariant.dark;
         break;
 
       case TimerPhase.breaking:
-        primaryText = '일시정지';
+        primaryText = 'session_start.paused'.tr();
         primaryAction = () => _viewModel.pause();
         primaryVariant = SegaButtonVariant.warning;
 
-        secondaryText = '중단';
+        secondaryText = 'focus_ui.interrupt'.tr();
         secondaryAction = () => _showInterruptDialog(context, phase);
         secondaryVariant = SegaButtonVariant.dark;
         break;
 
       case TimerPhase.pausedBreak:
-        primaryText = '휴식 재개';
+        primaryText = 'focus_ui.resume_break'.tr();
         primaryAction = () => _viewModel.resume();
         primaryVariant = SegaButtonVariant.secondary;
 
-        secondaryText = '중단';
+        secondaryText = 'focus_ui.interrupt'.tr();
         secondaryAction = () => _showInterruptDialog(context, phase);
         secondaryVariant = SegaButtonVariant.dark;
         break;
 
       case TimerPhase.completed:
-        primaryText = '세션 완료';
+        primaryText = 'session_result.kicker'.tr();
         primaryAction = _completeSession;
         primaryVariant = SegaButtonVariant.brand;
 
-        secondaryText = '초기화';
+        secondaryText = 'timer_ui.reset_btn'.tr();
         secondaryAction = () => _showResetConfirmDialog(context);
         secondaryVariant = SegaButtonVariant.dark;
         break;
@@ -1644,7 +1649,7 @@ class _TimerScreenState extends State<TimerScreen> {
         if (phase != TimerPhase.idle && phase != TimerPhase.completed) ...[
           const SizedBox(height: 10),
           SegaButton(
-            label: '리셋',
+            label: 'focus_ui.reset'.tr(),
             variant: SegaButtonVariant.ghost,
             size: SegaButtonSize.xs,
             icon: const Icon(Icons.refresh_rounded, size: 12),
@@ -1661,11 +1666,11 @@ class _TimerScreenState extends State<TimerScreen> {
     final breakMin = config.breakMin;
     final breakMax = config.breakMax;
 
-    String presetName = '일반 몰두';
-    if (config.preset == 'pomodoro') presetName = '뽀모도로';
-    if (config.preset == 'study') presetName = '일반 몰두';
-    if (config.preset == 'hyper') presetName = '초몰두';
-    if (config.preset == 'custom') presetName = '사용자 정의';
+    String presetName = 'focus_ui.regular'.tr();
+    if (config.preset == 'pomodoro') presetName = 'focus_ui.pomodoro'.tr();
+    if (config.preset == 'study') presetName = 'focus_ui.regular'.tr();
+    if (config.preset == 'hyper') presetName = 'focus_ui.hyper'.tr();
+    if (config.preset == 'custom') presetName = 'focus_ui.custom'.tr();
 
     SessionGoal? selectedGoal;
     for (final goal in _sessionGoals) {
@@ -1675,13 +1680,13 @@ class _TimerScreenState extends State<TimerScreen> {
       }
     }
     final ruleLabel = selectedGoal == null
-        ? '$presetName · 성장 코칭'
-        : '${selectedGoal.title} · ${goalTargetLabel(selectedGoal.targetSeconds)}';
+        ? 'focus_ui.coach'.tr(args: [presetName.toString()])
+        : '${goalTitle(selectedGoal)} · ${goalTargetLabel(selectedGoal.targetSeconds)}';
     final targetGroupNames = _sessionGoals
         .where((goal) =>
             goal.groupId != null &&
             (_sessionChoice?.targetGroupIds.contains(goal.groupId) ?? false))
-        .map((goal) => goal.title)
+        .map(goalTitle)
         .toList(growable: false);
 
     return Padding(
@@ -1718,7 +1723,7 @@ class _TimerScreenState extends State<TimerScreen> {
               Padding(
                 padding: const EdgeInsets.only(left: 6, bottom: 8),
                 child: Text(
-                  '분',
+                  'common.minute'.tr(),
                   style: SegaTextStyles.h5.copyWith(
                     color: _c.body,
                   ),
@@ -1728,7 +1733,7 @@ class _TimerScreenState extends State<TimerScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            '레벨이 정한 한 번의 집중 인터벌입니다.',
+            'focus_ui.level_hint'.tr(),
             style: SegaTextStyles.caption.copyWith(
               color: _c.bodySubtle,
             ),
@@ -1746,7 +1751,7 @@ class _TimerScreenState extends State<TimerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '오늘 총 목표',
+                        'focus_ui.daily'.tr(),
                         style: SegaTextStyles.caption.copyWith(
                           color: _c.bodySubtle,
                           fontWeight: FontWeight.bold,
@@ -1774,7 +1779,7 @@ class _TimerScreenState extends State<TimerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '랜덤 휴식',
+                        'focus_ui.random'.tr(),
                         style: SegaTextStyles.caption.copyWith(
                           color: _c.bodySubtle,
                           fontWeight: FontWeight.bold,
@@ -1782,7 +1787,8 @@ class _TimerScreenState extends State<TimerScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '$breakMin-$breakMax분',
+                        'focus_ui.range'.tr(
+                            args: [breakMin.toString(), breakMax.toString()]),
                         style: SegaTextStyles.h6.copyWith(
                           color: _c.heading,
                         ),
@@ -1953,7 +1959,7 @@ class _TimerScreenState extends State<TimerScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '휴식 게임',
+                              'focus_ui.games'.tr(),
                               style: SegaTextStyles.bodySmall.copyWith(
                                 color: _c.heading,
                                 fontWeight: FontWeight.bold,
@@ -1961,7 +1967,7 @@ class _TimerScreenState extends State<TimerScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '휴식 중에만 짧게 여는 보조 기능입니다.',
+                              'focus_ui.games_hint'.tr(),
                               style: SegaTextStyles.caption.copyWith(
                                 color: _c.bodySubtle,
                                 height: 1.3,
@@ -1971,7 +1977,7 @@ class _TimerScreenState extends State<TimerScreen> {
                         ),
                       ),
                       Text(
-                        '열기',
+                        'focus_ui.open'.tr(),
                         style: SegaTextStyles.caption.copyWith(
                           color: _c.bodySubtle,
                           fontWeight: FontWeight.bold,
@@ -2014,7 +2020,7 @@ class _TimerScreenState extends State<TimerScreen> {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      '열기',
+                      'focus_ui.open'.tr(),
                       style: SegaTextStyles.caption.copyWith(
                         color: _c.bodySubtle,
                         fontWeight: FontWeight.bold,
@@ -2075,14 +2081,14 @@ class _SessionOutcomeRow extends StatelessWidget {
     final hasTarget = outcome.goal.targetSeconds > 0;
     // 목표가 없으면 집중한 시간이 모두 overtime이다.
     final detail = !hasTarget
-        ? formatDurationShort(outcome.overtime.inSeconds)
+        ? focusDurationLabel(outcome.overtime.inSeconds)
         : outcome.overtime > Duration.zero
-            ? '+${formatDurationShort(outcome.overtime.inSeconds)}'
+            ? '+${focusDurationLabel(outcome.overtime.inSeconds)}'
             : outcome.isAchieved
                 ? context.tr('session_result.achieved')
                 : context.tr(
                     'session_result.remaining',
-                    args: [formatDurationShort(outcome.remaining.inSeconds)],
+                    args: [focusDurationLabel(outcome.remaining.inSeconds)],
                   );
     return SegaCard(
       backgroundColor: c.neutralPrimaryMedium,
@@ -2094,7 +2100,7 @@ class _SessionOutcomeRow extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  outcome.goal.title,
+                  goalTitle(outcome.goal),
                   style: SegaTextStyles.bodySmall.copyWith(
                     color: c.heading,
                     fontWeight: FontWeight.bold,
@@ -2192,7 +2198,7 @@ class _BreakTimeRouletteWidgetState extends State<BreakTimeRouletteWidget> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          _isFinished ? '휴식 시간이 정해졌어요' : '랜덤 휴식 시간을 고르는 중',
+          _isFinished ? 'focus_ui.chosen'.tr() : 'focus_ui.choosing'.tr(),
           style: SegaTextStyles.bodySmall.copyWith(
             color: _c.brand,
             fontWeight: FontWeight.bold,
@@ -2234,7 +2240,9 @@ class _BreakTimeRouletteWidgetState extends State<BreakTimeRouletteWidget> {
         ),
         const SizedBox(height: 8),
         Text(
-          _isFinished ? '이만큼 쉬고 다시 몰입해요.' : '이번 휴식 길이를 정하고 있어요.',
+          _isFinished
+              ? 'focus_ui.rest_hint'.tr()
+              : 'focus_ui.choosing_hint'.tr(),
           style: SegaTextStyles.caption.copyWith(
             color: _c.bodySubtle,
           ),
@@ -2364,7 +2372,7 @@ class TimerSettingPanel extends StatelessWidget {
                   border: Border.all(color: c.secondaryBrand, width: 1),
                 ),
                 child: Text(
-                  '테스트',
+                  'focus_ui.test'.tr(),
                   style: SegaTextStyles.caption.copyWith(
                     color: c.heading,
                     fontWeight: FontWeight.w900,
@@ -2374,7 +2382,9 @@ class TimerSettingPanel extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  disabled ? '모임 룰 해제 후 테스트 설정 사용 가능' : '한 사이클 15초',
+                  disabled
+                      ? 'focus_ui.test_disabled'.tr()
+                      : 'focus_ui.cycle_seconds'.tr(),
                   style: SegaTextStyles.caption.copyWith(
                     color: selected ? c.heading : c.bodySubtle,
                     fontWeight: FontWeight.w700,
@@ -2411,14 +2421,14 @@ class TimerSettingPanel extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    '한 사이클 집중',
+                    'focus_ui.interval'.tr(),
                     style: SegaTextStyles.bodySmall.copyWith(
                       color: c.heading,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   Text(
-                    formatDurationShort(config.focusSeconds),
+                    focusDurationLabel(config.focusSeconds),
                     style: SegaTextStyles.h5.copyWith(
                       color: c.brand,
                     ),
@@ -2427,7 +2437,7 @@ class TimerSettingPanel extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                '일반 사용자는 분 단위로 조절하고, 초 단위는 위 테스트 프리셋에서만 사용합니다.',
+                'focus_ui.step_hint'.tr(),
                 style: SegaTextStyles.caption.copyWith(
                   color: c.bodySubtle,
                   height: 1.35,
@@ -2464,28 +2474,28 @@ class TimerSettingPanel extends StatelessWidget {
                 alignment: WrapAlignment.center,
                 children: [
                   _PresetChip(
-                    label: '25분',
+                    label: 'focus_ui.m25'.tr(),
                     seconds: 1500,
                     current: config.focusSeconds,
                     onTap: () => viewModel.changeFocusCycleSeconds(1500,
                         preset: 'study'),
                   ),
                   _PresetChip(
-                    label: '30분',
+                    label: 'focus_ui.m30'.tr(),
                     seconds: 1800,
                     current: config.focusSeconds,
                     onTap: () => viewModel.changeFocusCycleSeconds(1800,
                         preset: 'study'),
                   ),
                   _PresetChip(
-                    label: '45분',
+                    label: 'focus_ui.m45'.tr(),
                     seconds: 2700,
                     current: config.focusSeconds,
                     onTap: () => viewModel.changeFocusCycleSeconds(2700,
                         preset: 'study'),
                   ),
                   _PresetChip(
-                    label: '50분',
+                    label: 'focus_ui.m50'.tr(),
                     seconds: 3000,
                     current: config.focusSeconds,
                     onTap: () => viewModel.changeFocusCycleSeconds(3000,
@@ -2506,14 +2516,14 @@ class TimerSettingPanel extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    '오늘 총 목표',
+                    'focus_ui.daily'.tr(),
                     style: SegaTextStyles.bodySmall.copyWith(
                       color: c.heading,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   Text(
-                    formatDurationShort(viewModel.targetGoalSeconds),
+                    focusDurationLabel(viewModel.targetGoalSeconds),
                     style: SegaTextStyles.h5.copyWith(
                       color: c.brand,
                     ),
@@ -2557,31 +2567,31 @@ class TimerSettingPanel extends StatelessWidget {
                 alignment: WrapAlignment.center,
                 children: [
                   _PresetChip(
-                    label: '30분',
+                    label: 'focus_ui.m30'.tr(),
                     seconds: 1800,
                     current: viewModel.targetGoalSeconds,
                     onTap: () => viewModel.changeTargetGoalSeconds(1800),
                   ),
                   _PresetChip(
-                    label: '1시간',
+                    label: 'focus_ui.h1'.tr(),
                     seconds: 3600,
                     current: viewModel.targetGoalSeconds,
                     onTap: () => viewModel.changeTargetGoalSeconds(3600),
                   ),
                   _PresetChip(
-                    label: '2시간',
+                    label: 'focus_ui.h2'.tr(),
                     seconds: 7200,
                     current: viewModel.targetGoalSeconds,
                     onTap: () => viewModel.changeTargetGoalSeconds(7200),
                   ),
                   _PresetChip(
-                    label: '3시간',
+                    label: 'focus_ui.h3'.tr(),
                     seconds: 10800,
                     current: viewModel.targetGoalSeconds,
                     onTap: () => viewModel.changeTargetGoalSeconds(10800),
                   ),
                   _PresetChip(
-                    label: '4시간',
+                    label: 'focus_ui.h4'.tr(),
                     seconds: 14400,
                     current: viewModel.targetGoalSeconds,
                     onTap: () => viewModel.changeTargetGoalSeconds(14400),
@@ -2591,7 +2601,7 @@ class TimerSettingPanel extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  '총 목표를 바꿔도 한 사이클 집중 시간은 바뀌지 않습니다.',
+                  'focus_ui.interval_note'.tr(),
                   style: SegaTextStyles.caption.copyWith(
                     color: c.bodySubtle,
                   ),
@@ -2610,14 +2620,17 @@ class TimerSettingPanel extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    '랜덤 휴식 범위',
+                    'session_start.break_range'.tr(),
                     style: SegaTextStyles.bodySmall.copyWith(
                       color: c.heading,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   Text(
-                    '${config.breakMin}분 ~ ${config.breakMax}분',
+                    'input.break_range_format'.tr(args: [
+                      config.breakMin.toString(),
+                      config.breakMax.toString()
+                    ]),
                     style: SegaTextStyles.bodySmall.copyWith(
                       color: c.secondaryBrand,
                       fontWeight: FontWeight.bold,
@@ -2649,19 +2662,19 @@ class TimerSettingPanel extends StatelessWidget {
                 alignment: WrapAlignment.center,
                 children: [
                   _PresetChip(
-                    label: '2~5분',
+                    label: 'focus_ui.short'.tr(),
                     seconds: 2 * 60 + 5,
                     current: config.breakMin * 60 + config.breakMax,
                     onTap: () => viewModel.changeBreakRangeMinutes(2, 5),
                   ),
                   _PresetChip(
-                    label: '5~15분',
+                    label: 'focus_ui.medium'.tr(),
                     seconds: 5 * 60 + 15,
                     current: config.breakMin * 60 + config.breakMax,
                     onTap: () => viewModel.changeBreakRangeMinutes(5, 15),
                   ),
                   _PresetChip(
-                    label: '10~20분',
+                    label: 'focus_ui.long'.tr(),
                     seconds: 10 * 60 + 20,
                     current: config.breakMin * 60 + config.breakMax,
                     onTap: () => viewModel.changeBreakRangeMinutes(10, 20),
@@ -2682,7 +2695,7 @@ class TimerSettingPanel extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '집중이 끝나면 랜덤 휴식이 자동으로 시작됩니다.',
+                  'focus_ui.auto_break'.tr(),
                   style: SegaTextStyles.bodySmall.copyWith(
                     color: c.heading,
                   ),

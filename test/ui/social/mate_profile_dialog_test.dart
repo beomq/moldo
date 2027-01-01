@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/ui/social/widget/mate_profile_dialog.dart';
 
+import '../../support/localized_widget.dart';
 import '../../support/app_fonts.dart';
 
 void main() {
@@ -13,7 +14,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpKorean(MaterialApp(
       home: Scaffold(
         body: MateProfileDialog(
           mate: MateStatus.fromMap({

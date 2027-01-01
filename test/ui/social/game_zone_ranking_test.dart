@@ -9,6 +9,7 @@ import 'package:moldo/ui/settings/game/distraction_slasher_game.dart';
 import 'package:moldo/ui/settings/game_zone_screen.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 
+import '../../support/localized_widget.dart';
 import '../../support/app_fonts.dart';
 
 void main() {
@@ -23,7 +24,7 @@ void main() {
     await Hive.openBox<dynamic>('settings_$uid', bytes: Uint8List(0));
     final service = _ScoreService();
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpKorean(MaterialApp(
       home: GameZoneScreen(groupId: 'group-1', socialService: service),
     ));
     await tester.pumpAndSettle();
@@ -53,7 +54,7 @@ void _leaveWhileSaving() {
         bytes: Uint8List(0));
     final service = _ScoreService();
 
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpKorean(MaterialApp(
       home: GameZoneScreen(groupId: 'group-1', socialService: service),
     ));
     await tester.pumpAndSettle();

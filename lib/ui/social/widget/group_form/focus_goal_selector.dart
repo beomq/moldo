@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/ui/widget/app_chip.dart';
@@ -13,14 +14,14 @@ class FocusGoalSelector extends StatelessWidget {
     required this.onChanged,
   });
 
-  static const _options = <MapEntry<String, int>>[
-    MapEntry('목표 없음', 0),
-    MapEntry('30분', 30),
-    MapEntry('1시간', 60),
-    MapEntry('2시간', 120),
-    MapEntry('3시간', 180),
-    MapEntry('4시간', 240),
-  ];
+  List<MapEntry<String, int>> get _options => <MapEntry<String, int>>[
+        MapEntry('focus_ui.none'.tr(), 0),
+        MapEntry('focus_ui.m30'.tr(), 30),
+        MapEntry('focus_ui.h1'.tr(), 60),
+        MapEntry('focus_ui.h2'.tr(), 120),
+        MapEntry('focus_ui.h3'.tr(), 180),
+        MapEntry('focus_ui.h4'.tr(), 240),
+      ];
 
   @override
   Widget build(BuildContext context) {

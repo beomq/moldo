@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldo/ui/widget/live_stream_builder.dart';
 
+import '../../support/localized_widget.dart';
+
 void main() {
   testWidgets('다시 그려도 구독을 유지하고 키가 바뀔 때만 새로 구독한다', (tester) async {
     var created = 0;
@@ -18,15 +20,15 @@ void main() {
           ),
         );
 
-    await tester.pumpWidget(build('a'));
+    await tester.pumpKorean(build('a'));
     await tester.pump();
     expect(find.text('a'), findsOneWidget);
 
-    await tester.pumpWidget(build('a'));
+    await tester.pumpKorean(build('a'));
     expect(find.text('a'), findsOneWidget);
     expect(created, 1);
 
-    await tester.pumpWidget(build('b'));
+    await tester.pumpKorean(build('b'));
     await tester.pump();
     expect(find.text('b'), findsOneWidget);
     expect(created, 2);
@@ -34,7 +36,7 @@ void main() {
 
   testWidgets('처음부터 실패하면 이유와 다시 시도 버튼을 보여 준다', (tester) async {
     var attempts = 0;
-    await tester.pumpWidget(
+    await tester.pumpKorean(
       MaterialApp(
         home: LiveStreamBuilder<String>(
           queryKey: 'a',

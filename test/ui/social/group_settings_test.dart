@@ -7,6 +7,7 @@ import 'package:moldo/ui/social/social_feed_screen.dart';
 import 'package:moldo/ui/widget/app_toast.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
 
+import '../../support/localized_widget.dart';
 import '../../support/app_fonts.dart';
 
 void main() {
@@ -25,7 +26,7 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(AppToast.dismiss);
     final backend = _Backend();
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpKorean(MaterialApp(
       home: GroupDetailBoardScreen(
         groupId: 'study',
         socialService: SupabaseSocialService(backend: backend),

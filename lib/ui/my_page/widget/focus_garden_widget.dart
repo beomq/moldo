@@ -196,7 +196,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
     AppToast.show(
       context,
       context.locale.languageCode == 'ko'
-          ? '미션 보상 💎 $_questRewardGems 획득 완료!'
+          ? 'garden_labels.claimed'.tr(args: [_questRewardGems.toString()])
           : 'Claimed 💎 $_questRewardGems for daily quest!',
       type: AppToastType.success,
     );
@@ -699,7 +699,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                 title: context.tr('garden.quest_2'),
                 progress: _qProgress2,
                 target: 1,
-                unit: '회',
+                unit: 'garden_labels.count'.tr(),
                 isClaimed: _qClaimed2,
               ),
               const SizedBox(height: 8),
@@ -708,7 +708,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                 title: context.tr('garden.quest_3'),
                 progress: _qProgress3,
                 target: 1,
-                unit: '회',
+                unit: 'garden_labels.count'.tr(),
                 isClaimed: _qClaimed3,
               ),
             ],

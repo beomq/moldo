@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/core/current_user.dart';
@@ -68,10 +69,10 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
     const c = SegaColorTokens.darkTheme;
     _games = [
       _StroopGameInfo(
-        title: '잡념 브레이커 ⚔️',
-        description: '화면에서 떨어지는 잡념 단어를 탭하여 격파하고, 유익한 단어는 아래로 통과시키세요!',
-        focusArea: '순발력 · 잡념 억제',
-        difficulty: '쉬움',
+        title: 'games.slasher'.tr(),
+        description: 'games.slasher_info'.tr(),
+        focusArea: 'games.slasher_focus'.tr(),
+        difficulty: 'games.easy'.tr(),
         icon: Icons.flash_on,
         themeColor: c.cyan,
         buttonVariant: SegaButtonVariant.brand,
@@ -80,10 +81,10 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
         gameId: 'slasher',
       ),
       _StroopGameInfo(
-        title: '스트루프 컬러 매처 🧠',
-        description: '단어가 나타내는 한글 의미와 실제 글자 색상이 일치하는지 O/X를 판단해 보세요!',
-        focusArea: '뇌 가소성 · 인지 제어',
-        difficulty: '보통',
+        title: 'games.stroop'.tr(),
+        description: 'games.stroop_info'.tr(),
+        focusArea: 'games.stroop_focus'.tr(),
+        difficulty: 'timer_ui.score_normal'.tr(),
         icon: Icons.psychology,
         themeColor: c.purple,
         buttonVariant: SegaButtonVariant.secondary,
@@ -92,10 +93,10 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
         gameId: 'stroop',
       ),
       _StroopGameInfo(
-        title: '집중 짝맞추기 🧩',
-        description: '뒤집힌 카드들을 차례로 눌러 똑같은 아이콘의 짝을 맞추고, 단시간 집중력을 한계까지 끌어올리세요!',
-        focusArea: '집중기억력 · 시각 대조',
-        difficulty: '보통',
+        title: 'games.cards'.tr(),
+        description: 'games.cards_info'.tr(),
+        focusArea: 'games.cards_focus'.tr(),
+        difficulty: 'timer_ui.score_normal'.tr(),
         icon: Icons.grid_view_rounded,
         themeColor: c.teal,
         buttonVariant: SegaButtonVariant.tertiary,
@@ -104,10 +105,10 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
         gameId: 'match',
       ),
       _StroopGameInfo(
-        title: '평온 호흡 플로우 🧘',
-        description: '일정한 팽창 주기를 갖는 명상 구체가 가장 커져서 가이드 점선에 닿았을 때 정확히 탭하세요!',
-        focusArea: '알파파 유도 · 심신 안정',
-        difficulty: '어려움 (리듬감)',
+        title: 'games.breath'.tr(),
+        description: 'games.breath_info'.tr(),
+        focusArea: 'games.breath_focus'.tr(),
+        difficulty: 'games.hard'.tr(),
         icon: Icons.spa,
         themeColor: c.teal,
         buttonVariant: SegaButtonVariant.quaternary,
@@ -146,7 +147,8 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
     } on Object catch (error) {
       debugPrint('[GameScore] 랭킹 반영 실패: $error');
       if (!mounted) return;
-      AppToast.show(context, '점수를 랭킹에 올리지 못했습니다.', type: AppToastType.error);
+      AppToast.show(context, 'games.score_error'.tr(),
+          type: AppToastType.error);
     }
   }
 
@@ -165,13 +167,15 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
       await box.put(key, newScore);
       await _loadUserDataAndScores();
       if (mounted) {
-        AppToast.show(context, '🎉 개인 최고 기록 경신! 💎 $newScore점 달성!',
+        AppToast.show(context, 'games.best_new'.tr(args: [newScore.toString()]),
             type: AppToastType.success);
       }
     } else {
       if (mounted) {
         AppToast.show(
-            context, '🎮 게임 종료! 획득 점수: $newScore점 (최고 기록: $currentBest점)',
+            context,
+            'games.game_over'
+                .tr(args: [newScore.toString(), currentBest.toString()]),
             type: AppToastType.info);
       }
     }
@@ -226,7 +230,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     return AppScaffold(
-      title: '집중 인지 훈련 센터 🎮',
+      title: 'games.title'.tr(),
       body: AppCardList(
         header: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -243,7 +247,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '하루 5분, 집중 근육 트레이닝',
+                          'games.subtitle'.tr(),
                           style: SegaTextStyles.bodySmall.copyWith(
                             color: c.heading,
                             fontWeight: FontWeight.bold,
@@ -251,7 +255,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
                         ),
                         const SizedBox(height: SegaSpacing.xxs),
                         Text(
-                          '다양한 집중 게임으로 인지 억제력과 호흡 동기화를 훈련해 최고의 상태를 유지하세요!',
+                          'games.intro'.tr(),
                           style: SegaTextStyles.caption.copyWith(color: c.body),
                         ),
                       ],
@@ -262,7 +266,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
             ),
             const SizedBox(height: SegaSpacing.lg),
             Text(
-              '트레이닝 코스',
+              'games.courses'.tr(),
               style: SegaTextStyles.pixelH4.copyWith(
                 color: c.heading,
               ),
@@ -314,7 +318,8 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
                         ],
                       ),
                       SegaBadge(
-                        label: '최고점: $bestScore',
+                        label:
+                            'games.high_score'.tr(args: [bestScore.toString()]),
                         variant: game.badgeVariant,
                         size: SegaBadgeSize.defaultSize,
                       ),
@@ -340,7 +345,8 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
                             size: SegaBadgeSize.defaultSize,
                           ),
                           SegaBadge(
-                            label: '난이도: ${game.difficulty}',
+                            label: 'games.difficulty'
+                                .tr(args: [game.difficulty.toString()]),
                             variant: game.badgeVariant,
                             size: SegaBadgeSize.defaultSize,
                           ),
@@ -349,7 +355,7 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
                     ),
                     const SizedBox(width: SegaSpacing.xs),
                     SegaButton(
-                      label: '시작',
+                      label: 'games.go'.tr(),
                       variant: game.buttonVariant,
                       size: SegaButtonSize.sm,
                       icon: const Icon(Icons.play_arrow, size: 16),

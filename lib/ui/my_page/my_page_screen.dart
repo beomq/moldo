@@ -1,3 +1,5 @@
+import 'package:moldo/core/current_user.dart';
+import 'package:moldo/ui/widget/display_labels.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:moldo/data/model/study_data.dart';
@@ -13,7 +15,6 @@ import 'package:moldo/garden/avatar_catalog.dart';
 import 'package:moldo/garden/avatar_shop_repository.dart';
 import 'package:moldo/ui/my_page/widget/avatar_preview.dart';
 import 'package:moldo/ui/my_page/widget/focus_calendar.dart';
-import 'package:moldo/core/utils/duration_formatter.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
@@ -44,7 +45,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
   int currentStreak = 0;
   int gardenExp = 0;
   int gardenLevel = 1;
-  String _nickname = '몰두 사용자';
+  String _nickname = '';
+
+  String get _displayName =>
+      _nickname.isEmpty ? 'profile.default_name'.tr() : _nickname;
   Map<AvatarDecorationSlot, String> _equippedAvatar = const {};
   final AvatarShopRepository _avatarShopRepository = AvatarShopRepository();
   List<WeeklyRoutine> _weeklyRoutines = [];
@@ -79,7 +83,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
     gardenLevel = settingsBox.get('garden_level', defaultValue: 1) as int;
     _nickname = settingsBox.get(
       'nickname',
-      defaultValue: model.getNickname(),
+      defaultValue: currentAuthUser == null ? '' : model.getNickname(),
     ) as String;
     _equippedAvatar = _avatarShopRepository.readEquipped(settingsBox);
 
@@ -331,7 +335,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       equipped: _equippedAvatar,
                       size: 56,
                       backgroundColor: c.neutralPrimaryStrong,
-                      semanticLabel: '$_nickname 원석 캐릭터',
+                      semanticLabel: 'profile.avatar'.tr(args: [_displayName]),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -343,7 +347,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                '$_nickname${'main.title_suffix'.tr()}',
+                                '$_displayName${'main.title_suffix'.tr()}',
                                 style: SegaTextStyles.pixelH4.copyWith(
                                   color: c.heading,
                                 ),
@@ -352,7 +356,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                             ),
                             IconButton(
                               key: const ValueKey('edit_nickname_button'),
-                              tooltip: '닉네임 수정',
+                              tooltip: 'profile.edit_name'.tr(),
                               visualDensity: VisualDensity.compact,
                               icon: Icon(
                                 Icons.edit_outlined,
@@ -485,7 +489,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        '정산된 몰두',
+                        'profile.completed'.tr(),
                         style: SegaTextStyles.caption.copyWith(
                           color: c.heading,
                           fontWeight: FontWeight.bold,
@@ -512,7 +516,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                 const SizedBox(height: 4),
                                 Text(
                                   summary.goalLabels.isEmpty
-                                      ? '개인 몰두'
+                                      ? 'profile.solo'.tr()
                                       : summary.goalLabels.join(' · '),
                                   style: SegaTextStyles.caption.copyWith(
                                     color: c.body,
@@ -521,7 +525,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                 if (summary.groupLabels.isNotEmpty) ...[
                                   const SizedBox(height: 4),
                                   Text(
-                                    '모임 · ${summary.groupLabels.join(' · ')}',
+                                    'profile.groups'.tr(args: [
+                                      summary.groupLabels.join(' · ').toString()
+                                    ]),
                                     style: SegaTextStyles.caption.copyWith(
                                       color: c.brand,
                                       fontWeight: FontWeight.bold,
@@ -850,25 +856,25 @@ class _MyPageScreenState extends State<MyPageScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => SegaDialog(
-          title: '닉네임 수정',
+          title: 'profile.edit_name'.tr(),
           body: SegaTextField(
             key: const ValueKey('nickname_field'),
             controller: controller,
-            label: '닉네임',
-            hint: '1~12자로 입력해 주세요',
+            label: 'profile.nickname'.tr(),
+            hint: 'profile.name_hint'.tr(),
             errorText: errorText,
             enabled: !isSaving,
             textInputAction: TextInputAction.done,
           ),
           actions: [
             SegaButton(
-              label: '취소',
+              label: 'common.cancel'.tr(),
               variant: SegaButtonVariant.ghost,
               onPressed: isSaving ? null : () => Navigator.pop(dialogContext),
             ),
             SegaButton(
               key: const ValueKey('save_nickname_button'),
-              label: isSaving ? '저장 중' : '저장',
+              label: isSaving ? 'profile.saving'.tr() : 'profile.save'.tr(),
               variant: SegaButtonVariant.brand,
               onPressed: isSaving
                   ? null
@@ -876,7 +882,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       final nickname = controller.text.trim();
                       if (nickname.isEmpty || nickname.characters.length > 12) {
                         setDialogState(() {
-                          errorText = '닉네임은 1~12자로 입력해 주세요.';
+                          errorText = 'profile.name_error'.tr();
                         });
                         return;
                       }
@@ -891,14 +897,14 @@ class _MyPageScreenState extends State<MyPageScreen> {
                         Navigator.pop(dialogContext);
                         AppToast.show(
                           this.context,
-                          '닉네임이 변경되었습니다.',
+                          'profile.updated'.tr(),
                           type: AppToastType.success,
                         );
                       } on Object catch (_) {
                         if (!dialogContext.mounted) return;
                         setDialogState(() {
                           isSaving = false;
-                          errorText = '저장하지 못했습니다. 다시 시도해 주세요.';
+                          errorText = 'profile.save_error'.tr();
                         });
                       }
                     },
@@ -938,7 +944,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                             color: c.body, fontWeight: FontWeight.bold),
                       ),
                       Text(
-                        formatDurationShort(tempGoal),
+                        focusDurationLabel(tempGoal),
                         style: SegaTextStyles.body.copyWith(
                           color: c.fgCyan,
                           fontWeight: FontWeight.bold,
@@ -1329,7 +1335,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
       '기타': '⚙️',
     };
 
-    final dayShortNames = ['월', '화', '수', '목', '금', '토', '일'];
+    final dayShortNames = weekdayLabels;
     final today = DateTime.now();
     final todayDayOfWeek = today.weekday; // 1: 월 ~ 7: 일
     // 큰 글씨에서도 요일과 오늘 표시, 루틴 내용이 함께 들어가도록 카드를 키운다.
@@ -1355,14 +1361,14 @@ class _MyPageScreenState extends State<MyPageScreen> {
                   runSpacing: 4,
                   children: [
                     Text(
-                      '퇴근 후 주간 플래너 📅',
+                      'profile.week'.tr(),
                       style: SegaTextStyles.caption.copyWith(
                         color: c.heading,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
-                      '탭하여 루틴 수정',
+                      'profile.edit'.tr(),
                       style: SegaTextStyles.caption.copyWith(
                         color: c.bodySubtle,
                       ),
@@ -1422,11 +1428,13 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              '${dayShortNames[index]}요일',
+                              'profile.weekday'
+                                  .tr(args: [dayShortNames[index].toString()]),
                               style: SegaTextStyles.caption.copyWith(
                                 color: isToday ? c.fgCyan : c.bodySubtle,
                                 fontWeight: FontWeight.bold,
@@ -1441,7 +1449,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                                   borderRadius: BorderRadius.zero,
                                 ),
                                 child: Text(
-                                  '오늘',
+                                  'profile.today'.tr(),
                                   style: SegaTextStyles.caption.copyWith(
                                     color: c.fgCyan,
                                     fontWeight: FontWeight.bold,
@@ -1454,7 +1462,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                         if (isCompleted) ...[
                           Center(
                             child: Text(
-                              '💎 완주',
+                              'profile.complete'.tr(),
                               style: SegaTextStyles.caption.copyWith(
                                 color: c.fgSuccessStrong,
                                 fontWeight: FontWeight.bold,
@@ -1492,7 +1500,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${routine.targetMinutes}분',
+                            'input.minutes_format'
+                                .tr(args: [routine.targetMinutes.toString()]),
                             textAlign: TextAlign.center,
                             style: SegaTextStyles.caption.copyWith(
                               color: c.bodySubtle,
@@ -1508,7 +1517,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '휴식 🛌',
+                            'profile.rest'.tr(),
                             textAlign: TextAlign.center,
                             style: SegaTextStyles.caption.copyWith(
                               color: c.heading.withValues(alpha: 0.3),
@@ -1545,8 +1554,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
       '기타': '⚙️',
     };
 
-    final dayNames = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
-    final dayName = dayNames[routine.dayOfWeek - 1];
+    final dayNames = weekdayLabels;
+    final dayName =
+        'profile.weekday'.tr(args: [dayNames[routine.dayOfWeek - 1]]);
 
     showDialog(
       context: context,
@@ -1554,13 +1564,13 @@ class _MyPageScreenState extends State<MyPageScreen> {
         return StatefulBuilder(
           builder: (context, setModalState) {
             return SegaDialog(
-              title: '$dayName 루틴 설정 📅',
+              title: 'profile.routine'.tr(args: [dayName.toString()]),
               body: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('집중 카테고리',
+                    Text('profile.category'.tr(),
                         style: SegaTextStyles.caption.copyWith(
                             color: c.body, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
@@ -1580,7 +1590,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                             return DropdownMenuItem<String>(
                               value: cat,
                               child: Text(
-                                '${categoryEmojis[cat]} $cat',
+                                '${categoryEmojis[cat]} ${categoryLabel(cat)}',
                                 style: SegaTextStyles.caption
                                     .copyWith(color: c.heading),
                               ),
@@ -1597,23 +1607,24 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Text('목표 루틴명',
+                    Text('profile.title'.tr(),
                         style: SegaTextStyles.caption.copyWith(
                             color: c.body, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
                     SegaTextField(
                       controller: titleController,
-                      hint: '예: 알고리즘 2문제 풀기, 러닝 5km',
+                      hint: 'profile.hint'.tr(),
                     ),
                     const SizedBox(height: 16),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('목표 집중 시간',
+                        Text('input.focus_label'.tr(),
                             style: SegaTextStyles.caption.copyWith(
                                 color: c.body, fontWeight: FontWeight.bold)),
                         Text(
-                          '$targetMinutes분',
+                          'input.minutes_format'
+                              .tr(args: [targetMinutes.toString()]),
                           style: SegaTextStyles.body.copyWith(
                             color: c.fgCyan,
                             fontWeight: FontWeight.bold,
@@ -1646,7 +1657,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
               actions: [
                 if (routine.title.isNotEmpty)
                   SegaButton(
-                    label: '삭제',
+                    label: 'profile.delete'.tr(),
                     variant: SegaButtonVariant.danger,
                     size: SegaButtonSize.xs,
                     onPressed: () async {
@@ -1659,25 +1670,25 @@ class _MyPageScreenState extends State<MyPageScreen> {
                       }
                       await _loadWeeklyRoutines();
                       if (context.mounted) {
-                        AppToast.show(context, '루틴이 삭제되었습니다.',
+                        AppToast.show(context, 'profile.removed'.tr(),
                             type: AppToastType.success);
                       }
                     },
                   ),
                 SegaButton(
-                  label: '취소',
+                  label: 'common.cancel'.tr(),
                   variant: SegaButtonVariant.ghost,
                   size: SegaButtonSize.xs,
                   onPressed: () => Navigator.pop(context),
                 ),
                 SegaButton(
-                  label: '저장',
+                  label: 'profile.save'.tr(),
                   variant: SegaButtonVariant.brand,
                   size: SegaButtonSize.xs,
                   onPressed: () async {
                     final title = titleController.text.trim();
                     if (title.isEmpty) {
-                      AppToast.show(context, '목표 루틴명을 입력해 주세요.',
+                      AppToast.show(context, 'profile.required'.tr(),
                           type: AppToastType.error);
                       return;
                     }

@@ -1,3 +1,5 @@
+import 'package:easy_localization/easy_localization.dart';
+import 'package:moldo/ui/widget/display_labels.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/theme/app_colors.dart';
@@ -97,8 +99,8 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
         AppToast.show(
           context,
           _isApprovalRequired
-              ? '모임방이 개설되었습니다! (초대코드: $createdCode)'
-              : '공개 모임방이 개설되었습니다!',
+              ? 'groups.created_code'.tr(args: [createdCode.toString()])
+              : 'groups.created'.tr(),
           type: AppToastType.success,
         );
         Navigator.pop(context);
@@ -108,7 +110,7 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
       if (mounted) {
         AppToast.show(
           context,
-          '모임방 개설에 실패했습니다: $e',
+          'groups.create_error'.tr(args: [e.toString()]),
           type: AppToastType.error,
         );
       }
@@ -125,16 +127,16 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     return SegaDialog(
-      title: '새로운 몰두 모임 만들기',
+      title: 'groups.new'.tr(),
       kicker: 'CREATE GROUP',
       actions: [
         SegaButton(
-          label: '취소',
+          label: 'common.cancel'.tr(),
           variant: SegaButtonVariant.ghost,
           onPressed: _isSubmitting ? null : () => Navigator.pop(context),
         ),
         SegaButton(
-          label: '방 만들기',
+          label: 'groups.create_btn'.tr(),
           variant: SegaButtonVariant.brand,
           onPressed: _isSubmitting ? null : _submit,
         ),
@@ -151,14 +153,14 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
               children: [
                 SegaTextField(
                   controller: _nameController,
-                  label: '모임 이름',
-                  hint: '예: 모여서 코딩해요, 아침 6시 미라클',
+                  label: 'groups.name'.tr(),
+                  hint: 'groups.name_hint'.tr(),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
-                      return '모임 이름을 입력해 주세요.';
+                      return 'groups.name_required'.tr();
                     }
                     if (value.length > 20) {
-                      return '이름은 20자 이내로 설정해 주세요.';
+                      return 'groups.name_limit'.tr();
                     }
                     return null;
                   },
@@ -166,18 +168,18 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                 const SizedBox(height: 16),
                 SegaTextField(
                   controller: _descController,
-                  label: '모임 한 줄 소개',
-                  hint: '예: 매주 화/목 저녁에 모여 집중하는 방입니다.',
+                  label: 'groups.intro'.tr(),
+                  hint: 'groups.intro_hint'.tr(),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
-                      return '소개글을 입력해 주세요.';
+                      return 'groups.intro_required'.tr();
                     }
                     return null;
                   },
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  '카테고리',
+                  'groups.category'.tr(),
                   style: SegaTextStyles.caption.copyWith(
                     color: c.bodySubtle,
                     fontWeight: FontWeight.bold,
@@ -189,7 +191,7 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                   runSpacing: 6,
                   children: _categories
                       .map((cat) => AppChip(
-                            label: cat,
+                            label: categoryLabel(cat),
                             selected: _selectedCategory == cat,
                             accentColor: c.brand,
                             onTap: () =>
@@ -198,21 +200,21 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                       .toList(),
                 ),
                 const SizedBox(height: 16),
-                const SectionLabel('모임 요일'),
+                SectionLabel('groups.days'.tr()),
                 const SizedBox(height: 8),
                 WeekdaySelector(
                   selectedDays: _meetDays,
                   onChanged: (days) => setState(() => _meetDays = days),
                 ),
                 const SizedBox(height: 16),
-                const SectionLabel('일일 집중 목표'),
+                SectionLabel('groups.daily'.tr()),
                 const SizedBox(height: 8),
                 FocusGoalTimeSelector(
                   totalSeconds: _targetStudySeconds,
                   onChanged: (s) => setState(() => _targetStudySeconds = s),
                 ),
                 const SizedBox(height: 16),
-                const SectionLabel('고정 집중 시간대'),
+                SectionLabel('groups.schedule'.tr()),
                 const SizedBox(height: 8),
                 FocusScheduleList(
                   schedules: _focusSchedules,
@@ -220,7 +222,7 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  '최소 가입 레벨 제한',
+                  'groups.limit'.tr(),
                   style: SegaTextStyles.caption.copyWith(
                     color: c.bodySubtle,
                     fontWeight: FontWeight.bold,
@@ -241,7 +243,7 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  '모임 공개 여부 설정',
+                  'groups.access'.tr(),
                   style: SegaTextStyles.caption.copyWith(
                     color: c.bodySubtle,
                     fontWeight: FontWeight.bold,
@@ -269,7 +271,7 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                                   size: 20),
                               const SizedBox(height: 6),
                               Text(
-                                '공개 모임방',
+                                'groups.public'.tr(),
                                 style: SegaTextStyles.caption.copyWith(
                                   color:
                                       !_isApprovalRequired ? c.heading : c.body,
@@ -280,7 +282,7 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                               FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(
-                                  '누구나 즉시 자유 가입',
+                                  'groups.open'.tr(),
                                   style: SegaTextStyles.caption.copyWith(
                                     color: c.bodySubtle,
                                     fontSize: 12,
@@ -312,7 +314,7 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                                   size: 20),
                               const SizedBox(height: 6),
                               Text(
-                                '비공개 모임방',
+                                'groups.private_room'.tr(),
                                 style: SegaTextStyles.caption.copyWith(
                                   color:
                                       _isApprovalRequired ? c.heading : c.body,
@@ -323,7 +325,7 @@ class _GroupCreateDialogState extends State<GroupCreateDialog> {
                               FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(
-                                  '방장 승인 또는 초대코드 필요',
+                                  'groups.restricted_room'.tr(),
                                   style: SegaTextStyles.caption.copyWith(
                                     color: c.bodySubtle,
                                     fontSize: 12,

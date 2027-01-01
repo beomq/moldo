@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'dart:math';
 
 import 'package:flame/game.dart';
@@ -47,7 +48,7 @@ class _DistractionSlasherScreenState extends State<DistractionSlasherScreen> {
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     return AppScaffold(
-      title: '잡념 브레이커 ⚔️',
+      title: 'games.slasher'.tr(),
       backIcon: Icons.close,
       body: SafeArea(
         child: Stack(
@@ -74,14 +75,14 @@ class _DistractionSlasherScreenState extends State<DistractionSlasherScreen> {
                   runSpacing: SegaSpacing.xxs,
                   children: [
                     Text(
-                      '🔴 잡념(유튜브/침대): 탭하여 격파!',
+                      'games.avoid'.tr(),
                       style: SegaTextStyles.caption.copyWith(
                         color: c.fgDanger,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
-                      '🟢 몰입(코딩/독서): 통과시키기!',
+                      'games.help'.tr(),
                       style: SegaTextStyles.caption.copyWith(
                         color: c.fgSuccess,
                         fontWeight: FontWeight.bold,
@@ -121,7 +122,7 @@ class DistractionSlasherGame extends FlameGame {
 
     // 스코어 텍스트 컴포넌트 탑재
     scoreText = TextComponent(
-      text: '점수: 0',
+      text: 'games.zero'.tr(),
       position: Vector2(20, 92),
       textRenderer: TextPaint(
         style: TextStyle(
@@ -178,7 +179,7 @@ class DistractionSlasherGame extends FlameGame {
     final item = _engine.spawnWord(size.x);
 
     final wordComponent = FallWordComponent(
-      text: item['text'] as String,
+      text: _wordLabel(item['text'] as String),
       isDistraction: item['isDistraction'] as bool,
       speed: item['speed'] as double,
       position: Vector2(item['x'] as double, 140.0),
@@ -195,7 +196,7 @@ class DistractionSlasherGame extends FlameGame {
   }
 
   void _updateUI() {
-    scoreText.text = '점수: ${_engine.score}';
+    scoreText.text = 'games.score'.tr(args: [_engine.score.toString()]);
     lifeText.text = _engine.getLifeText();
     if (_engine.isGameOver) {
       _gameOver();
@@ -305,3 +306,21 @@ class FallWordComponent extends PositionComponent with TapCallbacks {
     });
   }
 }
+
+String _wordLabel(String word) => switch (word) {
+      '유튜브 📱' => 'games.word_video'.tr(),
+      '침대 🛌' => 'games.word_bed'.tr(),
+      '넷플릭스 🎬' => 'games.word_netflix'.tr(),
+      '인스타 📸' => 'games.word_photo'.tr(),
+      '꿀잠 💤' => 'games.word_nap'.tr(),
+      '웹툰 💻' => 'games.word_webtoon'.tr(),
+      '게임 🎮' => 'games.word_games'.tr(),
+      '코딩 💻' => 'games.word_code'.tr(),
+      '공부 📝' => 'games.word_study'.tr(),
+      '독서 📖' => 'games.word_read'.tr(),
+      '러닝 👟' => 'games.word_run'.tr(),
+      '울동 🏃' => 'games.word_exercise'.tr(),
+      '영양제 💊' => 'games.word_vitamins'.tr(),
+      '기획 📐' => 'games.word_plan'.tr(),
+      _ => word,
+    };

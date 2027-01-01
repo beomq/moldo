@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
@@ -74,20 +75,20 @@ class FocusGoalTimeSelector extends StatelessWidget {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     return Row(
       children: [
-        _buildDropdown(
-            '시간', _hours, 12, (v) => _update(v, _minutes, _seconds), c),
+        _buildDropdown('common.hour'.tr(), _hours, 12,
+            (v) => _update(v, _minutes, _seconds), c),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 20),
           child: Text(':', style: SegaTextStyles.body.copyWith(color: c.body)),
         ),
-        _buildDropdown(
-            '분', _minutes, 59, (v) => _update(_hours, v, _seconds), c),
+        _buildDropdown('common.minute'.tr(), _minutes, 59,
+            (v) => _update(_hours, v, _seconds), c),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 20),
           child: Text(':', style: SegaTextStyles.body.copyWith(color: c.body)),
         ),
-        _buildDropdown(
-            '초', _seconds, 59, (v) => _update(_hours, _minutes, v), c),
+        _buildDropdown('common.second'.tr(), _seconds, 59,
+            (v) => _update(_hours, _minutes, v), c),
       ],
     );
   }
