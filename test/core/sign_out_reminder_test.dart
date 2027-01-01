@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
@@ -11,13 +12,18 @@ import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/morning_reminder.dart';
 import 'package:moldo/core/notification_manager.dart';
+import 'package:moldo/core/status.dart';
 import 'package:moldo/core/user_session.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
+import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/model/study_data.dart';
+import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/timer/session_recovery.dart';
 import 'package:moldo/ui/timer/timer_view_model.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/service/fake_profile_server.dart';
+import '../ui/timer/timer_fixture.dart';
 
 const _uid = '4d2583da-8de4-49d3-9cd1-37a9a74f55bd';
 const _evening = 301;
@@ -96,6 +102,120 @@ void main() {
       goals: const [],
     );
   }
+
+  Future<void> restoreUser(String uid) async {
+    final session = await _SignedInStorage(uid).accessToken();
+    await Supabase.instance.client.auth.recoverSession(session);
+    expect(currentUserUid, uid);
+    await UserSession.open(uid);
+  }
+
+  for (final switchUser in [false, true]) {
+    final action = switchUser ? '다른 계정으로 바꿔도' : '로그아웃해도';
+    test('정산 중 $action 원래 계정에만 25분을 한 번 기록한다', () async {
+      const focus = Duration(minutes: 25);
+      final day = timer.formatDate(DateTime.now());
+      timer.currentPhase = TimerPhase.pausedFocus;
+      timer.elapsedStudyTime = focus;
+      final saved = timer.snapshot(isSettling: true);
+      timer.release = Completer<void>();
+      final finishing = timer.finishSession(
+        settlementId: 'held',
+        rewardDay: day,
+        goals: const [],
+      );
+      await timer.reached.future;
+      await AccountService.signOut();
+      if (switchUser) {
+        await restoreUser('4f273c5a-81b5-4bb5-bd1f-249b9ab3ede0');
+      } else {
+        await UserSession.open(currentUserUid);
+      }
+      final other = currentUserUid;
+      expect(other, isNot(_uid));
+      timer.release!.complete();
+      await finishing;
+      await timer.drainProfileSyncOutbox();
+
+      expect(UserSession.studies.values, isEmpty);
+      expect(Hive.box<dynamic>('settings_$other').keys, isEmpty);
+      expect(Hive.box<dynamic>('weekly_routines_$other').keys, isEmpty);
+
+      await restoreUser(_uid);
+      final recovery = decideSessionRecovery(saved, now: DateTime.now());
+      expect(recovery.action, RecoveryAction.recordAndClose);
+      final reopened = TimerViewModel(socialService: FakeProfileServer());
+      await reopened.ready;
+      try {
+        for (var i = 0; i < 2; i++) {
+          reopened.restoreForSettlement(saved, recovery.creditedFocus);
+          await reopened.finishSession(
+            settlementId: 'held',
+            rewardDay: day,
+            goals: const [],
+          );
+        }
+        expect(
+            UserSession.studies.values.single.totalStudyTime, focus.toString());
+        expect(Hive.box<dynamic>('settings_$_uid').get('moldo_points'), 25);
+      } finally {
+        await reopened.drainProfileSyncOutbox();
+        reopened.dispose();
+      }
+    });
+  }
+
+  testWidgets('밀린 출석을 보내다 계정이 바뀌면 원래 계정에서만 이어 보낸다', (tester) async {
+    // 첫 출석을 처리하는 순간 다른 사용자의 저장된 세션이 열리게 한다.
+    await tester.runAsync(() => Hive.box<dynamic>('settings_$_uid').close());
+    final other =
+        await Hive.openBox<dynamic>('settings_$_uid', bytes: Uint8List(0));
+    isBackendReady = false;
+    final owner = await prepareTimer(tester);
+    final box = Hive.box<dynamic>('settings_$owner');
+    // 실제 시간에 초기화한 알림 채널을 위젯의 가짜 시계에서 기다리지 않는다.
+    await box.put('morning_reminder_enabled', false);
+    final service =
+        (await tester.runAsync(() async => SocialServiceFactory.create()))!;
+    const groups = ['first', 'second'];
+    for (final id in groups) {
+      await service.createGroup(MoldoGroup.fromMap({
+        'groupId': id,
+        'members': [owner, _uid],
+        'targetStudySeconds': 3600,
+      }));
+    }
+    const key = 'attendance_outbox_v1_waiting';
+    await box.put(key, {
+      'groupIds': groups,
+      'attendanceDay': timer.formatDate(DateTime.now()),
+    });
+    final switchAccount = box.watch(key: 'moldo_gems').listen((_) {
+      isBackendReady = true;
+    });
+    await showTimer(tester);
+    await tester.pumpAndSettle();
+    unawaited(switchAccount.cancel());
+    expect(currentUserUid, _uid);
+    expect(other.get('moldo_gems'), isNull);
+    expect(box.containsKey(key), isTrue);
+    Future<MoldoGroup> group(String id) async =>
+        (await service.getMyGroupsStream(owner).first)
+            .singleWhere((item) => item.groupId == id);
+    expect((await group('second')).checkedInMembers, isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+    isBackendReady = false;
+    await showTimer(tester);
+    await tester.pumpAndSettle();
+    for (final id in groups) {
+      expect((await group(id)).checkedInMembers, [owner]);
+      await service.deleteGroup(id);
+    }
+    expect(box.containsKey(key), isFalse);
+    expect(box.get('moldo_gems'), 10);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   test('앞의 알림이 늦어도, 마치고 바로 다시 시작하면 저녁 알림이 남지 않는다', () async {
     scheduling = Completer<void>();
@@ -250,7 +370,9 @@ class _HeldTimer extends TimerViewModel {
 }
 
 class _SignedInStorage extends LocalStorage {
-  const _SignedInStorage();
+  const _SignedInStorage([this.uid = _uid]);
+
+  final String uid;
 
   @override
   Future<void> initialize() async {}
@@ -259,12 +381,12 @@ class _SignedInStorage extends LocalStorage {
   Future<bool> hasAccessToken() async => true;
 
   @override
-  Future<String?> accessToken() async {
+  Future<String> accessToken() async {
     final expiresAt =
         DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
             1000;
     final claims = base64Url.encode(
-      utf8.encode(jsonEncode({'exp': expiresAt, 'sub': _uid})),
+      utf8.encode(jsonEncode({'exp': expiresAt, 'sub': uid})),
     );
     return jsonEncode({
       'access_token': 'any.$claims.any',
@@ -272,7 +394,7 @@ class _SignedInStorage extends LocalStorage {
       'refresh_token': 'refresh',
       'token_type': 'bearer',
       'user': {
-        'id': _uid,
+        'id': uid,
         'app_metadata': <String, dynamic>{},
         'user_metadata': <String, dynamic>{},
         'aud': '',

@@ -363,7 +363,8 @@ void main() {
     );
     expect(studies.values.single.totalStudyTime, '00:15:59.500');
     expect(studies.values.single.totalBreakTime, '00:00:10.250');
-    expect(result.earnedFocusPoints, 15);
+    expect(result, isNotNull);
+    expect(result!.earnedFocusPoints, 15);
     expect(result.earnedExp, 15);
   });
 

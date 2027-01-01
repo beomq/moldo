@@ -41,6 +41,11 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   final LiveActivityManager _liveActivityManager = LiveActivityManager();
   final AnalyticsService _analytics = AnalyticsService();
   final DateTime Function() _now;
+  // 로그인 계정마다 화면과 타이머를 새로 만든다. 이전 타이머의 저장소는
+  // 정산 도중 로그아웃하거나 다른 계정으로 바뀌어도 따라 바뀌지 않는다.
+  final String _uid = currentUserUid;
+  bool _disposed = false;
+  bool get isCurrentUser => !_disposed && _uid == currentUserUid;
 
   // 타이머 내부 상태
   Timer? _timer;
@@ -166,6 +171,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   final SocialService? _socialService;
 
   Future<void> loadSettings() async {
+    if (!isCurrentUser) return;
     // 집중이 끝나는 순간 기다리지 않고 목표 달성을 판단할 수 있게 열어 둔다.
     await Hive.openBox<StudyData>(getUserUid());
     targetGoalSeconds = await getUserTargetGoal();
@@ -174,7 +180,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     currentTheme = box.get('current_theme', defaultValue: 'default') as String;
     realtimeNotificationEnabled =
         box.get('realtime_notification_enabled', defaultValue: true) as bool;
-    notifyListeners();
+    if (isCurrentUser) notifyListeners();
   }
 
   Future<Duration> getCoachedFocusDuration() async {
@@ -211,7 +217,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     minBreakTime = Duration(minutes: lastSessionConfig!.breakMin);
     maxBreakTime = Duration(minutes: lastSessionConfig!.breakMax);
     if (currentPhase == TimerPhase.idle) time = targetStudyTime;
-    notifyListeners();
+    if (isCurrentUser) notifyListeners();
   }
 
   // 이미 열린 사용자 설정 박스에서 실시간 알림 토글 최신값을 동기 갱신
@@ -318,6 +324,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _disposed = true;
     ++_timerGeneration;
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
@@ -637,7 +644,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> scheduleRetentionNotification(String uid) {
     return _changeEveningReminder(() async {
       // 정산하는 사이에 로그아웃했으면 지운 알림을 되살리지 않는다.
-      if (getUserUid() != uid) return;
+      if (!isCurrentUser || _uid != uid) return;
       final now = DateTime.now();
       final tomorrow = now.add(const Duration(days: 1));
       final scheduledTime =
@@ -684,12 +691,14 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  // 타이머 완전 종료 및 저장
-  Future<RewardSettlementResult> finishSession({
+  /// 계정이 바뀌면 null을 돌려준다. 정산 중인 스냅샷은 원래 계정이 다시
+  /// 열릴 때 같은 정산 번호로 마저 처리한다.
+  Future<RewardSettlementResult?> finishSession({
     required String settlementId,
     required String rewardDay,
     required List<GoalRewardInput> goals,
   }) async {
+    if (!isCurrentUser) return null;
     final uid = getUserUid();
     ++_timerGeneration;
     pause();
@@ -710,7 +719,8 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       studyAndBreakTime.add(Duration.zero);
     }
 
-    final box = await Hive.openBox('settings_${getUserUid()}');
+    final box = await Hive.openBox('settings_$uid');
+    if (!isCurrentUser) return null;
     final isCurrentDay = rewardDay == formatDate(DateTime.now());
     if (isCurrentDay) {
       await _checkDailyQuestReset(box);
@@ -750,6 +760,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     );
     await sessionHistoryStore.saveIfAbsent(box, summary);
     await saveStudyData(data, settlementId: settlementId);
+    if (!isCurrentUser) return null;
 
     const questSettlementsKey = 'quest_settlements_v1';
     final questSettlements = Set<String>.from(
@@ -771,6 +782,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     final todayAccumulated = await getStudyDurationForDay(rewardDay);
+    if (!isCurrentUser) return null;
     final reward = await rewardLedgerRepository.settle(
       box: box,
       input: RewardSettlementInput(
@@ -802,13 +814,14 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       earnedFocusPoints: reward.earnedFocusPoints,
     );
 
+    if (!isCurrentUser) return null;
     // 오늘의 주간 루틴 달성 여부 체크
     try {
       final today = DateTime.now();
       final dayOfWeek = today.weekday; // 1: 월 ~ 7: 일
       final todayStrForRoutine = DateFormat('yyyy-MM-dd').format(today);
 
-      final routineBox = await Hive.openBox('weekly_routines_${getUserUid()}');
+      final routineBox = await Hive.openBox('weekly_routines_$uid');
       final routineMap = routineBox.get(dayOfWeek);
       if (routineMap != null && rewardDay == todayStrForRoutine) {
         final routine =
@@ -829,6 +842,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       debugPrint('[WeeklyRoutine] 루틴 완료 업데이트 에러: $e');
     }
 
+    if (!isCurrentUser) return null;
     await updateStreakOnSuccess(rewardDay);
     await box.put('profile_sync_outbox_v1', {
       'gems': box.get('moldo_gems', defaultValue: 0) as int,
@@ -839,6 +853,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     });
     unawaited(drainProfileSyncOutbox());
     await loadSettings();
+    if (!isCurrentUser) return null;
     // 앞서 줄 선 다른 알림의 일이 늦어도 정산은 기다리지 않는다.
     unawaited(scheduleRetentionNotification(uid));
     _restoreFocusRhythm();
@@ -868,8 +883,10 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<bool> _drainProfileSyncOutboxNow() async {
+    if (!isCurrentUser) return false;
     final uid = getUserUid();
     final box = await Hive.openBox('settings_$uid');
+    if (!isCurrentUser) return false;
     final raw = box.get('profile_sync_outbox_v1');
     // 서버 프로필을 읽기 전이면 남겨 둔다. 출석 같은 다른 동기화는 막지 않는다.
     if (raw is! Map || isServerProfileUnread(box)) return true;
@@ -1228,9 +1245,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // --- 기존의 데이터 관리 및 문자열 유틸 함수 유지 ---
-  String getUserUid() {
-    return currentUserUid;
-  }
+  String getUserUid() => _uid;
 
   Duration stringToDuration(String input) =>
       TimerEngine.stringToDuration(input);
@@ -1242,6 +1257,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     StudyData data, {
     required String settlementId,
   }) async {
+    if (!isCurrentUser) return;
     final settingsBox = await Hive.openBox('settings_${getUserUid()}');
     final projectionKey = '$studyProjectionKeyPrefix$settlementId';
     final storedProjection = settingsBox.get(projectionKey);
@@ -1249,6 +1265,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     final box = await Hive.openBox<StudyData>(getUserUid());
+    if (!isCurrentUser) return;
     // 목표가 없는 집중을 섞으면 그날의 목표나 달성률이 틀어지므로 따로 합친다.
     final oldData = box.values
         .where((item) => item.date == data.date && item.hasGoal == data.hasGoal)
