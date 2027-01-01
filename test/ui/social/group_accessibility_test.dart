@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/ui/social/social_feed_screen.dart';
+import 'package:moldo/ui/widget/sega_button.dart';
 
 import '../../support/localized_widget.dart';
 import '../../support/app_fonts.dart';
@@ -47,5 +48,26 @@ void main() {
         ),
       );
     }
+  });
+
+  testWidgets('접은 Duo에서 목록 끝의 가입 단추를 만들기 단추가 가리지 않는다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(466, 678));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await open(tester);
+    final list = find.byType(ListView).last;
+    await tester.drag(list, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    final position = tester
+        .state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)))
+        .position;
+    expect(position.pixels, position.maxScrollExtent);
+
+    final join = tester.getRect(find
+        .ancestor(
+            of: find.text('모임 가입').last, matching: find.byType(SegaButton))
+        .first);
+    final create = tester.getRect(find.byType(FloatingActionButton));
+    expect(join.overlaps(create), isFalse, reason: '$join $create');
   });
 }
