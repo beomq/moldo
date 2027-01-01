@@ -33,6 +33,9 @@ class MainViewController: FlutterViewController {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // 정하지 않으면 Firebase가 혼자 맡아, 예약 알림을 눌러도 모임방이 열리지 않고
+    // 앱을 보고 있을 때 띄운 알림은 보이지 않는다.
+    UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
