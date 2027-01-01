@@ -1,4 +1,5 @@
 import { Backend } from './backend.ts';
+import { Fcm } from './fcm.ts';
 import { type Env, exchangeAppleCode, type Provider, ProviderError, revoke } from './providers.ts';
 
 const identityOf: Record<Provider, string> = { naver: 'custom:naver', apple: 'apple' };
@@ -51,6 +52,30 @@ export function deleteAccount(request: Request, env: Env): Promise<Response> {
     }
     await backend.deleteUser(accessToken);
     return reply(200, { deleted: true, revoked, failed });
+  });
+}
+
+/**
+ * 기다리는 알림을 모두 보낸다. 앱이 가입 신청이나 승인을 마친 뒤 부른다.
+ * 누가 불렀는지와 상관없는 일이라, 무엇을 누구에게 보냈는지는 답하지 않는다.
+ */
+export function sendPush(request: Request, env: Env): Promise<Response> {
+  return handle(request, async (accessToken) => {
+    const backend = new Backend(env);
+    const user = await backend.caller(accessToken);
+    if (user === null || user === 'gone') return reply(401, { error: 'not_authenticated' });
+
+    // 보낼 수 없는 상태에서 알림을 집으면 잃어버리므로 FCM에 먼저 로그인한다.
+    const fcm = await Fcm.connect(env);
+    await Promise.all((await backend.claimPushNotices()).map(async (message) => {
+      try {
+        if (await fcm.send(message) === 'gone') await backend.removePushDevice(message.token);
+      } catch (error) {
+        // 한 기기의 실패로 다른 기기의 알림까지 멈추지 않는다.
+        console.error('알림 전송 실패:', error instanceof Error ? error.message : 'unknown');
+      }
+    }));
+    return reply(200, { done: true });
   });
 }
 

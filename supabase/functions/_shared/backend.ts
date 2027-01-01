@@ -8,6 +8,16 @@ export interface User {
 /** 'gone'은 토큰은 멀쩡하지만 계정이 이미 지워진 경우다. */
 export type Caller = User | 'gone' | null;
 
+/** 기기 하나에 보낼 알림 하나. claim_push_notices가 만든다. */
+export interface PushMessage {
+  token: string;
+  locale: 'ko' | 'en';
+  kind: 'join_request' | 'join_approved';
+  groupId: string;
+  groupName: string;
+  actorName: string;
+}
+
 /** 호출한 사용자의 권한과 서버 권한을 나눠서 Supabase에 요청한다. */
 export class Backend {
   readonly #url: string;
@@ -51,6 +61,15 @@ export class Backend {
   /** 본인 권한으로 지운다. 모임 위임과 데이터 삭제는 DB가 함께 처리한다. */
   deleteUser(accessToken: string): Promise<unknown> {
     return this.#rpc('delete_my_account', accessToken, {});
+  }
+
+  /** 아직 보내지 않은 알림을 집는다. 집은 알림은 다시 나오지 않는다. */
+  async claimPushNotices(): Promise<PushMessage[]> {
+    return await this.#rpc('claim_push_notices', this.#key, {}) as PushMessage[];
+  }
+
+  removePushDevice(token: string): Promise<unknown> {
+    return this.#rpc('remove_push_device', this.#key, { p_token: token });
   }
 
   async #rpc(name: string, bearer: string, args: Record<string, string>): Promise<unknown> {
