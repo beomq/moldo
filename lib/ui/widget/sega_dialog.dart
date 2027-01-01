@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
@@ -158,8 +159,8 @@ class SegaDialog extends StatelessWidget {
 class SegaConfirmDialog extends StatelessWidget {
   final String title;
   final String content;
-  final String confirmText;
-  final String cancelText;
+  final String? confirmText;
+  final String? cancelText;
   final bool isDangerous;
   final VoidCallback? onConfirm;
   final VoidCallback? onCancel;
@@ -168,8 +169,8 @@ class SegaConfirmDialog extends StatelessWidget {
     super.key,
     required this.title,
     required this.content,
-    this.confirmText = '확인',
-    this.cancelText = '취소',
+    this.confirmText,
+    this.cancelText,
     this.isDangerous = false,
     this.onConfirm,
     this.onCancel,
@@ -182,7 +183,7 @@ class SegaConfirmDialog extends StatelessWidget {
       body: Text(content),
       actions: [
         SegaButton(
-          label: cancelText,
+          label: cancelText ?? 'common.cancel'.tr(),
           variant: SegaButtonVariant.ghost,
           onPressed: () {
             Navigator.of(context).pop();
@@ -190,7 +191,7 @@ class SegaConfirmDialog extends StatelessWidget {
           },
         ),
         SegaButton(
-          label: confirmText,
+          label: confirmText ?? 'common.confirm'.tr(),
           variant:
               isDangerous ? SegaButtonVariant.danger : SegaButtonVariant.brand,
           onPressed: () {
@@ -206,8 +207,8 @@ class SegaConfirmDialog extends StatelessWidget {
     required BuildContext context,
     required String title,
     required String content,
-    String confirmText = '확인',
-    String cancelText = '취소',
+    String? confirmText,
+    String? cancelText,
     bool isDangerous = false,
     VoidCallback? onConfirm,
     VoidCallback? onCancel,

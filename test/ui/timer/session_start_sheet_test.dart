@@ -8,6 +8,7 @@ import 'package:moldo/timer/session_choice.dart';
 import 'package:moldo/ui/timer/widget/session_start_sheet.dart';
 
 import '../../support/app_fonts.dart';
+import '../../support/app_translations.dart';
 
 void main() {
   const goals = [
@@ -167,10 +168,10 @@ Future<void> _pumpSheet(
   await tester.pumpWidget(
     EasyLocalization(
       supportedLocales: const [Locale('ko')],
-      path: 'unused',
+      path: 'assets/translations',
       startLocale: const Locale('ko'),
       fallbackLocale: const Locale('ko'),
-      assetLoader: const _SheetAssetLoader(),
+      assetLoader: const AppTranslations(),
       child: Builder(
         builder: (context) => MaterialApp(
           locale: context.locale,
@@ -198,30 +199,4 @@ Future<void> _pumpSheet(
     ),
   );
   await tester.pumpAndSettle();
-}
-
-class _SheetAssetLoader extends AssetLoader {
-  const _SheetAssetLoader();
-
-  @override
-  Future<Map<String, dynamic>> load(String path, Locale locale) {
-    return Future.value({
-      'common': {'cancel': '취소'},
-      'session_start': {
-        'kicker': '몰두 시작',
-        'title': '오늘의 목표를 선택하세요',
-        'goal_question': '어떤 목표를 따라갈까요?',
-        'group_question': '어느 모임에 반영할까요?',
-        'free_focus': '자유 집중',
-        'direct_minutes': '이번만 집중할 시간(분)',
-        'direct_minimum': '15분 이상 입력해 주세요.',
-        'no_groups': '가입한 모임이 없습니다.',
-        'primary_group_locked': '이 모임 목표를 선택해 필수로 반영됩니다.',
-        'rhythm_title': '집중 리듬',
-        'rhythm_summary': '집중 {}분 · 랜덤 휴식 {}~{}분',
-        'break_range': '랜덤 휴식 범위',
-        'start': '집중 시작',
-      },
-    });
-  }
 }

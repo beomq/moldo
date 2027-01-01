@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
@@ -77,7 +78,7 @@ class FocusScheduleList extends StatelessWidget {
                 width: SegaSpacing.borderDefault,
               ),
               avatar: Icon(Icons.add, color: c.bodySubtle, size: 16),
-              label: Text('시간 추가',
+              label: Text('groups.add_time'.tr(),
                   style: SegaTextStyles.caption.copyWith(color: c.bodySubtle)),
               onPressed: () => _pickTime(context),
             ),
@@ -86,7 +87,7 @@ class FocusScheduleList extends StatelessWidget {
         if (schedules.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text('고정 집중 시간이 없습니다. 자유롭게 집중하세요!',
+            child: Text('groups.free_hours'.tr(),
                 style: SegaTextStyles.caption.copyWith(color: c.bodySubtle)),
           ),
       ],

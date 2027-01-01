@@ -45,20 +45,20 @@ class AuthGate extends StatelessWidget {
               children: [
                 const Icon(Icons.cloud_off_outlined, size: 48),
                 const SizedBox(height: SegaSpacing.md),
-                const Text(
-                  '서비스 연결을 완료하지 못했습니다.',
+                Text(
+                  'access.failed'.tr(),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: SegaSpacing.sm),
-                const Text(
-                  '네트워크 연결을 확인한 뒤 다시 시도해 주세요.',
+                Text(
+                  'access.network'.tr(),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: SegaSpacing.lg),
                 ElevatedButton(
                   key: const Key('backend-bootstrap-retry'),
                   onPressed: onRetry,
-                  child: const Text('다시 시도'),
+                  child: Text('focus_ui.retry'.tr()),
                 ),
               ],
             ),
@@ -131,16 +131,16 @@ class _MockLoginScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('테스트 세션', style: SegaTextStyles.pixelH3),
+              Text('access.session'.tr(), style: SegaTextStyles.pixelH3),
               const SizedBox(height: SegaSpacing.sm),
               Text(
-                '저장된 테스트 데이터는 유지됩니다.',
+                'access.preserved'.tr(),
                 style: SegaTextStyles.bodySmall.copyWith(color: c.bodySubtle),
               ),
               const SizedBox(height: SegaSpacing.lg),
-              const SegaButton(
-                key: Key('mock-login'),
-                label: '테스트 데이터로 로그인',
+              SegaButton(
+                key: const Key('mock-login'),
+                label: 'access.sign_in'.tr(),
                 onPressed: MockAuthSession.signIn,
               ),
             ],
@@ -179,7 +179,7 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
 
   void _showSocialLoginFailure(String providerName) {
     _showErrorSnackBar(
-      '$providerName 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+      'access.sign_in_error'.tr(args: [providerName.toString()]),
     );
   }
 
@@ -217,11 +217,13 @@ class _GlassmorphicLoginScreenState extends State<GlassmorphicLoginScreen> {
   Future<void> _loginWithGoogle() =>
       _login(SocialLoginProvider.google, 'Google');
 
-  Future<void> _loginWithKakao() => _login(SocialLoginProvider.kakao, '카카오');
+  Future<void> _loginWithKakao() =>
+      _login(SocialLoginProvider.kakao, 'access.kakao_name'.tr());
 
   Future<void> _loginWithApple() => _login(SocialLoginProvider.apple, 'Apple');
 
-  Future<void> _loginWithNaver() => _login(SocialLoginProvider.naver, '네이버');
+  Future<void> _loginWithNaver() =>
+      _login(SocialLoginProvider.naver, 'access.naver_name'.tr());
 
   @override
   Widget build(BuildContext context) {
@@ -334,19 +336,19 @@ class SocialLoginProgress extends StatelessWidget {
   ({Color color, String label}) get _presentation => switch (provider) {
         SocialLoginProvider.google => (
             color: const Color(0xFF4285F4),
-            label: 'Google 계정 선택 창을 여는 중...',
+            label: 'access.google_launch'.tr(),
           ),
         SocialLoginProvider.kakao => (
             color: const Color(0xFFFEE500),
-            label: '카카오 인증을 여는 중...',
+            label: 'access.kakao_launch'.tr(),
           ),
         SocialLoginProvider.naver => (
             color: const Color(0xFF03C75A),
-            label: '네이버 인증을 여는 중...',
+            label: 'access.naver_launch'.tr(),
           ),
         SocialLoginProvider.apple => (
             color: Colors.black,
-            label: 'Apple ID 인증을 여는 중...',
+            label: 'access.apple_launch'.tr(),
           ),
       };
 
@@ -421,7 +423,7 @@ class SocialLoginIconButton extends StatelessWidget {
   _SocialIconPresentation _presentation(BuildContext context) =>
       switch (provider) {
         SocialLoginProvider.google => _SocialIconPresentation(
-            semanticsLabel: 'Google 로그인',
+            semanticsLabel: 'access.google'.tr(),
             icon: Image.asset(
               'assets/social/google_sign_in.png',
               width: 56,
@@ -429,16 +431,16 @@ class SocialLoginIconButton extends StatelessWidget {
               fit: BoxFit.contain,
             ),
           ),
-        SocialLoginProvider.kakao => const _SocialIconPresentation(
-            semanticsLabel: '카카오 로그인',
-            icon: _KakaoTalkMark(),
+        SocialLoginProvider.kakao => _SocialIconPresentation(
+            semanticsLabel: 'auth.social_kakao'.tr(),
+            icon: const _KakaoTalkMark(),
           ),
-        SocialLoginProvider.naver => const _SocialIconPresentation(
-            semanticsLabel: '네이버 로그인',
-            icon: _NaverSignInMark(),
+        SocialLoginProvider.naver => _SocialIconPresentation(
+            semanticsLabel: 'auth.social_naver'.tr(),
+            icon: const _NaverSignInMark(),
           ),
         SocialLoginProvider.apple => _SocialIconPresentation(
-            semanticsLabel: 'Apple로 로그인',
+            semanticsLabel: 'auth.social_apple'.tr(),
             icon: ClipOval(
               child: Image.asset(
                 Theme.of(context).brightness == Brightness.dark

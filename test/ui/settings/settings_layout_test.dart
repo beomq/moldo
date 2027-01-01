@@ -315,6 +315,7 @@ class _TestAssetLoader extends AssetLoader {
   Future<Map<String, dynamic>> load(String path, Locale locale) {
     final isEnglish = locale.languageCode == 'en';
     return Future.value({
+      'settings_copy': {'ko': isEnglish ? 'Korean' : '한국어'},
       'main': {
         'app_language_label':
             isEnglish ? 'App Language' : '앱 표시 언어 / App Language',

@@ -104,7 +104,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 backgroundColor: c.neutralPrimaryMedium,
                 border: Border.all(color: c.borderBrand, width: 1),
                 choices: [
-                  _buildLanguageButton('ko', '한국어'),
+                  _buildLanguageButton('ko', 'settings_copy.ko'.tr()),
                   _buildLanguageButton('en', 'English'),
                 ],
               ),

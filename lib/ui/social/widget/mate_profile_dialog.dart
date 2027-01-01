@@ -1,3 +1,6 @@
+import 'package:moldo/ui/widget/display_labels.dart';
+import 'package:moldo/ui/social/sample_labels.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -25,8 +28,8 @@ class MateProfileDialog extends StatelessWidget {
     final today = now.toIso8601String().substring(0, 10);
 
     return SegaDialog(
-      title: mate.nickname,
-      kicker: mate.category,
+      title: sampleLabel(mate.uid, mate.nickname),
+      kicker: categoryLabel(mate.category),
       showCloseButton: true,
       body: Column(
         mainAxisSize: MainAxisSize.min,
@@ -43,7 +46,8 @@ class MateProfileDialog extends StatelessWidget {
                   size: 56,
                   backgroundColor: c.neutralPrimaryStrong,
                   borderColor: c.borderDefault,
-                  semanticLabel: '${mate.nickname} 원석 캐릭터',
+                  semanticLabel: 'profile.avatar'.tr(
+                      args: [sampleLabel(mate.uid, mate.nickname).toString()]),
                 ),
               ),
               const SizedBox(width: 14),
@@ -52,9 +56,9 @@ class MateProfileDialog extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      mate.focusSubject.isNotEmpty
-                          ? mate.focusSubject
-                          : '열심히 준비 중..',
+                      sampleLabel(mate.uid, mate.focusSubject).isNotEmpty
+                          ? sampleLabel(mate.uid, mate.focusSubject)
+                          : 'member.ready'.tr(),
                       style: SegaTextStyles.bodySmall.copyWith(color: c.body),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -66,7 +70,8 @@ class MateProfileDialog extends StatelessWidget {
                             color: c.tertiaryBrandStrong, size: 14),
                         const SizedBox(width: 4),
                         Text(
-                          '오늘 몰두 점수: ${mate.focusMinutesOn(today)} P',
+                          'member.score'.tr(
+                              args: [mate.focusMinutesOn(today).toString()]),
                           style: SegaTextStyles.caption.copyWith(
                             color: c.tertiaryBrandStrong,
                             fontWeight: FontWeight.bold,
@@ -82,23 +87,24 @@ class MateProfileDialog extends StatelessWidget {
           const SizedBox(height: 16),
 
           // 한 줄 각오 메시지 박스
-          if (mate.statusMessage.isNotEmpty)
+          if (sampleLabel(mate.uid, mate.statusMessage).isNotEmpty)
             SegaCard(
               backgroundColor: c.neutralPrimarySoft,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Text(
-                '💬 "${mate.statusMessage}"',
+                '💬 "${sampleLabel(mate.uid, mate.statusMessage)}"',
                 style: SegaTextStyles.bodySmall.copyWith(
                   color: c.body,
                   fontStyle: FontStyle.italic,
                 ),
               ),
             ),
-          if (mate.statusMessage.isNotEmpty) const SizedBox(height: 20),
+          if (sampleLabel(mate.uid, mate.statusMessage).isNotEmpty)
+            const SizedBox(height: 20),
 
           // 2. 미니 몰두 정원 잔디밭 (Weekly Garden Grid)
           Text(
-            '최근 7일 몰두 정원',
+            'member.recent'.tr(),
             style: SegaTextStyles.bodySmall.copyWith(
               color: c.heading,
               fontWeight: FontWeight.bold,
@@ -164,14 +170,18 @@ class MateProfileDialog extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '주간 몰두 분석',
+                  'member.week'.tr(),
                   style: SegaTextStyles.bodySmall.copyWith(
                     color: c.heading,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 Text(
-                  '총 ${weeklyMinutes.fold(0, (sum, value) => sum + value)}분',
+                  'member.total'.tr(args: [
+                    weeklyMinutes
+                        .fold(0, (sum, value) => sum + value)
+                        .toString()
+                  ]),
                   style: SegaTextStyles.bodySmall.copyWith(
                     color: c.tertiaryBrandStrong,
                     fontWeight: FontWeight.bold,
@@ -198,7 +208,8 @@ class MateProfileDialog extends StatelessWidget {
                         ),
                         getTooltipItem: (group, groupIndex, rod, rodIndex) {
                           return BarTooltipItem(
-                            '${rod.toY.toInt()}분',
+                            'input.minutes_format'
+                                .tr(args: [rod.toY.toInt().toString()]),
                             SegaTextStyles.caption.copyWith(
                               color: c.tertiaryBrandStrong,
                               fontWeight: FontWeight.bold,
@@ -216,13 +227,13 @@ class MateProfileDialog extends StatelessWidget {
                             final date = DateTime.now()
                                 .subtract(Duration(days: 6 - value.toInt()));
                             final weekdays = [
-                              '월',
-                              '화',
-                              '수',
-                              '목',
-                              '금',
-                              '토',
-                              '일'
+                              'days.mon'.tr(),
+                              'days.tue'.tr(),
+                              'days.wed'.tr(),
+                              'days.thu'.tr(),
+                              'days.fri'.tr(),
+                              'days.sat'.tr(),
+                              'days.sun'.tr()
                             ];
                             final dayName = weekdays[date.weekday - 1];
                             return Padding(
@@ -274,7 +285,7 @@ class MateProfileDialog extends StatelessWidget {
 
           // 확인 닫기 버튼
           SegaButton(
-            label: '확인',
+            label: 'common.confirm'.tr(),
             variant: SegaButtonVariant.brand,
             fullWidth: true,
             onPressed: () => Navigator.pop(context),

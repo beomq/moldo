@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flame/game.dart';
 import 'package:flame/components.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,7 +44,7 @@ class _StroopMatcherScreenState extends State<StroopMatcherScreen> {
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     return AppScaffold(
-      title: '스트루프 컬러 매처 🧠',
+      title: 'games.stroop'.tr(),
       backIcon: Icons.close,
       body: SafeArea(
         child: Stack(
@@ -66,7 +67,7 @@ class _StroopMatcherScreenState extends State<StroopMatcherScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  '점수: $score',
+                                  'games.score'.tr(args: [score.toString()]),
                                   style:
                                       SegaTextStyles.pixelNumberSmall.copyWith(
                                     color: c.cyan,
@@ -113,7 +114,7 @@ class _StroopMatcherScreenState extends State<StroopMatcherScreen> {
                               ),
                               child: Center(
                                 child: Text(
-                                  '다름 (X)',
+                                  'games.different'.tr(),
                                   style: SegaTextStyles.body.copyWith(
                                     color: _c.fgDanger,
                                     fontWeight: FontWeight.bold,
@@ -139,7 +140,7 @@ class _StroopMatcherScreenState extends State<StroopMatcherScreen> {
                               ),
                               child: Center(
                                 child: Text(
-                                  '같음 (O)',
+                                  'games.same'.tr(),
                                   style: SegaTextStyles.body.copyWith(
                                     color: _c.fgSuccess,
                                     fontWeight: FontWeight.bold,
@@ -173,7 +174,7 @@ class _StroopMatcherScreenState extends State<StroopMatcherScreen> {
                 ),
                 child: Center(
                   child: Text(
-                    '⚠️ 단어의 [뜻]과 글자의 [색상]이 일치하는지 판단하세요!',
+                    'games.color_hint'.tr(),
                     textAlign: TextAlign.center,
                     style: SegaTextStyles.caption.copyWith(
                       color: c.heading,
@@ -262,7 +263,13 @@ class StroopMatcherGame extends FlameGame {
 
     _engine.nextRound();
 
-    wordComponent.text = _engine.words[_engine.currentWordIndex];
+    wordComponent.text = switch (_engine.words[_engine.currentWordIndex]) {
+      '빨강' => 'games.red'.tr(),
+      '초록' => 'games.green'.tr(),
+      '파랑' => 'games.blue'.tr(),
+      '노랑' => 'games.yellow'.tr(),
+      final other => other,
+    };
     wordComponent.textRenderer = TextPaint(
       style: TextStyle(
         color: colors[_engine.currentColorIndex],

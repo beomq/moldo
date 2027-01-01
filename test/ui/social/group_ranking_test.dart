@@ -11,6 +11,7 @@ import 'package:moldo/ui/settings/game_zone_screen.dart';
 import 'package:moldo/ui/social/social_feed_screen.dart';
 import 'package:moldo/ui/widget/sega_button.dart';
 
+import '../../support/localized_widget.dart';
 import '../../support/app_fonts.dart';
 
 void main() {
@@ -21,7 +22,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final service = _RankingService();
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpKorean(MaterialApp(
       home: Builder(builder: (context) {
         return Scaffold(
           body: TextButton(

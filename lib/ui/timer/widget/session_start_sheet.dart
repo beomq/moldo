@@ -167,7 +167,8 @@ class _SessionStartSheetState extends State<SessionStartSheet> {
                       children: [25, 30, 45, 50]
                           .map(
                             (minutes) => _RhythmChip(
-                              label: '$minutes분',
+                              label: 'input.minutes_format'
+                                  .tr(args: [minutes.toString()]),
                               selected: _focusSeconds == minutes * 60,
                               onTap: () => setState(
                                 () => _focusSeconds = minutes * 60,
@@ -191,8 +192,10 @@ class _SessionStartSheetState extends State<SessionStartSheet> {
                       max: 30,
                       divisions: 29,
                       labels: RangeLabels(
-                        '${_breakRange.start.round()}분',
-                        '${_breakRange.end.round()}분',
+                        'input.minutes_format'
+                            .tr(args: [_breakRange.start.round().toString()]),
+                        'input.minutes_format'
+                            .tr(args: [_breakRange.end.round().toString()]),
                       ),
                       onChanged: (value) => setState(() => _breakRange = value),
                     ),
@@ -253,12 +256,12 @@ class _SessionStartSheetState extends State<SessionStartSheet> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    goal.title,
+                    goalTitle(goal),
                     style: SegaTextStyles.bodySmall.copyWith(color: c.heading),
                   ),
                   if (goal.id == widget.recommendedGoalId)
                     Text(
-                      '추천',
+                      'focus_ui.recommended'.tr(),
                       style: SegaTextStyles.caption.copyWith(
                         color: c.brand,
                         fontWeight: FontWeight.bold,
@@ -298,7 +301,7 @@ class _SessionStartSheetState extends State<SessionStartSheet> {
       contentPadding: EdgeInsets.zero,
       activeColor: c.brand,
       title: Text(
-        goal.title,
+        goalTitle(goal),
         style: SegaTextStyles.bodySmall.copyWith(color: c.heading),
       ),
       subtitle: locked

@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
@@ -46,7 +47,7 @@ class MeetTimeSelector extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Expanded(child: SectionLabel('출석 약속 시각')),
+            Expanded(child: SectionLabel('groups.time'.tr())),
             Switch(
               value: _enabled,
               activeThumbColor: c.success,
@@ -80,14 +81,14 @@ class MeetTimeSelector extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          const SectionLabel('지각 벌금 (젬 차감)'),
+          SectionLabel('groups.fee'.tr()),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 6,
             children: _penalties
                 .map((g) => AppChip(
-                      label: g == 0 ? '벌금 없음' : '💎 $g',
+                      label: g == 0 ? 'groups.no_fee'.tr() : '💎 $g',
                       selected: penaltyGems == g,
                       accentColor: c.danger,
                       onTap: () => onPenaltyChanged(g),

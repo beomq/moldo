@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'dart:async';
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
@@ -110,7 +111,7 @@ class _CardMatchScreenState extends State<CardMatchScreen> {
   Widget build(BuildContext context) {
     final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
     return AppScaffold(
-      title: '집중 짝맞추기 🧩',
+      title: 'games.cards'.tr(),
       backIcon: Icons.close,
       body: SafeArea(
         child: Padding(
@@ -158,7 +159,8 @@ class _CardMatchScreenState extends State<CardMatchScreen> {
                             )),
                         const SizedBox(height: SegaSpacing.xxs),
                         Text(
-                          '${_engine.timeRemaining} 초',
+                          'games.seconds'
+                              .tr(args: [_engine.timeRemaining.toString()]),
                           style: SegaTextStyles.pixelNumberSmall.copyWith(
                             color: _engine.timeRemaining < 15
                                 ? c.fgDanger
@@ -264,15 +266,15 @@ class _CardMatchScreenState extends State<CardMatchScreen> {
                       const SizedBox(height: SegaSpacing.xs),
                       Text(
                         _engine.isGameCleared
-                            ? '모든 카드의 짝을 무사히 맞췄습니다! 보스 타격 완료!'
-                            : '집중력이 소진되어 짝맞추기에 실패했습니다.',
+                            ? 'games.cleared'.tr()
+                            : 'games.lost'.tr(),
                         style: SegaTextStyles.caption
                             .copyWith(color: c.bodySubtle),
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: SegaSpacing.sm),
                       SegaButton(
-                        label: '다시 도전하기',
+                        label: 'games.retry'.tr(),
                         variant: _engine.isGameCleared
                             ? SegaButtonVariant.success
                             : SegaButtonVariant.brand,
@@ -285,7 +287,7 @@ class _CardMatchScreenState extends State<CardMatchScreen> {
               ] else ...[
                 Center(
                   child: Text(
-                    '동일한 그림의 집중 카드를 찾아 뒤집으세요! 💡',
+                    'games.tip'.tr(),
                     style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
                   ),
                 ),

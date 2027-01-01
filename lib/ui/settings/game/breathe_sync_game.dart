@@ -1,3 +1,4 @@
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'dart:math';
 import 'package:flame/game.dart';
 import 'package:flame/components.dart';
@@ -47,7 +48,7 @@ class _BreatheSyncScreenState extends State<BreatheSyncScreen> {
     const gameColors = SegaColorTokens.darkTheme;
     final scoreStyle = SegaTextStyles.pixelNumberSmall.copyWith(fontSize: 20);
     return AppScaffold(
-      title: '평온 호흡 플로우 🧘',
+      title: 'games.breath'.tr(),
       backIcon: Icons.close,
       body: SafeArea(
         child: Stack(
@@ -96,7 +97,7 @@ class _BreatheSyncScreenState extends State<BreatheSyncScreen> {
                         child: Padding(
                           padding: const EdgeInsets.all(SegaSpacing.md),
                           child: Text(
-                            '구체가 가이드 라인에 맞닿았을 때 화면을 탭하세요!',
+                            'games.tap'.tr(),
                             textAlign: TextAlign.center,
                             style: SegaTextStyles.caption
                                 .copyWith(color: gameColors.bodySubtle),
@@ -132,7 +133,7 @@ class _BreatheSyncScreenState extends State<BreatheSyncScreen> {
                     child: Column(
                       children: [
                         Text(
-                          '🌬️ 들숨과 날숨에 맞춰 팽창/수축하는 녹색 구체에 집중하세요.',
+                          'games.in_out'.tr(),
                           textAlign: TextAlign.center,
                           style: SegaTextStyles.caption.copyWith(
                             color: c.heading,
@@ -141,7 +142,7 @@ class _BreatheSyncScreenState extends State<BreatheSyncScreen> {
                         ),
                         const SizedBox(height: SegaSpacing.xxs),
                         Text(
-                          '구체가 가장 바깥 점선 가이드에 완벽히 정렬되었을 때 탭!',
+                          'games.outer'.tr(),
                           textAlign: TextAlign.center,
                           style: SegaTextStyles.caption.copyWith(color: c.teal),
                         ),
@@ -156,11 +157,14 @@ class _BreatheSyncScreenState extends State<BreatheSyncScreen> {
                       spacing: SegaSpacing.sm,
                       children: [
                         Text(
-                          '호흡 점수: ${_game.scoreNotifier.value}',
+                          'games.breath_score'
+                              .tr(args: [_game.scoreNotifier.value.toString()]),
                           style: scoreStyle.copyWith(color: gameColors.teal),
                         ),
                         Text(
-                          '남은 횟수: ${10 - _game.countNotifier.value}/10',
+                          'games.tries'.tr(args: [
+                            (10 - _game.countNotifier.value).toString()
+                          ]),
                           style: scoreStyle.copyWith(color: gameColors.heading),
                         ),
                       ],
@@ -235,7 +239,7 @@ class BreatheSyncGame extends FlameGame {
         sphere.minRadius + (sphere.maxRadius - sphere.minRadius) * ratio;
 
     sphere.labelText =
-        _engine.isInhaling(timer) ? '들숨 (Inhale) 🌬️' : '날숨 (Exhale) 💨';
+        _engine.isInhaling(timer) ? 'games.inhale'.tr() : 'games.exhale'.tr();
   }
 
   void onTapScreen() {
@@ -262,7 +266,7 @@ class BreatheSyncGame extends FlameGame {
   }
 
   void _endGame() {
-    feedbackNotifier.value = '명상 훈련 완료 🧘';
+    feedbackNotifier.value = 'games.complete'.tr();
     Future.delayed(const Duration(milliseconds: 1500), () {
       onFinished(scoreNotifier.value);
     });

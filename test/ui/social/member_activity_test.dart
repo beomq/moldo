@@ -5,6 +5,7 @@ import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/service/social_service.dart';
 import 'package:moldo/ui/social/social_feed_screen.dart';
 
+import '../../support/localized_widget.dart';
 import '../../support/app_fonts.dart';
 
 void main() {
@@ -35,7 +36,7 @@ void main() {
       'targetGroupIds': ['study'],
       ...change,
     });
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpKorean(MaterialApp(
       home: GroupDetailBoardScreen(
         groupId: 'study',
         socialService: _Service(mate),
