@@ -84,7 +84,7 @@ void main() {
     backend.reply.complete();
     await tester.pumpAndSettle();
     expect(dialog, findsNothing);
-    expect(find.text('모임 설정 및 규칙이 변경되었습니다.'), findsOneWidget);
+    expect(find.text('모임 설정 및 규칙이 변경됐어요.'), findsOneWidget);
   });
 
   testWidgets('저장하는 동안에는 다시 보내거나 창을 닫지 못한다', (tester) async {

@@ -42,7 +42,7 @@ private struct TimerDisplay {
 
         let isRestNext = state.isStudying && (state.breakEndTime ?? .distantPast) > state.endTime
         if !hasEnded, state.refreshesAtEnd == false {
-            title = state.isStudying ? "몰입 집중 🔥" : "랜덤 휴식 ☕"
+            title = state.isStudying ? "집중 🔥" : "랜덤 휴식 ☕"
             subtitle = isRestNext ? "휴식한 시간"
                 : state.isStudying ? "0:00이면 오늘 목표 달성" : "0:00이면 다시 집중해요"
             message = isRestNext ? "0:00이 되면 잠깐 쉬어가세요 ☕" : subtitle
@@ -51,7 +51,7 @@ private struct TimerDisplay {
             restClock = isRestNext ? state.breakEndTime.map { state.endTime...$0 } : nil
         } else if !hasEnded {
             title = state.title
-            subtitle = state.isStudying ? "몰입 집중 시간" : "랜덤 휴식 시간"
+            subtitle = state.isStudying ? "집중 시간" : "랜덤 휴식 시간"
             message = state.isStudying
                 ? "계속해서 집중을 몰아붙이세요! 🔥" : "충분히 숨을 고르고 휴식하세요 ☕"
             isStudying = state.isStudying

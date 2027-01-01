@@ -31,7 +31,7 @@ import 'package:moldo/core/analytics_service.dart';
 import 'package:moldo/core/sentry_service.dart';
 
 const _goalReachedTitle = "오늘 목표 달성!";
-const _goalReachedBody = "오늘 총 몰두 목표를 채웠습니다. 기록을 마무리해 주세요.";
+const _goalReachedBody = "오늘 총 집중 목표를 채웠어요. 기록을 마무리해 주세요.";
 const _breakStartTitle = "휴식 시간이에요 ☕";
 const _breakStartBody = "집중 완료! 잠깐 쉬어가세요.";
 const _breakEndTitle = "휴식 끝! 집중 시작 🔥";
@@ -477,7 +477,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     }
     final isFocusing = currentPhase == TimerPhase.focusing;
     _liveActivityManager.startLiveActivity(
-      title: isFocusing ? "몰입 집중 중 🔥" : "랜덤 휴식 시간 ☕",
+      title: isFocusing ? "집중 중 🔥" : "랜덤 휴식 시간 ☕",
       remainingSeconds: _remaining().inSeconds,
       isStudying: isFocusing,
       breakAfter:
@@ -582,7 +582,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     _notificationManager.showAlarmNotification(
       id: 200,
       title: _breakEndTitle,
-      body: "휴식 시간이 완료되었습니다. 다시 한번 몰입해봅시다!",
+      body: "휴식 시간이 끝났어요. 다시 집중해 볼까요?",
     );
     time = Duration.zero;
     startStudy();
@@ -653,7 +653,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       await _notificationManager.cancelNotification(id);
       await _notificationManager.scheduleNotification(
         id: id,
-        title: "오늘 아직 몰입하지 않으셨어요! 🔥",
+        title: "오늘 아직 집중하지 않으셨어요! 🔥",
         body: "연속 스트릭이 깨지기 전에 25분만 집중해 볼까요? 🌱",
         delay: tomorrowEvening.difference(_now()),
       );
@@ -1175,7 +1175,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
         await _notificationManager.scheduleAlarmNotification(
           id: 201,
           title: _breakEndTitle,
-          body: "쉬는 시간이 완료되었습니다. 다시 한번 힘을 내어 시작해봅시다!",
+          body: "쉬는 시간이 끝났어요. 다시 힘내서 시작해 볼까요?",
           delay: isFocusing ? remaining + plannedBreak : remaining,
         );
       }
@@ -1183,7 +1183,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
       if (realtimeNotificationEnabled) {
         await _notificationManager.showOngoingTimerNotification(
           id: 400,
-          title: isFocusing ? "몰입 집중 진행 중 🔥" : "랜덤 휴식 진행 중 ☕",
+          title: isFocusing ? "집중 진행 중 🔥" : "랜덤 휴식 진행 중 ☕",
           body: isFocusing ? "남은 집중 시간:" : "남은 휴식 시간:",
           remaining: remaining,
         );
@@ -1308,7 +1308,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
     final current = oldData == null ? null : _studyDataToMap(oldData);
     if (!_sameStudyDataMap(current, after)) {
       if (!_sameStudyDataMap(current, expectedBefore)) {
-        throw StateError('공부 기록 정산 상태가 예상과 다릅니다: $settlementId');
+        throw StateError('공부 기록 정산 상태가 예상과 달라요: $settlementId');
       }
       final projected = _studyDataFromMap(after);
       if (oldDataKey == null) {

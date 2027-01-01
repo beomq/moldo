@@ -23,7 +23,7 @@ void main() {
         isSemantics(label: '모임 만들기', hasTapAction: true));
     await tester.tap(create);
     await tester.pumpAndSettle();
-    expect(find.text('방 만들기'), findsOneWidget);
+    expect(find.text('모임 만들기'), findsOneWidget);
   });
 
   testWidgets('요일을 누르면 선택과 해제를 화면 읽기에서도 구분한다', (tester) async {

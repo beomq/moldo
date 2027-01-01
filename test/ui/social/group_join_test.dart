@@ -13,7 +13,7 @@ void main() {
   tearDown(() => Hive.close());
 
   for (final level in [1, 2]) {
-    final title = level == 1 ? '가입 제한 안내' : '비공개 방 가입 신청';
+    final title = level == 1 ? '가입 제한 안내' : '비공개 모임 가입 신청';
     testWidgets('모임 가입을 연달아 눌러도 $title 창은 하나만 열린다', (tester) async {
       final box = await Hive.openBox<dynamic>('settings_$currentUserUid',
           bytes: Uint8List(0));

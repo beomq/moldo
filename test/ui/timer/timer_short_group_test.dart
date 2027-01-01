@@ -149,7 +149,7 @@ void main() {
     await openTimer(tester);
 
     await tap(tester, '목표 선택');
-    expect(find.text('가입한 모임이 없습니다.'), findsNothing);
+    expect(find.text('가입한 모임이 없어요.'), findsNothing);
     expect(find.text('모임 $id'), findsNWidgets(2));
     expect(find.text(seconds == 0 ? '자유 집중' : '10분'), findsOneWidget);
     await tap(tester, '모임 $id');

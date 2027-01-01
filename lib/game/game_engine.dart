@@ -25,7 +25,7 @@ class DistractionSlasherEngine {
     {'text': '공부 📝', 'isDistraction': false},
     {'text': '독서 📖', 'isDistraction': false},
     {'text': '러닝 👟', 'isDistraction': false},
-    {'text': '울동 🏃', 'isDistraction': false},
+    {'text': '운동 🏃', 'isDistraction': false},
     {'text': '영양제 💊', 'isDistraction': false},
     {'text': '기획 📐', 'isDistraction': false},
   ];

@@ -61,7 +61,7 @@ void main() {
 
     await tester.tap(find.text('목표 선택'));
     await settle();
-    expect(find.text('집중 설정을 불러오지 못했습니다.'), findsOneWidget);
+    expect(find.text('집중 설정을 불러오지 못했어요.'), findsOneWidget);
     expect(find.byType(SessionStartSheet), findsNothing);
     expect(box.get('last_session_config'), '읽을 수 없는 값');
 

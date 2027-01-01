@@ -43,7 +43,7 @@ class ActiveSessionSnapshot {
 
   factory ActiveSessionSnapshot.fromMap(Map<dynamic, dynamic> map) {
     if (map['version'] != version) {
-      throw const FormatException('지원하지 않는 세션 스냅샷 버전입니다.');
+      throw const FormatException('지원하지 않는 세션 스냅샷 버전이에요.');
     }
     try {
       final rawGroups = map['targetGroups'] as Iterable? ?? const [];
@@ -63,7 +63,7 @@ class ActiveSessionSnapshot {
         dailyGoalSeconds: map['dailyGoalSeconds'] as int?,
       );
     } on Object catch (error) {
-      throw FormatException('손상된 세션 스냅샷입니다.', error);
+      throw FormatException('손상된 세션 스냅샷이에요.', error);
     }
   }
 

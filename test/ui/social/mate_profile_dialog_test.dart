@@ -64,7 +64,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('오늘 몰두 점수: 60 P'), findsOneWidget);
-      expect(find.text('주간 몰두 분석'), findsNothing);
+      expect(find.text('주간 집중 분석'), findsNothing);
     });
   }
 
@@ -91,7 +91,7 @@ void main() {
   testWidgets('분 값을 보내지 않은 친구는 주간 시간을 숨긴다', (tester) async {
     await open(tester, const {});
 
-    expect(find.text('주간 몰두 분석'), findsNothing);
+    expect(find.text('주간 집중 분석'), findsNothing);
     expect(find.textContaining('총 '), findsNothing);
   });
 }

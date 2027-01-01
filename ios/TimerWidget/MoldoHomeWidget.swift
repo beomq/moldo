@@ -210,7 +210,7 @@ private struct MoldoHomeWidgetView: View {
                 .minimumScaleFactor(0.72)
                 .lineLimit(1)
                 .foregroundColor(MoldoPalette.heading)
-            Text("오늘 몰두한 시간")
+            Text("오늘 집중한 시간")
                 .font(.system(size: 11, weight: .medium, design: .rounded))
                 .foregroundColor(MoldoPalette.secondaryText)
         }
@@ -230,7 +230,7 @@ private struct MoldoHomeWidgetView: View {
                     .foregroundColor(MoldoPalette.coral)
                     .minimumScaleFactor(0.8)
                     .lineLimit(1)
-                Text("오늘의 몰두")
+                Text("오늘의 집중")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundColor(MoldoPalette.secondaryText)
             }
@@ -299,7 +299,7 @@ private struct MoldoHomeWidgetView: View {
                 .font(.system(size: 27, weight: .semibold))
                 .foregroundColor(MoldoPalette.coral)
             Spacer(minLength: 2)
-            Text("몰두를 시작해 보세요")
+            Text("집중을 시작해 보세요")
                 .font(.system(size: 16, weight: .bold, design: .rounded))
                 .foregroundColor(MoldoPalette.heading)
             Text("앱에서 로그인하면 기록을 볼 수 있어요")

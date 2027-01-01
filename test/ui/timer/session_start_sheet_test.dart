@@ -146,7 +146,7 @@ void main() {
     expect(find.text('10분'), findsOneWidget);
     expect(find.text('30초'), findsOneWidget);
     expect(find.text('0분'), findsNothing);
-    expect(find.text('가입한 모임이 없습니다.'), findsNothing);
+    expect(find.text('가입한 모임이 없어요.'), findsNothing);
     expect(find.byType(CheckboxListTile), findsNWidgets(3));
 
     await tester.tap(find.text('자유 모임').first);

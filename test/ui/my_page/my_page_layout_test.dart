@@ -91,9 +91,9 @@ void main() {
       expect(values[2].height, closeTo(values[0].height, 0.1));
 
       final labels = [
-        find.text('총 몰입 시간'),
+        find.text('총 집중 시간'),
         find.text('평균 달성률'),
-        find.text('학습 누적일'),
+        find.text('집중한 날'),
       ].map(drawn).toList();
       expect(labels[1].top, closeTo(labels[0].top, 0.1));
       expect(labels[2].top, closeTo(labels[0].top, 0.1));

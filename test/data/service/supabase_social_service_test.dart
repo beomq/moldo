@@ -504,7 +504,7 @@ void main() {
   test('서버 오류 코드를 사용자 문구로 바꾼다', () {
     expect(
       toSocialException(const PostgrestException(message: 'banned')).toString(),
-      '이 모임에는 다시 가입할 수 없습니다.',
+      '이 모임에는 다시 가입할 수 없어요.',
     );
     expect(
       toSocialException(

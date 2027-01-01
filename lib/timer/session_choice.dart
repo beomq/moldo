@@ -101,7 +101,7 @@ class SessionStartResolver {
     SessionStartChoice? savedChoice,
   }) {
     if (goals.isEmpty) {
-      throw ArgumentError.value(goals, 'goals', '목표가 하나 이상 필요합니다.');
+      throw ArgumentError.value(goals, 'goals', '목표가 하나 이상 필요해요.');
     }
 
     final groupIds =

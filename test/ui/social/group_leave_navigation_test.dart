@@ -91,10 +91,10 @@ void main() {
 
     expect(inDialog(find.text('승인')), findsOneWidget);
     expect(inDialog(find.text('거절')), findsOneWidget);
-    await tester.tap(find.textContaining('참여 멤버'));
+    await tester.tap(find.textContaining('참여 메이트'));
     await tester.pumpAndSettle();
     expect(inDialog(find.byType(IconButton)), findsAtLeastNWidgets(1));
-    expect(inDialog(find.text('팀원 메이트')), findsOneWidget);
+    expect(inDialog(find.text('메이트')), findsOneWidget);
   });
 
   testWidgets('관리 창에서 신청자와 멤버의 닉네임을 본다', (tester) async {
@@ -128,7 +128,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.textContaining('참여 멤버'));
+    await tester.tap(find.textContaining('참여 메이트'));
     await tester.pumpAndSettle();
     expect(
       find.descendant(of: dialog, matching: find.text('함께하는 사람')),
@@ -305,7 +305,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('다른 멤버').last);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('위임 후 나가기'));
+        await tester.tap(find.text('넘기고 나가기'));
       } else {
         await tester.tap(find.text('나가기').last);
       }

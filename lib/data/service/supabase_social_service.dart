@@ -106,7 +106,7 @@ class SupabaseSocialService implements SocialService {
   // 프로필 RPC는 uid 인자 대신 현재 로그인한 계정을 사용한다.
   void _checkProfileUser(String uid) {
     if (_backend.currentUid != uid) {
-      throw const SocialException('account_changed', '로그인 계정이 바뀌었습니다.');
+      throw const SocialException('account_changed', '로그인 계정이 바뀌었어요.');
     }
   }
 
@@ -591,21 +591,21 @@ MateStatus mateFromRow(Map<String, dynamic> row) {
 }
 
 const _errorMessages = {
-  'unknown_item': '상점에 없는 물건입니다.',
-  'not_authenticated': '로그인이 만료되었습니다. 다시 로그인해 주세요.',
-  'group_not_found': '모임을 찾을 수 없습니다.',
-  'not_member': '모임 멤버만 할 수 있습니다.',
-  'not_creator': '방장만 할 수 있습니다.',
-  'banned': '이 모임에는 다시 가입할 수 없습니다.',
-  'level_too_low': '가입에 필요한 레벨이 부족합니다.',
-  'approval_required': '방장의 승인이 필요한 모임입니다.',
-  'request_not_found': '이미 처리된 가입 신청입니다.',
-  'cannot_kick_self': '자신은 강퇴할 수 없습니다.',
-  'creator_must_delegate': '방장을 위임한 뒤 나갈 수 있습니다.',
-  'target_not_member': '모임 멤버에게만 위임할 수 있습니다.',
-  'message_not_found': '이미 삭제된 글입니다.',
-  'invalid_day': '출석할 수 없는 날짜입니다.',
-  'boss_still_alive': '몬스터를 격파한 뒤 새로 소환할 수 있습니다.',
+  'unknown_item': '상점에 없는 물건이에요.',
+  'not_authenticated': '로그인이 만료됐어요. 다시 로그인해 주세요.',
+  'group_not_found': '모임을 찾을 수 없어요.',
+  'not_member': '모임 메이트만 할 수 있어요.',
+  'not_creator': '방장만 할 수 있어요.',
+  'banned': '이 모임에는 다시 가입할 수 없어요.',
+  'level_too_low': '가입에 필요한 레벨이 부족해요.',
+  'approval_required': '방장의 승인이 필요한 모임이에요.',
+  'request_not_found': '이미 처리된 가입 신청이에요.',
+  'cannot_kick_self': '자신은 강퇴할 수 없어요.',
+  'creator_must_delegate': '방장을 넘긴 뒤 나갈 수 있어요.',
+  'target_not_member': '모임 메이트에게만 방장을 넘길 수 있어요.',
+  'message_not_found': '이미 삭제된 글이에요.',
+  'invalid_day': '출석할 수 없는 날짜예요.',
+  'boss_still_alive': '몬스터를 격파한 뒤 새로 소환할 수 있어요.',
 };
 
 SocialException toSocialException(Object error) {
@@ -613,7 +613,7 @@ SocialException toSocialException(Object error) {
   if (error is PostgrestException) {
     // PGRST202: 함수가 없다. 앱이 서버의 SQL보다 먼저 나온 경우다.
     if (error.code == 'PGRST202') {
-      return const SocialException('not_supported', '아직 지원하지 않는 기능입니다.');
+      return const SocialException('not_supported', '아직 지원하지 않는 기능이에요.');
     }
     final known = _errorMessages[error.message];
     if (known != null) return SocialException(error.message, known);
@@ -621,7 +621,7 @@ SocialException toSocialException(Object error) {
     return error.code == '23514'
         ? const SocialException('invalid_input', '입력한 내용을 다시 확인해 주세요.')
         : const SocialException(
-            'server_error', '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+            'server_error', '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
   }
   if (error is AuthException) {
     return SocialException(
