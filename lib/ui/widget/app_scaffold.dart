@@ -66,10 +66,19 @@ class AppPageBody extends StatelessWidget {
   static double maxWidthFor({required bool twoColumns}) =>
       twoColumns ? columnMaxWidth * 2 + SegaSpacing.md : columnMaxWidth;
 
-  /// 홈 표시줄까지 고려한 스크롤 본문의 여백.
-  static EdgeInsets paddingOf(BuildContext context) =>
-      const EdgeInsets.all(SegaSpacing.sm) +
-      EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom);
+  /// 떠 있는 단추가 차지하는 높이. 단추와 화면 끝 사이의 여백을 포함한다.
+  static const double _floatingButtonRoom = 56 + kFloatingActionButtonMargin;
+
+  /// 홈 표시줄과 떠 있는 단추까지 고려한 스크롤 본문의 여백.
+  static EdgeInsets paddingOf(BuildContext context) {
+    final hasFloatingButton =
+        Scaffold.maybeOf(context)?.hasFloatingActionButton ?? false;
+    return const EdgeInsets.all(SegaSpacing.sm) +
+        EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom +
+              (hasFloatingButton ? _floatingButtonRoom : 0),
+        );
+  }
 
   final List<Widget> primary;
   final List<Widget> secondary;
