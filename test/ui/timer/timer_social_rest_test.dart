@@ -6,6 +6,7 @@ import 'package:moldo/core/user_session.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/data/service/social_service.dart';
+import 'package:moldo/ui/timer/widget/timer_dial.dart';
 
 import 'timer_fixture.dart';
 
@@ -71,13 +72,22 @@ void main() {
 
     final app = tester.widget(find.byType(EasyLocalization));
     // 저장된 시각을 [ago]만큼 앞당겨 다시 열면, 그만큼 지난 뒤에 앱이 깨어난 것과 같다.
-    Future<void> reopenAfter(Duration ago) async {
+    Future<void> reopenAfter(Duration ago, {Duration? rest}) async {
       await tester.pumpWidget(const SizedBox());
       await settle();
       final box = Hive.box<dynamic>('settings_$uid');
       final saved =
           Map<dynamic, dynamic>.from(box.get('active_timer_session_v1') as Map);
       final timer = Map<dynamic, dynamic>.from(saved['timer'] as Map);
+      if (rest != null) {
+        // 무작위 휴식도 분 단위로 딱 떨어지지 않는 경우를 매번 재현한다.
+        timer['breakTotal'] = rest.inMilliseconds;
+        timer['breakRemaining'] = rest.inMilliseconds;
+        timer['breakElapsed'] = 0;
+        timer['deadline'] = DateTime.parse(timer['savedAt'] as String)
+            .add(rest)
+            .toIso8601String();
+      }
       for (final key in ['savedAt', 'deadline']) {
         timer[key] = DateTime.parse(timer[key] as String)
             .subtract(ago)
@@ -91,6 +101,14 @@ void main() {
 
     // 모임 카드는 시작한 때부터 지난 시간을 빼서 남은 시간을 보여 준다.
     int sinceStart() => DateTime.now().difference(startedAt!).inSeconds;
+
+    void expectSameDeadline() {
+      final timer = tester.widget<TimerDial>(find.byType(TimerDial)).viewModel;
+      final memberEnd = startedAt!.add(
+        Duration(minutes: status!.targetDurationMinutes),
+      );
+      expect(memberEnd.difference(timer.phaseDeadline!), Duration.zero);
+    }
 
     // 이전 앱은 모르는 상태에도 시작 시각과 길이가 있으면 시계를 돌린다.
     void expectPaused() {
@@ -128,11 +146,24 @@ void main() {
     expect(shared, 'breaking');
     expect(sinceStart(), greaterThanOrEqualTo(170));
 
+    // 5분 37초 휴식에서 17초 남았는데 모임에 이미 초과로 보이면 안 된다.
+    await reopenAfter(
+      const Duration(minutes: 5, seconds: 20),
+      rest: const Duration(minutes: 5, seconds: 37),
+    );
+    expect(shared, 'breaking');
+    expectSameDeadline();
+    await tap('일시정지');
+    expectPaused();
+    await tap('휴식 재개');
+    expectSameDeadline();
+
     // 다시 시작한 집중은 남은 시간부터 이어진다.
     await tap('중단');
     await tap('집중 다시 시작');
     expect(shared, 'focusing');
     expect(sinceStart(), greaterThanOrEqualTo(590));
+    expectSameDeadline();
 
     // 잠근 동안 휴식까지 끝나면 다음 집중은 새 구간을 멈춘 채 기다린다. 모임에도
     // 멈춘 것으로 보이고, 이어 하면 전체 길이부터 센다.
