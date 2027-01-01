@@ -13,6 +13,7 @@ export interface PushMessage {
   token: string;
   locale: 'ko' | 'en';
   kind: 'join_request' | 'join_approved';
+  recipient: string;
   groupId: string;
   groupName: string;
   actorName: string;

@@ -107,12 +107,14 @@ test('신청은 방장에게, 승인은 신청한 사람에게 한 번씩만 알
   assert.deepEqual(messages[0].notification, {
     title: '아침 코딩', body: '나래 님이 가입을 신청했어요. 모임방에서 확인해 보세요.',
   });
-  assert.deepEqual(messages[0].data, { kind: 'join_request', groupId: id.p_group_id });
+  assert.deepEqual(messages[0].data,
+    { kind: 'join_request', groupId: id.p_group_id, recipient: A });
   assert.deepEqual(await push(), []);
 
   await rpc(A, 'approve_member', { ...id, p_target: B });
   assert.deepEqual(await push(), [['b-phone', 'join_approved']]);
   assert.match(messages[0].notification.body, /^Your request to join was approved/);
+  assert.equal(messages[0].data.recipient, B);
   assert.deepEqual(await push(), []);
 });
 
