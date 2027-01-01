@@ -642,14 +642,12 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 집중을 마친 [uid]에게 다음 날 저녁 알림을 예약한다.
   Future<void> scheduleRetentionNotification(String uid) {
+    // 예약을 기다리다 자정을 넘기거나 하루가 24시간이 아니어도 마친 날이 기준이다.
+    final end = _now();
+    final tomorrowEvening = DateTime(end.year, end.month, end.day + 1, 20);
     return _changeEveningReminder(() async {
       // 정산하는 사이에 로그아웃했으면 지운 알림을 되살리지 않는다.
       if (!isCurrentUser || _uid != uid) return;
-      final now = DateTime.now();
-      final tomorrow = now.add(const Duration(days: 1));
-      final scheduledTime =
-          DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 20, 0, 0);
-      final delay = scheduledTime.difference(now);
 
       const id = NotificationManager.eveningReminderId;
       await _notificationManager.cancelNotification(id);
@@ -657,7 +655,7 @@ class TimerViewModel extends ChangeNotifier with WidgetsBindingObserver {
         id: id,
         title: "오늘 아직 몰입하지 않으셨어요! 🔥",
         body: "연속 스트릭이 깨지기 전에 25분만 집중해 볼까요? 🌱",
-        delay: delay,
+        delay: tomorrowEvening.difference(_now()),
       );
     });
   }

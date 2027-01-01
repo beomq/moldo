@@ -9,7 +9,9 @@ import 'package:moldo/core/account_service.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/morning_reminder.dart';
 import 'package:moldo/core/notification_manager.dart';
+import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/ui/settings/settings_view_model.dart';
+import 'package:moldo/ui/timer/timer_view_model.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -82,6 +84,45 @@ void main() {
       expect(alarm['matchDateTimeComponents'], DateTimeComponents.time.index);
       expect(alarm['timeZoneName'], 'America/New_York');
       expect(alarm['scheduledDateTime'], endsWith('T08:00:00'));
+    });
+  }
+
+  for (final (finish, wait, evening) in [
+    (DateTime(2026, 3, 7, 23, 30), Duration.zero, DateTime(2026, 3, 8, 20)),
+    (DateTime(2026, 11, 1, 0, 30), Duration.zero, DateTime(2026, 11, 2, 20)),
+    (DateTime(2026, 12, 31, 23, 30), Duration.zero, DateTime(2027, 1, 1, 20)),
+    (DateTime(2026, 9, 3, 9), Duration.zero, DateTime(2026, 9, 4, 20)),
+    (
+      DateTime(2026, 12, 31, 23, 59, 59),
+      const Duration(seconds: 2),
+      DateTime(2027, 1, 1, 20),
+    ),
+  ]) {
+    test('$finish에 마치면 다음 날 저녁 8시에 한 번 알린다', () async {
+      await Hive.openBox<StudyData>(currentUserUid, bytes: Uint8List(0));
+      var now = finish;
+      final timer = TimerViewModel(now: () => now);
+      addTearDown(timer.dispose);
+      await timer.ready;
+      final scheduling = timer.scheduleRetentionNotification(currentUserUid);
+      // 예약 차례를 기다리는 동안 자정이 지나도 마친 날이 기준이다.
+      now = finish.add(wait);
+      final delay = evening.difference(now);
+      // 타이머는 지정한 날에 있지만 알림 플러그인은 기기 시각부터 센다.
+      final earliest = DateTime.now().add(delay);
+      await scheduling;
+      final latest = DateTime.now().add(delay);
+
+      final alarm = pending[NotificationManager.eveningReminderId]!;
+      final at = DateTime.parse(alarm['scheduledDateTimeISO8601'] as String);
+      expect(alarm['matchDateTimeComponents'], isNull);
+      expect(
+        at.millisecondsSinceEpoch,
+        inInclusiveRange(
+          earliest.millisecondsSinceEpoch - 1000,
+          latest.millisecondsSinceEpoch + 1000,
+        ),
+      );
     });
   }
 
