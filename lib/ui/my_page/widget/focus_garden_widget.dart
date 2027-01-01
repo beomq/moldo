@@ -539,10 +539,13 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
           backgroundColor: _c.neutralPrimaryMedium,
           border: Border.all(color: _c.borderBrand, width: 1),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 8,
             children: [
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.diamond_rounded, color: _c.fgCyan, size: 24),
                   const SizedBox(width: 8),
@@ -556,6 +559,7 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
                 ],
               ),
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     '💎 $_gems',

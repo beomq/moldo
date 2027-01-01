@@ -281,10 +281,14 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: SegaSpacing.xs,
+                  runSpacing: SegaSpacing.xs,
                   children: [
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
                           padding: const EdgeInsets.all(SegaSpacing.xs),
@@ -296,11 +300,13 @@ class _GameZoneScreenState extends State<GameZoneScreen> {
                               Icon(game.icon, color: game.themeColor, size: 20),
                         ),
                         const SizedBox(width: SegaSpacing.xs),
-                        Text(
-                          game.title,
-                          style: SegaTextStyles.bodySmall.copyWith(
-                            color: c.heading,
-                            fontWeight: FontWeight.bold,
+                        Flexible(
+                          child: Text(
+                            game.title,
+                            style: SegaTextStyles.bodySmall.copyWith(
+                              color: c.heading,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],

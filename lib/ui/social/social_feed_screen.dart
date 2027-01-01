@@ -487,13 +487,15 @@ class _GroupCard extends StatelessWidget {
                         Icon(Icons.timer_outlined,
                             color: c.tertiaryBrandStrong, size: 14),
                         const SizedBox(width: 4),
-                        Text(
-                          group.targetStudySeconds > 0
-                              ? '하루 목표 ${formatDurationShort(group.targetStudySeconds)}'
-                              : '자유 집중',
-                          style: SegaTextStyles.caption.copyWith(
-                              color: c.tertiaryBrandStrong,
-                              fontWeight: FontWeight.bold),
+                        Flexible(
+                          child: Text(
+                            group.targetStudySeconds > 0
+                                ? '하루 목표 ${formatDurationShort(group.targetStudySeconds)}'
+                                : '자유 집중',
+                            style: SegaTextStyles.caption.copyWith(
+                                color: c.tertiaryBrandStrong,
+                                fontWeight: FontWeight.bold),
+                          ),
                         ),
                       ],
                     ),
@@ -503,10 +505,12 @@ class _GroupCard extends StatelessWidget {
                         Icon(Icons.people_alt_rounded,
                             color: c.bodySubtle, size: 14),
                         const SizedBox(width: 4),
-                        Text(
-                          '${group.members.length}명 참여 중',
-                          style: SegaTextStyles.caption
-                              .copyWith(color: c.bodySubtle),
+                        Flexible(
+                          child: Text(
+                            '${group.members.length}명 참여 중',
+                            style: SegaTextStyles.caption
+                                .copyWith(color: c.bodySubtle),
+                          ),
                         ),
                       ],
                     ),

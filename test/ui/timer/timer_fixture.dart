@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -14,6 +11,8 @@ import 'package:moldo/core/user_session.dart';
 import 'package:moldo/data/model/duration_adapter.dart';
 import 'package:moldo/data/model/study_data.dart';
 import 'package:moldo/ui/timer/timer_screen.dart';
+
+import '../../support/app_translations.dart';
 
 Future<String> prepareTimer(WidgetTester tester) async {
   AndroidFlutterLocalNotificationsPlugin.registerWith();
@@ -46,7 +45,7 @@ Future<void> showTimer(WidgetTester tester) async {
     supportedLocales: const [Locale('ko')],
     path: 'assets/translations',
     startLocale: const Locale('ko'),
-    assetLoader: const _KoreanFile(),
+    assetLoader: const AppTranslations(),
     child: Builder(
       builder: (context) => MaterialApp(
         theme: SegaAppTheme.light(),
@@ -65,13 +64,4 @@ Future<void> showTimer(WidgetTester tester) async {
       ),
     ),
   ));
-}
-
-class _KoreanFile extends AssetLoader {
-  const _KoreanFile();
-
-  @override
-  Future<Map<String, dynamic>> load(String path, Locale locale) async =>
-      jsonDecode(File('assets/translations/ko.json').readAsStringSync())
-          as Map<String, dynamic>;
 }

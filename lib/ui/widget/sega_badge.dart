@@ -132,14 +132,16 @@ class SegaBadge extends StatelessWidget {
             ),
             const SizedBox(width: 4),
           ],
-          Text(
-            label.toUpperCase(),
-            style: TextStyle(
-              fontFamily: 'NeoDunggeunmoPro',
-              fontSize: dim.fontSize,
-              letterSpacing: 1.0,
-              color: colors.text,
-              height: 1.0,
+          Flexible(
+            child: Text(
+              label.toUpperCase(),
+              style: TextStyle(
+                fontFamily: 'NeoDunggeunmoPro',
+                fontSize: dim.fontSize,
+                letterSpacing: 1.0,
+                color: colors.text,
+                height: 1.0,
+              ),
             ),
           ),
         ],
