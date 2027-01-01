@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/mock_auth_session.dart';
 import 'package:moldo/core/morning_reminder.dart';
+import 'package:moldo/core/push_service.dart';
 import 'package:moldo/core/user_session.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,6 +14,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 abstract final class AccountService {
   static Future<void> signOut({Future<void> Function()? endSession}) async {
     await (endSession ?? _endSession)();
+    // 토큰을 버리는 데는 인터넷이 필요하므로 기다리지 않는다. 못 버리면 다음에 버린다.
+    unawaited(PushService.instance.sync());
     await cancelRemindersOnSignOut();
   }
 
@@ -44,6 +49,7 @@ abstract final class AccountService {
     } finally {
       // 서버 삭제가 끝났으므로 기기 세션 정리에 실패해도 알림은 취소한다.
       reminders = cancelRemindersOnSignOut();
+      unawaited(PushService.instance.sync());
     }
     // 앞선 알림 작업이 멈춰 있어도 지운 계정의 기록은 기기에 남기지 않는다.
     await (eraseLocal ?? UserSession.erase)(uid);

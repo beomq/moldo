@@ -19,6 +19,9 @@ abstract interface class SocialBackend {
   Future<List<Map<String, dynamic>>> fetchMates(List<String> uids);
   Unsubscribe watchGroup(String groupId, VoidCallback onChange);
   Unsubscribe watchMates(List<String> uids, VoidCallback onChange);
+
+  /// 서버가 적어 둔 알림을 보내게 한다.
+  Future<void> sendPush();
 }
 
 class SupabaseSocialBackend implements SocialBackend {
@@ -61,6 +64,9 @@ class SupabaseSocialBackend implements SocialBackend {
         onChange: onChange,
       );
 
+  @override
+  Future<void> sendPush() => _client.functions.invoke('send-push');
+
   Unsubscribe _watch({
     required String table,
     required PostgresChangeEvent event,
@@ -100,6 +106,7 @@ class SupabaseSocialService implements SocialService {
   final Duration pollInterval;
 
   final _groupListChanges = StreamController<void>.broadcast();
+  final _meetSchedules = <String, String>{};
   Future<void> _grantTail = Future.value();
   Future<void> _profileTail = Future.value();
 
@@ -208,21 +215,40 @@ class SupabaseSocialService implements SocialService {
 
   @override
   Stream<List<MoldoGroup>> getMyGroupsStream(String uid) => _liveQuery(
-        () async =>
-            _parseGroups(await _call('list_my_groups', {'p_today': _today()})),
+        () async {
+          final groups = _parseGroups(
+              await _call('list_my_groups', {'p_today': _today()}));
+          for (final group in groups) {
+            _meetSchedules[group.groupId] = _meetSchedule(group);
+          }
+          return groups;
+        },
         watch: _watchGroupList,
       );
 
+  String _meetSchedule(MoldoGroup group) =>
+      '${group.meetTime} ${group.meetDays}';
+
   @override
   Stream<MoldoGroup> getGroupDetailStream(String groupId) => _liveQuery(
-        () async => MoldoGroup.fromMap(
-          Map<String, dynamic>.from(
-            await _call('get_group', {
-              'p_group_id': groupId,
-              'p_today': _today(),
-            }) as Map,
-          ),
-        ),
+        () async {
+          final group = MoldoGroup.fromMap(
+            Map<String, dynamic>.from(
+              await _call('get_group', {
+                'p_group_id': groupId,
+                'p_today': _today(),
+              }) as Map,
+            ),
+          );
+          // 모임방을 보는 동안 방장이 약속을 바꾸면 목록과 예약된 알림도 맞춘다.
+          final schedule = _meetSchedule(group);
+          final known = _meetSchedules[groupId];
+          if (known != null && known != schedule) {
+            _meetSchedules[groupId] = schedule;
+            _groupListChanges.add(null);
+          }
+          return group;
+        },
         watch: (onChange) => _backend.watchGroup(groupId, onChange),
         poll: pollInterval,
       );
@@ -414,8 +440,20 @@ class SupabaseSocialService implements SocialService {
   }
 
   @override
-  Future<void> requestJoinGroup(String groupId, String uid) =>
-      _changeGroups('request_join_group', {'p_group_id': groupId});
+  Future<void> requestJoinGroup(String groupId, String uid) async {
+    await _changeGroups('request_join_group', {'p_group_id': groupId});
+    unawaited(_sendPush());
+  }
+
+  /// 부르기 전에 할 일은 이미 끝났다. 알림을 보내지 못해도 그 일을 실패로 만들지
+  /// 않는다. 보내지 못한 알림은 다음 부름에 함께 간다.
+  Future<void> _sendPush() async {
+    try {
+      await _backend.sendPush();
+    } on Object catch (error) {
+      debugPrint('[Push] 알림을 보내지 못함: $error');
+    }
+  }
 
   @override
   Future<bool> joinGroupByInviteCode(
@@ -436,8 +474,11 @@ class SupabaseSocialService implements SocialService {
       _changeGroups('join_group', {'p_group_id': groupId});
 
   @override
-  Future<void> approveMember(String groupId, String targetUid) => _changeGroups(
-      'approve_member', {'p_group_id': groupId, 'p_target': targetUid});
+  Future<void> approveMember(String groupId, String targetUid) async {
+    await _changeGroups(
+        'approve_member', {'p_group_id': groupId, 'p_target': targetUid});
+    unawaited(_sendPush());
+  }
 
   @override
   Future<void> rejectMember(String groupId, String targetUid) => _changeGroups(

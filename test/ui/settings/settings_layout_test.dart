@@ -9,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
 import 'package:moldo/core/app_localizations.dart';
+import 'package:moldo/core/group_notice.dart';
 import 'package:moldo/core/notification_manager.dart';
 import 'package:moldo/ui/settings/settings_screen.dart';
 import 'package:moldo/ui/timer/widget/meditation_therapy_widget.dart';
@@ -195,6 +196,31 @@ void main() {
 
     expect(scheduled, [500]);
     expect(box.get('morning_reminder_enabled'), isTrue);
+  });
+
+  testWidgets('모임 알림을 끄면 종류를 고를 수 없고, 다시 켜면 고른 것이 남아 있다', (tester) async {
+    tester.view.physicalSize = const Size(390, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final box = Hive.box<dynamic>('settings_local_test_user');
+    await openMorningSwitch(tester, (call) async => true);
+    Switch toggle(String key) =>
+        tester.widget<Switch>(find.byKey(ValueKey(key)));
+    final request = GroupNoticeKind.joinRequest.settingKey;
+
+    await tapAndFinish(tester, find.byKey(ValueKey(request)));
+    await tapAndFinish(
+        tester, find.byKey(const ValueKey(groupNoticesEnabledKey)));
+    expect(enabledGroupNotices(box), isEmpty);
+    for (final kind in GroupNoticeKind.values) {
+      expect(toggle(kind.settingKey).onChanged, isNull);
+    }
+
+    await tapAndFinish(
+        tester, find.byKey(const ValueKey(groupNoticesEnabledKey)));
+    expect(enabledGroupNotices(box),
+        {GroupNoticeKind.joinApproved, GroupNoticeKind.meetStart});
+    expect(toggle(request).value, isFalse);
   });
 
   testWidgets('예약 취소에 실패하면 스위치를 되돌리고 알려 준다', (tester) async {

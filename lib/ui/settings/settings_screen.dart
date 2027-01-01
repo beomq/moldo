@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:moldo/core/group_notice.dart';
 import 'package:moldo/core/theme/app_colors.dart';
 import 'package:moldo/core/theme/app_spacing.dart';
 import 'package:moldo/core/theme/app_text_styles.dart';
@@ -21,6 +22,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _viewModel = SettingsViewModel();
   bool _isRealtimeNotiEnabled = true;
   bool _isMorningReminderEnabled = true;
+  Map<String, bool> _groupNotices = const {};
   bool _isChangingMorningReminder = false;
   ThemeMode _themeMode = ThemeMode.system;
   String _appVersion = '';
@@ -30,6 +32,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _loadRealtimeNoti();
     _loadMorningReminder();
+    _loadGroupNotices();
     _loadAppVersion();
     _themeMode = _viewModel.currentThemeMode;
   }
@@ -39,6 +42,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) {
       setState(() => _isRealtimeNotiEnabled = enabled);
     }
+  }
+
+  Future<void> _changeRealtimeNoti(bool value) async {
+    final result = await _viewModel.setRealtimeNotificationEnabled(value);
+    if (!mounted) return;
+    setState(() => _isRealtimeNotiEnabled = result);
+    final message = result
+        ? 'settings.live_notification_enabled'
+        : value
+            ? 'settings.live_notification_denied'
+            : 'settings.live_notification_disabled';
+    AppToast.show(
+      context,
+      context.tr(message),
+      type: value && !result ? AppToastType.error : AppToastType.success,
+    );
+  }
+
+  bool _isGroupNoticeOn(String key) => _groupNotices[key] ?? true;
+
+  Future<void> _loadGroupNotices() async {
+    final settings = await _viewModel.groupNoticeSettings();
+    if (mounted) setState(() => _groupNotices = settings);
+  }
+
+  Future<void> _changeGroupNotice(String key, bool value) async {
+    setState(() => _groupNotices = {..._groupNotices, key: value});
+    final arrives = await _viewModel.setGroupNotice(key, value);
+    if (!mounted || arrives) return;
+    AppToast.show(context, context.tr('group_notice.blocked'),
+        type: AppToastType.error);
   }
 
   Future<void> _loadMorningReminder() async {
@@ -142,98 +176,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    MergeSemantics(
-                      child: Row(
-                        children: [
-                          Icon(Icons.notifications_active_rounded,
-                              color: c.cyan, size: 22),
-                          const SizedBox(width: SegaSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              context.tr('settings.live_notification_label'),
-                              style: SegaTextStyles.bodySmall.copyWith(
-                                color: c.heading,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: SegaSpacing.xs),
-                          Switch(
-                            value: _isRealtimeNotiEnabled,
-                            activeThumbColor: c.tertiaryBrand,
-                            activeTrackColor: c.brandSoft,
-                            inactiveThumbColor: c.gray,
-                            inactiveTrackColor: c.neutralPrimaryMedium,
-                            onChanged: (bool value) async {
-                              final result = await _viewModel
-                                  .setRealtimeNotificationEnabled(value);
-                              if (!context.mounted) return;
-                              setState(() => _isRealtimeNotiEnabled = result);
-                              if (value && !result) {
-                                AppToast.show(
-                                  context,
-                                  context
-                                      .tr('settings.live_notification_denied'),
-                                  type: AppToastType.error,
-                                );
-                                return;
-                              }
-                              AppToast.show(
-                                context,
-                                result
-                                    ? context.tr(
-                                        'settings.live_notification_enabled')
-                                    : context.tr(
-                                        'settings.live_notification_disabled'),
-                                type: AppToastType.success,
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: SegaSpacing.xxs),
-                    Text(
-                      context.tr('settings.live_notification_desc'),
-                      style:
-                          SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+                    _buildSwitch(
+                      icon: Icons.notifications_active_rounded,
+                      label: context.tr('settings.live_notification_label'),
+                      description:
+                          context.tr('settings.live_notification_desc'),
+                      value: _isRealtimeNotiEnabled,
+                      onChanged: _changeRealtimeNoti,
                     ),
                     const SizedBox(height: SegaSpacing.sm),
-                    MergeSemantics(
-                      child: Row(
-                        children: [
-                          Icon(Icons.wb_sunny_rounded, color: c.cyan, size: 22),
-                          const SizedBox(width: SegaSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              context.tr('settings.morning_reminder_label'),
-                              style: SegaTextStyles.bodySmall.copyWith(
-                                color: c.heading,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: SegaSpacing.xs),
-                          Switch(
-                            key: const ValueKey('morning_reminder_switch'),
-                            value: _isMorningReminderEnabled,
-                            activeThumbColor: c.tertiaryBrand,
-                            activeTrackColor: c.brandSoft,
-                            inactiveThumbColor: c.gray,
-                            inactiveTrackColor: c.neutralPrimaryMedium,
-                            onChanged: _isChangingMorningReminder
-                                ? null
-                                : _changeMorningReminder,
-                          ),
-                        ],
+                    _buildSwitch(
+                      key: const ValueKey('morning_reminder_switch'),
+                      icon: Icons.wb_sunny_rounded,
+                      label: context.tr('settings.morning_reminder_label'),
+                      description: context.tr('settings.morning_reminder_desc'),
+                      value: _isMorningReminderEnabled,
+                      onChanged: _isChangingMorningReminder
+                          ? null
+                          : _changeMorningReminder,
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: SegaSpacing.sm),
+
+              // 모임 알림 카드
+              _buildSettingCard(
+                backgroundColor: c.neutralPrimaryMedium,
+                border: Border.all(color: c.borderBrand, width: 1),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildGroupNoticeSwitch(
+                      groupNoticesEnabledKey,
+                      icon: Icons.groups_rounded,
+                      name: 'all',
+                    ),
+                    for (final (kind, icon) in const [
+                      (GroupNoticeKind.joinRequest, Icons.person_add_rounded),
+                      (GroupNoticeKind.joinApproved, Icons.how_to_reg_rounded),
+                      (GroupNoticeKind.meetStart, Icons.alarm_rounded),
+                    ]) ...[
+                      const SizedBox(height: SegaSpacing.sm),
+                      _buildGroupNoticeSwitch(
+                        kind.settingKey,
+                        icon: icon,
+                        name: kind.id,
+                        isAvailable: _isGroupNoticeOn(groupNoticesEnabledKey),
                       ),
-                    ),
-                    const SizedBox(height: SegaSpacing.xxs),
-                    Text(
-                      context.tr('settings.morning_reminder_desc'),
-                      style:
-                          SegaTextStyles.caption.copyWith(color: c.bodySubtle),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -323,6 +315,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildGroupNoticeSwitch(
+    String key, {
+    required IconData icon,
+    required String name,
+    bool isAvailable = true,
+  }) =>
+      _buildSwitch(
+        key: ValueKey(key),
+        icon: icon,
+        label: context.tr('group_notice.${name}_label'),
+        description: context.tr('group_notice.${name}_desc'),
+        value: _isGroupNoticeOn(key),
+        onChanged:
+            isAvailable ? (value) => _changeGroupNotice(key, value) : null,
+      );
+
+  Widget _buildSwitch({
+    Key? key,
+    required IconData icon,
+    required String label,
+    required String description,
+    required bool value,
+    required ValueChanged<bool>? onChanged,
+  }) {
+    final c = SegaColorTokens.forBrightness(Theme.of(context).brightness);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MergeSemantics(
+          child: Row(
+            children: [
+              Icon(icon, color: c.cyan, size: 22),
+              const SizedBox(width: SegaSpacing.sm),
+              Expanded(
+                child: Text(
+                  label,
+                  style: SegaTextStyles.bodySmall.copyWith(
+                    color: c.heading,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(width: SegaSpacing.xs),
+              Switch(
+                key: key,
+                value: value,
+                activeThumbColor: c.tertiaryBrand,
+                activeTrackColor: c.brandSoft,
+                inactiveThumbColor: c.gray,
+                inactiveTrackColor: c.neutralPrimaryMedium,
+                onChanged: onChanged,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: SegaSpacing.xxs),
+        Text(
+          description,
+          style: SegaTextStyles.caption.copyWith(color: c.bodySubtle),
+        ),
+      ],
     );
   }
 

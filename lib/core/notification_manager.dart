@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:moldo/core/group_notice.dart';
 import 'package:timezone/data/latest_10y.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -13,6 +14,9 @@ class NotificationManager {
   static const ongoingTimerId = 400;
   static const morningReminderId = 500;
   static const _scheduleProbeId = 900;
+  static const _firstMeetStartId = 1000;
+  static const maxMeetStarts = 40;
+  static const _firstGroupNoticeId = 2000;
 
   static final NotificationManager _instance = NotificationManager._internal();
   factory NotificationManager() => _instance;
@@ -21,6 +25,7 @@ class NotificationManager {
   final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
   Future<void>? _initialization;
+  bool _hasReadLaunchTap = false;
 
   Future<void> init() => _initialization ??= _initialize();
 
@@ -28,7 +33,7 @@ class NotificationManager {
     tz.initializeTimeZones();
 
     const AndroidInitializationSettings initializationSettingsAndroid =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('@drawable/ic_notification');
 
     const DarwinInitializationSettings initializationSettingsDarwin =
         DarwinInitializationSettings(
@@ -45,7 +50,101 @@ class NotificationManager {
 
     await _notificationsPlugin.initialize(
       settings: initializationSettings,
+      onDidReceiveNotificationResponse: _openTapped,
     );
+    // 앱이 꺼져 있을 때 온 푸시는 시스템이 띄우므로 채널이 미리 있어야 한다.
+    await _notificationsPlugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(const AndroidNotificationChannel(
+          _groupChannelId,
+          _groupChannelName,
+          description: _groupChannelDescription,
+          importance: Importance.high,
+        ));
+  }
+
+  static void _openTapped(NotificationResponse response) {
+    final notice = GroupNotice.fromPayload(response.payload);
+    if (notice != null) tappedGroupNotice.value = notice;
+  }
+
+  /// 꺼진 앱을 예약 알림으로 열었으면 그 누름을 한 번만 전한다.
+  Future<void> readLaunchTap() async {
+    if (_hasReadLaunchTap) return;
+    _hasReadLaunchTap = true;
+    await init();
+    final launch = await _notificationsPlugin.getNotificationAppLaunchDetails();
+    final response = launch?.notificationResponse;
+    if (launch?.didNotificationLaunchApp == true && response != null) {
+      _openTapped(response);
+    }
+  }
+
+  // ── 모임 알림 ──────────────────────────────────────────────
+  // 채널 ID는 서버의 send-push가 보내는 값과 같아야 한다.
+  static const _groupChannelId = 'group_channel';
+  static const _groupChannelName = '모임 알림';
+  static const _groupChannelDescription = '가입 신청과 승인, 모임 시작을 알려주는 채널이에요.';
+
+  NotificationDetails _groupDetails(GroupNotice notice) => NotificationDetails(
+        android: const AndroidNotificationDetails(
+          _groupChannelId,
+          _groupChannelName,
+          channelDescription: _groupChannelDescription,
+          importance: Importance.high,
+          priority: Priority.high,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: true,
+          threadIdentifier: notice.groupId,
+        ),
+      );
+
+  Future<void> showGroupNotice(
+    GroupNotice notice, {
+    required String title,
+    required String body,
+  }) async {
+    await init();
+    await _notificationsPlugin.show(
+      id: _firstGroupNoticeId + DateTime.now().millisecondsSinceEpoch % 1000000,
+      title: title,
+      body: body,
+      payload: notice.payload,
+      notificationDetails: _groupDetails(notice),
+    );
+  }
+
+  Future<void> scheduleMeetStart(
+    int index,
+    GroupNotice notice, {
+    required String title,
+    required String body,
+    required DateTime at,
+  }) async {
+    await init();
+    await _notificationsPlugin.zonedSchedule(
+      id: _firstMeetStartId + index,
+      title: title,
+      body: body,
+      payload: notice.payload,
+      scheduledDate: tz.TZDateTime.from(at, tz.UTC),
+      notificationDetails: _groupDetails(notice),
+      androidScheduleMode: await _androidScheduleMode(),
+    );
+  }
+
+  Future<void> cancelMeetStarts() async {
+    await init();
+    for (final request
+        in await _notificationsPlugin.pendingNotificationRequests()) {
+      final index = request.id - _firstMeetStartId;
+      if (index >= 0 && index < maxMeetStarts) {
+        await cancelNotification(request.id);
+      }
+    }
   }
 
   Future<void> showNotification({
@@ -280,7 +379,9 @@ class NotificationManager {
 
   /// 실시간(진행 중) 알림을 위한 OS 알림 권한 요청.
   /// 허용되면 true, 거부/미지원이면 false 반환.
-  Future<bool> requestPermissions() async {
+  ///
+  /// [exactAlarms]가 true면 Android에서 "알람 및 리마인더" 설정도 연다.
+  Future<bool> requestPermissions({bool exactAlarms = true}) async {
     await init();
     final iosImpl = _notificationsPlugin.resolvePlatformSpecificImplementation<
         IOSFlutterLocalNotificationsPlugin>();
@@ -299,7 +400,7 @@ class NotificationManager {
     if (androidImpl != null) {
       final notificationsGranted =
           await androidImpl.requestNotificationsPermission() ?? false;
-      await androidImpl.requestExactAlarmsPermission();
+      if (exactAlarms) await androidImpl.requestExactAlarmsPermission();
       return notificationsGranted;
     }
 

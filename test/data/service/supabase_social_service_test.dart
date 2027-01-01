@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive_ce.dart';
+import 'package:moldo/core/push_service.dart';
 import 'package:moldo/data/model/mate_status.dart';
 import 'package:moldo/data/model/moldo_group.dart';
 import 'package:moldo/data/service/social_service.dart';
@@ -11,7 +13,11 @@ import 'package:moldo/data/service/supabase_social_service.dart';
 import 'package:moldo/data/service/user_profile_sync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../support/fake_push_messaging.dart';
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late _FakeBackend backend;
   late SupabaseSocialService service;
 
@@ -408,6 +414,14 @@ void main() {
     await service.syncGemGrants('u');
     await settings.put('progress_ledger_v1', false);
     await service.syncOwnedItems('u');
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('dexterous.com/flutter/local_notifications'),
+      (call) async => true,
+    );
+    await PushService(uid: () => 'u', rpc: backend.rpc)
+        .start(FakePushMessaging());
 
     final declared = _declaredFunctions();
     for (final (name, params) in backend.calls) {
@@ -501,6 +515,45 @@ void main() {
     await subscription.cancel();
   });
 
+  test('신청과 승인이 끝난 뒤에만 알림을 보내고, 못 보내도 그 일은 성공이다', () async {
+    backend.pushError = StateError('push down');
+    await service.requestJoinGroup('g', 'u');
+    expect(backend.pushes, 1);
+    await service.approveMember('g', 't');
+    expect(backend.pushes, 2);
+
+    await service.rejectMember('g', 't');
+    backend.errors['request_join_group'] =
+        const PostgrestException(message: 'banned');
+    await expectLater(
+        service.requestJoinGroup('g', 'u'), throwsA(isA<SocialException>()));
+    expect(backend.pushes, 2);
+  });
+
+  test('모임방을 보는 동안 약속이 바뀌면 내 모임 목록도 다시 불러온다', () async {
+    Map<String, dynamic> at(String time) => {..._group('g'), 'meetTime': time};
+    backend.results['list_my_groups'] = [at('07:00')];
+    backend.results['get_group'] = at('07:00');
+    final times = <String>[];
+    final changed = Completer<void>();
+    final list = service.getMyGroupsStream('u').listen((groups) {
+      times.add(groups.single.meetTime);
+      if (times.length == 2) changed.complete();
+    });
+    await pumpEventQueue();
+    final room = service.getGroupDetailStream('g').listen((_) {});
+    await pumpEventQueue();
+
+    backend.results['list_my_groups'] = [at('21:00')];
+    backend.results['get_group'] = at('21:00');
+    backend.groupListeners.single();
+    await changed.future.timeout(const Duration(seconds: 5));
+
+    expect(times, ['07:00', '21:00']);
+    await room.cancel();
+    await list.cancel();
+  });
+
   test('서버 오류 코드를 사용자 문구로 바꾼다', () {
     expect(
       toSocialException(const PostgrestException(message: 'banned')).toString(),
@@ -577,6 +630,15 @@ MateStatus _status({DateTime? startTime}) => MateStatus(
     );
 
 class _FakeBackend implements SocialBackend {
+  int pushes = 0;
+  Object? pushError;
+
+  @override
+  Future<void> sendPush() async {
+    pushes++;
+    if (pushError case final error?) throw error;
+  }
+
   @override
   String currentUid = 'u';
   final firstCall = Completer<void>();

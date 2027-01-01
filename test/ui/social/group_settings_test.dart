@@ -175,6 +175,9 @@ void main() {
 }
 
 class _Backend implements SocialBackend {
+  @override
+  Future<void> sendPush() async {}
+
   final updates = <Map<String, dynamic>>[];
   Completer<void> reply = Completer<void>();
 

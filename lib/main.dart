@@ -13,6 +13,7 @@ import 'package:moldo/core/constants.dart';
 import 'package:moldo/core/current_user.dart';
 import 'package:moldo/core/ios_home_widget_service.dart';
 import 'package:moldo/core/mock_auth_session.dart';
+import 'package:moldo/core/push_service.dart';
 import 'package:moldo/core/sentry_service.dart';
 import 'package:moldo/core/supabase_config.dart';
 import 'package:moldo/core/text_scale.dart';
@@ -69,11 +70,11 @@ void main() async {
     ),
   );
 
-  // 분석 도구는 앱 사용에 필요하지 않으므로 화면을 띄운 뒤에 켠다.
-  unawaited(_initializeAnalytics());
+  // 분석과 푸시는 앱 사용에 필요하지 않으므로 화면을 띄운 뒤에 켠다.
+  unawaited(_initializeFirebase());
 }
 
-Future<void> _initializeAnalytics() async {
+Future<void> _initializeFirebase() async {
   if (isMockMode) return;
   try {
     if (Firebase.apps.isEmpty) {
@@ -82,9 +83,10 @@ Future<void> _initializeAnalytics() async {
       );
     }
     isFirebaseInitialized = true;
+    unawaited(PushService.instance.start(FirebasePushMessaging()));
     await FirebasePerformance.instance.setPerformanceCollectionEnabled(true);
   } catch (error) {
-    debugPrint('Firebase analytics initialization failed: $error');
+    debugPrint('Firebase initialization failed: $error');
   }
 }
 
@@ -158,6 +160,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         _hasPublishedWidgetUser = true;
         _publishedWidgetUid = uid;
         unawaited(_publishWidgetUser(uid, currentUserDisplayName));
+        unawaited(PushService.instance.sync());
       },
       onError: (Object error) => debugPrint('[Auth] $error'),
     );
