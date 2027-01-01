@@ -539,43 +539,50 @@ class _FocusGardenWidgetState extends State<FocusGardenWidget> {
           backgroundColor: _c.neutralPrimaryMedium,
           border: Border.all(color: _c.borderBrand, width: 1),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.diamond_rounded, color: _c.fgCyan, size: 24),
-                  const SizedBox(width: 8),
-                  Text(
-                    context.tr('garden.gems_label'),
-                    style: SegaTextStyles.caption.copyWith(
-                      color: _c.heading,
-                      fontWeight: FontWeight.bold,
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 8,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.diamond_rounded, color: _c.fgCyan, size: 24),
+                    const SizedBox(width: 8),
+                    Text(
+                      context.tr('garden.gems_label'),
+                      style: SegaTextStyles.caption.copyWith(
+                        color: _c.heading,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  Text(
-                    '💎 $_gems',
-                    style: SegaTextStyles.body.copyWith(
-                      color: _c.fgCyan,
-                      fontWeight: FontWeight.bold,
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '💎 $_gems',
+                      style: SegaTextStyles.body.copyWith(
+                        color: _c.fgCyan,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
-                  // 상점 호출 버튼
-                  SegaButton(
-                    label: context.tr('garden.shop_btn'),
-                    variant: SegaButtonVariant.tertiary,
-                    size: SegaButtonSize.xs,
-                    icon: const Icon(Icons.storefront_rounded, size: 16),
-                    onPressed: _showShopDialog,
-                  ),
-                ],
-              ),
-            ],
+                    const SizedBox(width: 14),
+                    // 상점 호출 버튼
+                    SegaButton(
+                      label: context.tr('garden.shop_btn'),
+                      variant: SegaButtonVariant.tertiary,
+                      size: SegaButtonSize.xs,
+                      icon: const Icon(Icons.storefront_rounded, size: 16),
+                      onPressed: _showShopDialog,
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
 
