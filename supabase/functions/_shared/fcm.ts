@@ -74,7 +74,12 @@ export class Fcm {
               title: message.groupName,
               body: bodies[message.locale][message.kind](message.actorName),
             },
-            data: { kind: message.kind, groupId: message.groupId },
+            // 앱은 recipient가 지금 로그인한 사람일 때만 띄우고 연다.
+            data: {
+              kind: message.kind,
+              groupId: message.groupId,
+              recipient: message.recipient,
+            },
             android: { priority: 'HIGH', notification: { channel_id: 'group_channel' } },
             apns: { payload: { aps: { sound: 'default', 'thread-id': message.groupId } } },
           },

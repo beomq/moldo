@@ -120,7 +120,7 @@ begin
     returning *
   )
   select coalesce(jsonb_agg(jsonb_build_object(
-    'token', d.token, 'locale', d.locale, 'kind', c.kind,
+    'token', d.token, 'locale', d.locale, 'kind', c.kind, 'recipient', c.recipient,
     'groupId', g.id, 'groupName', g.name, 'actorName', a.nickname) order by c.id),
     '[]'::jsonb)
   into v_messages
