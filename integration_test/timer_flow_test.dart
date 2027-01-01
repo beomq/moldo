@@ -19,8 +19,9 @@ void main() {
     ),
     ($) async {
       app.main();
-      await $('바로 시작').waitUntilVisible();
-      // 기기 언어와 상관없이 같은 문구로 확인한다.
+      // 첫 화면은 기기 언어로 나온다. 그다음부터는 한국어로 확인한다.
+      await $(find.textContaining(RegExp('바로 시작|Quick Start')))
+          .waitUntilVisible();
       await $.tester.element(find.byType(Scaffold).first).setLocale(
             const Locale('ko'),
           );
