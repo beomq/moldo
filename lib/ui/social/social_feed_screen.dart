@@ -886,11 +886,13 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                       children: [
                         Icon(Icons.warning_amber_rounded, color: _c.danger),
                         const SizedBox(width: 8),
-                        Text('groups.transfer'.tr(),
-                            style: TextStyle(
-                                color: _c.heading,
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold)),
+                        Flexible(
+                          child: Text('groups.transfer'.tr(),
+                              style: TextStyle(
+                                  color: _c.heading,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold)),
+                        ),
                       ],
                     ),
                     content: Column(
@@ -913,6 +915,7 @@ class _GroupDetailBoardScreenState extends State<GroupDetailBoardScreen>
                                   TextStyle(color: _c.bodySubtle, fontSize: 11))
                         else
                           DropdownButtonFormField<String>(
+                            isExpanded: true,
                             initialValue: selectedMemberUid,
                             dropdownColor: _c.neutralPrimaryStrong,
                             decoration: InputDecoration(
